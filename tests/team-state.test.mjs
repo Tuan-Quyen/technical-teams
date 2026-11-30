@@ -157,3 +157,38 @@ test('migrate: derived keys never collide, still read as the slug, and are never
   assert.ok(res.notes.some((n) => /^ab: not migrated: every key from its slug is taken/.test(n)), 'no invented key');
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('audit: closed sections, orphan risks, an ended sprint, closed or orphan issues, a legacy STATE.md, a stale item', async () => {
+  const os = await import('node:os');
+  const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tt-audit-')), '.team');
+  fs.mkdirSync(path.join(dir, 'items'), { recursive: true });
+  const live = item({ slug: 'cart-checkout', key: 'CART' });
+  fs.writeFileSync(path.join(dir, 'items', 'cart-checkout.json'), JSON.stringify(live));
+  fs.writeFileSync(path.join(dir, 'items', 'old-work.json'), JSON.stringify(item({ slug: 'old-work', key: 'OLD' })));
+  const now = Date.parse('2026-12-01T00:00:00Z');
+  fs.utimesSync(path.join(dir, 'items', 'old-work.json'), new Date(now - 20 * 86400000), new Date(now - 20 * 86400000));
+  fs.utimesSync(path.join(dir, 'items', 'cart-checkout.json'), new Date(now), new Date(now));
+  fs.writeFileSync(path.join(dir, 'STATE.md'), '# Team state\n\n| Slug | Next step |\n|---|---|\n');
+  fs.writeFileSync(path.join(dir, 'TASKS.md'), [
+    '# Task board', '', '## Sprints', '', 'Current: **S2** · 2026-11-20 → 2026-11-27 · goal: x · capacity 5d', '',
+    '## [CART] [CHECKOUT] cart-checkout · CART — Checkout', '', '| Ticket | Status |', '|---|---|', '| CART-T1 | doing |', '',
+    '## [PAY] [REFUND] pay-refund · PAY — Refund', '', 'Done: PAY-T1..T3 (3d)', '',
+    '## Risks', '', '| Risk | Summary | Owner | Source | Status |', '|---|---|---|---|---|',
+    '| R1 | Refund timeout | developer | PAY-T2 | open |', '| R2 | Cart race | developer | cart-checkout#F1 | open |',
+    '| R3 | Old leak | developer | pay-refund#F4 | closed |', '',
+  ].join('\n'));
+  fs.writeFileSync(path.join(dir, 'ISSUES.md'), [
+    'Next ID: I5', '', '| ID | Title | Type | Severity | Priority | Area | Status | Source | Item |', '|---|---|---|---|---|---|---|---|---|',
+    '| I1 | Total off | bug | major | P1 | CART | open | user | cart-checkout |', '| I2 | Refund twice | bug | major | P2 | PAY | in-progress | user | pay-refund |',
+    '| I3 | Slow list | debt | minor | P3 | PAY | open | pay-refund#F2 | pay-refund |', '| I4 | Typo | bug | trivial | P3 | UI | fixed | user | – |', '',
+  ].join('\n'));
+  const ps = ts.auditTeam(dir, { now });
+  const kinds = ps.map((p) => `${p.file} ${p.kind}`).sort();
+  assert.deepEqual(kinds, ['ISSUES.md closed-issue', 'ISSUES.md orphan-issue', 'ISSUES.md stale-link', 'STATE.md legacy-state', 'TASKS.md closed-section', 'TASKS.md orphan-risk', 'TASKS.md sprint-ended', 'items/old-work.json stale-item'].sort());
+  assert.match(ps.find((p) => p.kind === 'orphan-risk').text, /^R1 open/, 'only the open risk of the closed item; R2 is the live item, R3 closed');
+  assert.match(ps.find((p) => p.kind === 'closed-section').text, /pay-refund · PAY/);
+  for (const p of ps) assert.ok(p.owner && p.fix && Number.isInteger(p.line), `${p.kind}: owner, fix and line`);
+  fs.writeFileSync(path.join(dir, 'STATE.md'), ts.renderState([live]));
+  fs.rmSync(path.join(dir, 'items', 'old-work.json'));
+  assert.ok(!ts.auditTeam(dir, { now }).some((p) => ['legacy-state', 'stale-item'].includes(p.kind)), 'a generated STATE.md and fresh items pass');
+});

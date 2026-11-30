@@ -6,8 +6,9 @@
 //   node tools/team-state.mjs render [<.team dir>]    → rewrite STATE.md from items/*.json
 //   node tools/team-state.mjs words <file...>         → word count, longest line, revision headings
 //   node tools/team-state.mjs migrate [<.team dir>] [--write] → move a 0.31/0.32 STATE.md + findings.md to items/ (dry run by default)
+//   node tools/team-state.mjs audit [<.team dir>] [--json] → what TASKS.md, ISSUES.md and STATE.md still show of closed work (read-only)
 // The workflows embed the same limits (they cannot import); tests/team-state.test.mjs keeps them in step.
-import { readFileSync, readdirSync, writeFileSync, existsSync, mkdirSync, renameSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync, existsSync, mkdirSync, renameSync, statSync } from 'node:fs';
 import { join, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -155,6 +156,95 @@ export function stats(text) {
   return { words: words(text), maxLine: Math.max(0, ...lines.map((l) => l.length)), revisionHeadings: lines.filter((l) => /^#{1,6}\s.*\b(revision|revised|round\s*\d+)\b/i.test(l)).length };
 }
 
+// ---- board audit: what the views still show of work that is closed (run at an item's close, a resume and a standup) ----
+export const ISSUE_CLOSED = ['fixed', 'duplicate', 'not-a-bug', 'wontfix'];
+export const STALE_DAYS = 14;
+const BOARD_SECTIONS = /^(sprints|risks|status report|closed items|decision log)\b/i;
+const mdRows = (text) => String(text).replace(/\r\n/g, '\n').split('\n').map((l, i) => [l, i + 1]);
+const rowCells = (l) => l.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim().replace(/`/g, ''));
+
+// Each problem: { file, line, kind, text, owner, fix }. Read-only; the owners clean up (standup tidy).
+export function auditTeam(teamDir, { now = Date.now() } = {}) {
+  const out = [];
+  const add = (file, line, kind, text, owner, fix) => out.push({ file, line, kind, text, owner, fix });
+  const items = readItems(teamDir);
+  const open = new Set(items.map((i) => i.slug));
+  const openKeys = new Set(items.map((i) => i.key));
+  const at = (f) => join(teamDir, f);
+
+  const statePath = at('STATE.md');
+  if (existsSync(statePath) && !readFileSync(statePath, 'utf8').includes('Generated from `.team/items')) {
+    add('STATE.md', 1, 'legacy-state', 'hand-written STATE.md from an older version; its rows are not current', 'orchestrator', 'team-state.mjs migrate .team, then --write on the user\'s OK');
+  }
+  for (const i of items) {
+    const f = at(join('items', `${i.slug}.json`));
+    const days = Math.floor((now - statSync(f).mtimeMs) / 86400000);
+    if (i.status !== 'done' && days >= STALE_DAYS) add(`items/${i.slug}.json`, 1, 'stale-item', `${itemLabel(i)} ${i.status}, untouched ${days} days`, 'user', 'resume it, or close it on the user\'s word');
+  }
+
+  const closedRefs = new Set();
+  const riskRows = [];
+  const tasksPath = at('TASKS.md');
+  if (existsSync(tasksPath)) {
+    const rows = mdRows(readFileSync(tasksPath, 'utf8'));
+    let risks = false;
+    let riskHead = null;
+    for (const [l, n] of rows) {
+      const h = l.match(/^##\s+(.*)$/);
+      if (h) {
+        risks = /^risks\b/i.test(h[1]);
+        riskHead = null;
+        if (BOARD_SECTIONS.test(h[1])) continue;
+        const m = h[1].match(/(?:^|\s)([a-z0-9][a-z0-9-]{0,47})\s*·\s*([A-Z][A-Z0-9]{1,5})\b/);
+        if (m && !open.has(m[1]) && !openKeys.has(m[2])) {
+          closedRefs.add(m[1]); closedRefs.add(m[2]);
+          add('TASKS.md', n, 'closed-section', `section of closed item ${m[1]} · ${m[2]}`, 'pm', 'one line under Closed items');
+        }
+        continue;
+      }
+      const s = l.match(/^Current:\s*\*\*S(\d+)\*\*\s*·\s*(\d{4}-\d\d-\d\d)\s*→\s*(\d{4}-\d\d-\d\d)/);
+      if (s && Date.parse(s[3]) + 86400000 <= now) add('TASKS.md', n, 'sprint-ended', `sprint S${s[1]} ended ${s[3]} and is still current`, 'pm', 'standup close');
+      if (risks && /^\s*\|/.test(l)) {
+        const c = rowCells(l);
+        if (!riskHead) { riskHead = c.map((x) => x.toLowerCase()); continue; }
+        if (c.every((x) => /^:?-+:?$/.test(x))) continue;
+        const r = Object.fromEntries(riskHead.map((k, i) => [k, c[i] ?? '']));
+        riskRows.push({ line: n, id: r.risk, status: (r.status || '').toLowerCase(), source: r.source || '–', row: c.join(' ') });
+      }
+    }
+  }
+  // A risk still open that names a closed item anywhere in its row: its slug, key, a ticket of it, or `<slug>#F<n>`.
+  for (const r of riskRows) {
+    const refs = r.row.match(/[A-Za-z0-9-]+/g) || [];
+    const finding = /([a-z0-9][a-z0-9-]*)#F\d+/.exec(r.row);
+    const closedSrc = refs.some((x) => closedRefs.has(x) || closedRefs.has(x.replace(/-T\d+$/, ''))) || (finding && !open.has(finding[1]));
+    if (['open', 'watching'].includes(r.status) && closedSrc) add('TASKS.md', r.line, 'orphan-risk', `${r.id} ${r.status}, names a closed item (source: ${r.source})`, 'pm', 'close it, or qa carries it into ISSUES.md');
+  }
+
+  const links = new Map();
+  const issuesPath = at('ISSUES.md');
+  if (existsSync(issuesPath)) {
+    let head = null;
+    for (const [l, n] of mdRows(readFileSync(issuesPath, 'utf8'))) {
+      if (!/^\s*\|/.test(l)) { head = null; continue; }
+      const c = rowCells(l);
+      if (!head) { head = c.map((x) => x.toLowerCase()); continue; }
+      if (c.every((x) => /^:?-+:?$/.test(x)) || !head.includes('status')) continue;
+      const r = Object.fromEntries(head.map((k, i) => [k, c[i] ?? '']));
+      const st = (r.status || '').toLowerCase();
+      const it = (r.item || '').trim();
+      if (!/^I\d+$/.test(r.id || '')) continue;
+      if (ISSUE_CLOSED.includes(st)) add('ISSUES.md', n, 'closed-issue', `${r.id} ${st}`, 'qa', 'remove the row (git keeps it)');
+      else if (SLUG_RE.test(it) && !open.has(it)) {
+        if (st === 'in-progress') add('ISSUES.md', n, 'orphan-issue', `${r.id} in-progress, item ${it} is closed`, 'qa', 'fixed with evidence from git and the code, else open');
+        else (links.get(it) || links.set(it, []).get(it)).push([r.id, n]);
+      }
+    }
+  }
+  for (const [it, ids] of links) add('ISSUES.md', ids[0][1], 'stale-link', `${ids.length} row(s) still name closed item ${it}: ${ids.map((x) => x[0]).join(' ')}`, 'qa', 'Item –');
+  return out;
+}
+
 // ---- one-time move of a 0.31/0.32 workspace (hand-written STATE.md + reports/<slug>/findings.md) to items/ ----
 const tables = (md) => {
   const out = [];
@@ -248,8 +338,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     console.log(JSON.stringify({ wrote: rest.includes('--write'), items: r.items.map((i) => ({ slug: i.slug, round: i.round, findings: i.findings.length })), notes: r.notes }, null, 2));
   } else if (cmd === 'words') {
     for (const f of rest) console.log(JSON.stringify({ file: f, ...stats(readFileSync(f, 'utf8')) }));
+  } else if (cmd === 'audit') {
+    const ps = auditTeam(rest.find((x) => !x.startsWith('--')) || '.team');
+    if (rest.includes('--json')) console.log(JSON.stringify(ps, null, 2));
+    else console.log(ps.length ? ps.map((p) => `${p.file}:${p.line} ${p.kind} — ${p.text} → ${p.owner}: ${p.fix}`).join('\n') : 'board clean');
   } else {
-    console.error('usage: team-state.mjs check <item.json...> | render [<.team dir>] | words <file...> | migrate [<.team dir>] [--write]');
+    console.error('usage: team-state.mjs check <item.json...> | render [<.team dir>] | words <file...> | migrate [<.team dir>] [--write] | audit [<.team dir>] [--json]');
     process.exit(2);
   }
 }

@@ -26,7 +26,7 @@ color: purple
 
 ### 1. Start or resume
 
-1. Read `.team/STATE.md`. An open item and "continue" (or no new request) → read its JSON and resume at its `next`. A new request while one is open → ask whether to pause it or finish it first. An older project (STATE.md § QA-Fix state) → `node ${CLAUDE_PLUGIN_ROOT}/tools/team-state.mjs migrate .team`, check the dry run, then `--write`.
+1. Read `.team/STATE.md`. An open item and "continue" (or no new request) → read its JSON and resume at its `next`. A new request while one is open → ask whether to pause it or finish it first. A `STATE.md` without the generated header (`> Generated from`) is from an older version: never read its rows as current; run `node ${CLAUDE_PLUGIN_ROOT}/tools/team-state.mjs migrate .team`, show the user the dry run, `--write` on their OK.
 2. The project's agents from Glob `.claude/agents/*.md` are the **project specialists** for this session. None → skip.
 
 ### 2. Classify
@@ -74,13 +74,15 @@ The item closes only on its owner's call: pm for an item with tickets (the PASS 
 
 1. T2 item that changed product behaviour → brief `technical-team:team-ba`: it decides what goes into `.team/PRODUCT.md`.
 2. Milestone close or a spec over budget → compaction (run-kit `workspace.md` § Compaction).
-3. `.team/ISSUES.md` is qa's: the item's final qa run carries the row this item came from (qa sets `fixed` / `not-a-bug`) and its leftovers: non-blocking findings, `notRun` checks and the risks pm left `open` on the board for this item (qa adds the rows it judges issues; new rows get P3 until `triage`). Name them in that qa brief with the qa-lines *last run* line. No qa in the pipeline → copy the closing gate's verdict into that row's `status` and list the leftovers in the report, offering `triage`.
-4. Move the item's spec and report files (`requirements/`, `system-design/`, `frontend-design/` and their `<slug>-m<n>.md`, `reports/<slug>/`) to `.team/archive/<slug>/`; delete `.team/items/<slug>.json`.
-5. Report to the user, naming items by label (`[CART] [CHECKOUT]`): what was done, files changed, test and review evidence, open risks, each as its owner reported it.
+3. `.team/ISSUES.md` is qa's: the item's final qa run carries the row this item came from (qa sets `fixed` / `not-a-bug`) and its leftovers: non-blocking findings, `notRun` checks and the risks pm left `open` on the board for this item (qa adds the rows it judges issues; new rows get P3 until `triage`). Name them in that qa brief with the qa-lines *last run* line. No qa in the pipeline → copy the closing gate's verdict into that row's `status` (a closed status removes the row) and list the leftovers in the report, offering `triage`.
+4. Item with tickets on `.team/TASKS.md` → `standup` as a step (`close-item`), after step 3.
+5. Move the item's spec and report files (`requirements/`, `system-design/`, `frontend-design/` and their `<slug>-m<n>.md`, `reports/<slug>/`) to `.team/archive/<slug>/`; delete `.team/items/<slug>.json`.
+6. Board audit: `node ${CLAUDE_PLUGIN_ROOT}/tools/team-state.mjs audit .team`. Anything left → one line in the report and offer `standup tidy`; never clean it yourself.
+7. Report to the user, naming items by label (`[CART] [CHECKOUT]`): what was done, files changed, test and review evidence, open risks, each as its owner reported it.
 
 ## Done when
 
-- The item's owner made the closing call, its files are archived and its JSON deleted (§6).
+- The item's owner made the closing call, its files are archived, its JSON deleted and the board audit reported (§6).
 - Every step on the task list was marked done only after its handoff passed §5.
 - The report names each result as its owner reported it, with evidence.
 

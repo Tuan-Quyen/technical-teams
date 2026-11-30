@@ -4,7 +4,7 @@
 > Item = epic: one `##` section per item. Tickets that run in parallel must have disjoint `Files`.
 > IDs: `<KEY>-T<n>` ticket · `<KEY>-AC<n>` acceptance criterion; KEY is the item's `key`; the heading starts with the item's label (`[CART] [CHECKOUT]`, see STATE.md) · `S<n>` sprint · `R<n>` risk. Findings (`F1`) live in `.team/items/<slug>.json`, never as tickets. Write an ID with its summary the first time in a line: `CART-T2 (save button)`.
 > `Est (d)` is days of real work for a human engineer (an assumption, 0.5-day steps, ≤ 2d per ticket); `Agent time` only from measured time in a status or board-sync brief (`25m`), `–` until then. Sprint days count `Est (d)`.
-> **Budget:** open tickets only, one row each, `Summary` ≤ 12 words. Done tickets collapse into one `Done:` line per item (ID ranges, with their days); closed sprints into one line under Sprints; their detail stays in git.
+> **Budget:** open tickets only, one row each, `Summary` ≤ 12 words. Done tickets collapse into one `Done:` line per item (ID ranges, with their days); closed sprints into one line under Sprints; a closed item leaves the board as one line under Closed items, and its risks close or move to `ISSUES.md`; their detail stays in git.
 
 ## Sprints
 
@@ -23,6 +23,10 @@ Blocked: <<KEY>-T<n> — reason, ≤ 15 words — or "none">
 Done: <<KEY>-T<a>..T<b> (<d>d), or "none">
 
 <!-- New projects: group tickets under `### CART-M1 — <milestone>`, `### CART-M2 — …` -->
+
+## Closed items
+
+- <none · or `<KEY> — <title> · Done <KEY>-T1..T<n> (<d>d) · closed <YYYY-MM-DD>`>
 
 ## Risks
 

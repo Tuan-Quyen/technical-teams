@@ -2,7 +2,17 @@
 
 Format: each release lists **Breaking**, **Deprecated**, **Removed**, **Migration** when they apply. Public names and paths are pinned in `tests/contract.json`.
 
-## Unreleased (retrospect: short report, current version only)
+## Unreleased (retrospect: short report, current version only · board hygiene)
+
+### Board hygiene (retro 2026-11-30: closed work left on 2 of 2 boards)
+
+- **`team-state.mjs audit .team`** (read-only): lists what `TASKS.md`, `ISSUES.md` and `STATE.md` still show of closed work — a section or open risk of a closed item, a sprint past its end, closed rows, `in-progress` rows of a closed item, rows that still name one, a hand-written `STATE.md`, an item untouched 14 days — each with its owner and fix. Runs at an item's close (orchestrator §6), on resume (`run` with no request) and in every `standup`.
+- **Close cleans the board**: `standup` as a step (`close-item`) replaces the item's `TASKS.md` section with one line under the new **Closed items** section, closes its risks and a sprint left with no open ticket. The item's last qa run also removes closed `ISSUES.md` rows (until now only compaction in `new` did) and adds leftover rows with `Item –`.
+- **`/technical-team:standup tidy`**: pm ∥ qa clear what the audit lists; qa sets an `in-progress` or open row fixed only with evidence from git or the code.
+- **`review` / `test` alone no longer drop findings**: open findings at the end → qa imports them as P3 `ISSUES.md` rows (qa-lines *check-only import*) before the reports are archived.
+- The orchestrator treats a `STATE.md` without the generated header as legacy: migrate dry run, `--write` on the user's OK.
+
+### Retrospect
 
 - **Report fits in a prompt, proposals by group**: `retrospect.md` is ≤ 600 words without its Evidence list — Sample line, Verdict (≤ 3 bullets), then **Agents · Skills · Commands** ("none" for an empty group), Since the last retro, Not acted on, Evidence (`[E<n>]` → full ref). The retrospector works as the AI agent engineer who improves the plugin each version: each proposal is new / update / delete with four headings — *Why new / update / delete?* (the problem, with refs), *Improves which part?*, *Workflow* (who does what after the change), *Committed improvement* (a Follow-up metric, now → target). New and update come with the full file in its skeleton under `drafts/<agents|skills|commands>/`; update and delete with the exact diff in `changes.md`; delete or rename names its contract and README entries. Every new needs ≥ 2 real examples from ≥ 2 sessions.
 - **Current version only**: the miner keeps a session only if its cache path shows the audited version, or it has no released version (a `--plugin-dir` run) and started after that version did (`--since`, default the `plugin.json` write time). Older versions are excluded and counted; the `old-versions` signal is gone. `--all-versions` keeps them for a comparison only.
