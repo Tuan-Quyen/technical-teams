@@ -191,11 +191,13 @@ export function auditTeam(teamDir, { now = Date.now() } = {}) {
   if (existsSync(tasksPath)) {
     const rows = mdRows(readFileSync(tasksPath, 'utf8'));
     let risks = false;
+    let closedList = false;
     let riskHead = null;
     for (const [l, n] of rows) {
       const h = l.match(/^##\s+(.*)$/);
       if (h) {
         risks = /^risks\b/i.test(h[1]);
+        closedList = /^closed items\b/i.test(h[1]);
         riskHead = null;
         if (BOARD_SECTIONS.test(h[1])) continue;
         const m = h[1].match(/(?:^|\s)([a-z0-9][a-z0-9-]{0,47})\s*·\s*([A-Z][A-Z0-9]{1,5})\b/);
@@ -205,6 +207,16 @@ export function auditTeam(teamDir, { now = Date.now() } = {}) {
         }
         continue;
       }
+      // A Closed items line keeps its item known as closed after its section is gone: the slug and key at its head.
+      const ci = closedList && l.match(/^\s*[-*]\s+(.*)$/);
+      if (ci) {
+        const head = ci[1].split(/\s+—\s+|:|\s+·\s+Done\b/)[0];
+        const slug = head.match(/^`?([a-z0-9][a-z0-9-]{0,47})\b/);
+        const key = head.match(/\b([A-Z][A-Z0-9]{1,5})\b/);
+        if (slug && !open.has(slug[1])) closedRefs.add(slug[1]);
+        if (key && !openKeys.has(key[1])) closedRefs.add(key[1]);
+        continue;
+      }
       const s = l.match(/^Current:\s*\*\*S(\d+)\*\*\s*·\s*(\d{4}-\d\d-\d\d)\s*→\s*(\d{4}-\d\d-\d\d)/);
       if (s && Date.parse(s[3]) + 86400000 <= now) add('TASKS.md', n, 'sprint-ended', `sprint S${s[1]} ended ${s[3]} and is still current`, 'pm', 'standup close');
       if (risks && /^\s*\|/.test(l)) {
@@ -212,7 +224,8 @@ export function auditTeam(teamDir, { now = Date.now() } = {}) {
         if (!riskHead) { riskHead = c.map((x) => x.toLowerCase()); continue; }
         if (c.every((x) => /^:?-+:?$/.test(x))) continue;
         const r = Object.fromEntries(riskHead.map((k, i) => [k, c[i] ?? '']));
-        riskRows.push({ line: n, id: r.risk, status: (r.status || '').toLowerCase(), source: r.source || '–', row: c.join(' ') });
+        // The status is the cell's first word: `open (ISSUES I24)` is open.
+        riskRows.push({ line: n, id: r.risk, status: ((r.status || '').toLowerCase().match(/^[a-z-]+/) || [''])[0], source: r.source || '–', row: c.join(' ') });
       }
     }
   }
@@ -221,7 +234,8 @@ export function auditTeam(teamDir, { now = Date.now() } = {}) {
     const refs = r.row.match(/[A-Za-z0-9-]+/g) || [];
     const finding = /([a-z0-9][a-z0-9-]*)#F\d+/.exec(r.row);
     const closedSrc = refs.some((x) => closedRefs.has(x) || closedRefs.has(x.replace(/-T\d+$/, ''))) || (finding && !open.has(finding[1]));
-    if (['open', 'watching'].includes(r.status) && closedSrc) add('TASKS.md', r.line, 'orphan-risk', `${r.id} ${r.status}, names a closed item (source: ${r.source})`, 'pm', 'close it, or qa carries it into ISSUES.md');
+    // Source `project …` is a risk pm kept on purpose after its item closed (standup tidy).
+    if (['open', 'watching'].includes(r.status) && closedSrc && !/^project\b/i.test(r.source)) add('TASKS.md', r.line, 'orphan-risk', `${r.id} ${r.status}, names a closed item (source: ${r.source})`, 'pm', 'close it, or qa carries it into ISSUES.md');
   }
 
   const links = new Map();

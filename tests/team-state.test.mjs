@@ -196,3 +196,17 @@ test('audit: closed sections, orphan risks, an ended sprint, closed or orphan is
   assert.ok(cut.some((p) => p.kind === 'unclosed-item'), 'a done item left behind by an interrupted close is reported');
   assert.ok(cut.some((p) => p.kind === 'closed-section' && /pay-refund/.test(p.text)), 'a done item does not count as open: its section is still flagged');
 });
+
+test('audit after a tidy: a Closed items line keeps the item closed; an annotated status still counts; project risks stay', async () => {
+  const os = await import('node:os');
+  const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tt-audit2-')), '.team');
+  fs.mkdirSync(path.join(dir, 'items'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'TASKS.md'), [
+    '# Task board', '', '## Closed items', '', '- pay-refund (PAY, Refund flow): closed 2026-11-28', '- `cart-tax` · CART — Add VAT · Done CART-T1..T3 (3d)', '',
+    '## Risks', '', '| Risk | Summary | Owner | Source | Status |', '|---|---|---|---|---|',
+    '| R1 | Refund timeout | developer | qa r1 PAY-T2 | open (ISSUES I24) |', '| R2 | VAT rounding | developer | cart-tax#F2 | watching |',
+    '| R3 | Worktree build | developer | project (still ships; PAY-T4) | open |', '',
+  ].join('\n'));
+  const ps = ts.auditTeam(dir).filter((p) => p.kind === 'orphan-risk').map((p) => p.text.split(' ')[0]);
+  assert.deepEqual(ps, ['R1', 'R2'], 'R1 open with a note, R2 by slug from Closed items; R3 kept as a project risk');
+});
