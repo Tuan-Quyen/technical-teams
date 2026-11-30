@@ -191,4 +191,8 @@ test('audit: closed sections, orphan risks, an ended sprint, closed or orphan is
   fs.writeFileSync(path.join(dir, 'STATE.md'), ts.renderState([live]));
   fs.rmSync(path.join(dir, 'items', 'old-work.json'));
   assert.ok(!ts.auditTeam(dir, { now }).some((p) => ['legacy-state', 'stale-item'].includes(p.kind)), 'a generated STATE.md and fresh items pass');
+  fs.writeFileSync(path.join(dir, 'items', 'pay-refund.json'), JSON.stringify(item({ slug: 'pay-refund', key: 'PAY', status: 'done' })));
+  const cut = ts.auditTeam(dir, { now });
+  assert.ok(cut.some((p) => p.kind === 'unclosed-item'), 'a done item left behind by an interrupted close is reported');
+  assert.ok(cut.some((p) => p.kind === 'closed-section' && /pay-refund/.test(p.text)), 'a done item does not count as open: its section is still flagged');
 });

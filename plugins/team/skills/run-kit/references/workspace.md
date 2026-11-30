@@ -14,7 +14,7 @@ Spec files and their owners: run-kit §1 Writes; templates under `requirements/`
 | `ISSUES.md` — the project's issue list (bugs, enhancements, debt), ranked; open rows only | backlog, template `core/ISSUES.md` | qa (triage, test, tidy, an item's final qa run, which also removes closed rows); pm sets only `Priority` and the order (triage); the orchestrator sets only `item` and `in-progress` when an item starts from a row |
 | `archive/<slug>/` — files of a closed item; agents never read it unless a brief names it | — | orchestrator |
 
-**Board audit** — `node ${CLAUDE_PLUGIN_ROOT}/tools/team-state.mjs audit .team` (read-only) lists what the views still show of closed work: a `TASKS.md` section or open risk of a closed item, a sprint past its end, closed or orphan `ISSUES.md` rows, rows naming a closed item, a hand-written `STATE.md`, an item untouched 14 days. It runs at an item's close (orchestrator §6), a resume (`run`) and each `standup`; its owners clean up in `standup tidy`.
+**Board audit** — `node ${CLAUDE_PLUGIN_ROOT}/tools/team-state.mjs audit .team` (read-only) lists what the views still show of closed work: a `TASKS.md` section or open risk of a closed item, a sprint past its end, closed or orphan `ISSUES.md` rows, rows naming a closed item, a hand-written `STATE.md`, a `done` item whose close was cut off, an item untouched 14 days. It runs at an item's close (orchestrator §6), a resume (`run`) and each `standup`; its owners clean up in `standup tidy`.
 
 Evidence (test output, repro steps, round details) lives in handoffs and test files, never in a `.team/` document.
 

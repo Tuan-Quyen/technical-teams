@@ -168,8 +168,10 @@ export function auditTeam(teamDir, { now = Date.now() } = {}) {
   const out = [];
   const add = (file, line, kind, text, owner, fix) => out.push({ file, line, kind, text, owner, fix });
   const items = readItems(teamDir);
-  const open = new Set(items.map((i) => i.slug));
-  const openKeys = new Set(items.map((i) => i.key));
+  // A `done` item whose JSON is still there was cut off mid-close: it is closed for the board, not open.
+  const live = items.filter((i) => i.status !== 'done');
+  const open = new Set(live.map((i) => i.slug));
+  const openKeys = new Set(live.map((i) => i.key));
   const at = (f) => join(teamDir, f);
 
   const statePath = at('STATE.md');
@@ -179,7 +181,8 @@ export function auditTeam(teamDir, { now = Date.now() } = {}) {
   for (const i of items) {
     const f = at(join('items', `${i.slug}.json`));
     const days = Math.floor((now - statSync(f).mtimeMs) / 86400000);
-    if (i.status !== 'done' && days >= STALE_DAYS) add(`items/${i.slug}.json`, 1, 'stale-item', `${itemLabel(i)} ${i.status}, untouched ${days} days`, 'user', 'resume it, or close it on the user\'s word');
+    if (i.status === 'done') add(`items/${i.slug}.json`, 1, 'unclosed-item', `${itemLabel(i)} done but never closed`, 'orchestrator', 'finish its close (orchestrator §6)');
+    else if (days >= STALE_DAYS) add(`items/${i.slug}.json`, 1, 'stale-item', `${itemLabel(i)} ${i.status}, untouched ${days} days`, 'user', 'resume it, or close it on the user\'s word');
   }
 
   const closedRefs = new Set();
