@@ -259,6 +259,11 @@ export function auditTeam(teamDir, { now = Date.now() } = {}) {
     }
   }
   for (const [it, ids] of links) add('ISSUES.md', ids[0][1], 'stale-link', `${ids.length} row(s) still name closed item ${it}: ${ids.map((x) => x[0]).join(' ')}`, 'qa', 'Item –');
+  // The spec line rule holds for the owners' rows too (the template's `>` guidance lines are the plugin's, not theirs).
+  for (const [f, owner] of [['TASKS.md', 'pm'], ['ISSUES.md', 'qa']]) {
+    if (!existsSync(at(f))) continue;
+    for (const [l, n] of mdRows(readFileSync(at(f), 'utf8'))) if (l.length > LIMITS.line && !/^\s*>/.test(l)) add(f, n, 'long-line', `${l.length} chars (max ${LIMITS.line})`, owner, 'shorten the cell or point to file:symbol');
+  }
   return out;
 }
 

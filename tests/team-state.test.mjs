@@ -209,4 +209,10 @@ test('audit after a tidy: a Closed items line keeps the item closed; an annotate
   ].join('\n'));
   const ps = ts.auditTeam(dir).filter((p) => p.kind === 'orphan-risk').map((p) => p.text.split(' ')[0]);
   assert.deepEqual(ps, ['R1', 'R2'], 'R1 open with a note, R2 by slug from Closed items; R3 kept as a project risk');
+  fs.appendFileSync(path.join(dir, 'TASKS.md'), `| R4 | ${'x'.repeat(300)} | pm | project | open |
+> ${'y'.repeat(320)}
+`);
+  const long = ts.auditTeam(dir).filter((p) => p.kind === 'long-line');
+  assert.equal(long.length, 1, 'a board row over the spec line limit is reported; template guidance (>) is not');
+  assert.equal(long[0].owner, 'pm');
 });
