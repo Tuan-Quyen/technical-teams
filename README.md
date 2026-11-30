@@ -48,14 +48,14 @@ Orchestrator phải chạy ở session chính: subagent không spawn được su
 | `/technical-team:run` | bất kỳ; orchestrator tự phân loại (trống = resume) |
 | `/technical-team:feature` | làm tính năng (`--small` = T0, `--tier T0\|T1\|T2`) |
 | `/technical-team:fix` | sửa bug; bug thuộc ticket trên board (`CART-T3`) → Task board được đồng bộ |
-| `/technical-team:review` | review diff, không sửa code; finding không thuộc item nào → đề xuất `triage` để qa nhập vào `ISSUES.md` |
+| `/technical-team:review` | review diff, không sửa code; finding còn mở khi kết thúc → qa nhập vào `ISSUES.md` (P3 tới khi `triage`), không mất trong archive |
 | `/technical-team:test` | bổ sung và chạy test |
 | `/technical-team:infra` | CI/CD, Docker, deploy |
 | `/technical-team:release` | kiểm tra sẵn sàng phát hành, GO/NO-GO; issue mở blocker/critical/P1 → NO-GO trừ khi bạn chấp nhận; release notes có Known issues |
 | `/technical-team:new` | project mới từ ý tưởng/PRD |
 | `/technical-team:triage` | xếp hạng danh sách issue trong `.team/ISSUES.md` (nhận thêm file/list rời), gộp trùng, bạn chọn cái để fix. `/run` tự dùng khi: bạn đưa nhiều bug/issue một lúc, `/run` trống mà không có item mở, hoặc đóng item còn ≥5 dòng `new` |
 | `/technical-team:retrospect` | nhìn lại 7–30 ngày (mặc định 14) các phiên Claude Code dùng **phiên bản plugin hiện tại** (bản cũ bị bỏ qua): `team-retrospector` đọc transcript local, đối chiếu với file của plugin, so metric với lần retro trước (Δ theo version) rồi đề xuất thêm/bớt/sửa agent, skill, command, hook, workflow kèm evidence; bạn chọn cái để áp dụng. Report ngắn (≤ 600 từ, paste được vào prompt) `.team/retrospect/<ngày>/retrospect.md`: đề xuất new / update / delete chia theo Agents · Skills · Commands, mỗi đề xuất có Why · Improves which part · Workflow · Committed improvement (metric hiện tại → mục tiêu); draft đầy đủ ở `drafts/`, diff ở `changes.md`; không sửa plugin |
-| `/technical-team:standup` | báo cáo trạng thái trên Task board `.team/TASKS.md`: việc xong / đang làm, blocker, rủi ro, burn của sprint. `close` = đóng sprint (review ngày cam kết vs xong, carry-over), `plan [<tuần> <ngày>] [<mục tiêu/epic>]` = lập sprint theo skill `plan` (ba spec + Must/Should/Could → architect → pm chia ticket, xếp theo priority vừa capacity, critical path) và chỉ mở sprint khi bạn OK. Chỉ chạy khi bạn yêu cầu |
+| `/technical-team:standup` | báo cáo trạng thái trên Task board `.team/TASKS.md`: việc xong / đang làm, blocker, rủi ro, burn của sprint. `close` = đóng sprint (review ngày cam kết vs xong, carry-over), `tidy` = dọn board: pm ∥ qa gỡ section/rủi ro của item đã đóng, sprint quá hạn, dòng issue đã đóng hoặc đã sửa trong code (theo `team-state.mjs audit`), `plan [<tuần> <ngày>] [<mục tiêu/epic>]` = lập sprint theo skill `plan` (ba spec + Must/Should/Could → architect → pm chia ticket, xếp theo priority vừa capacity, critical path) và chỉ mở sprint khi bạn OK. Chỉ chạy khi bạn yêu cầu; riêng `tidy` được đề xuất khi đóng item hoặc resume mà audit còn thấy việc đã xong nằm trên board |
 
 <img src=".github/assets/pipeline-feature.png" alt="/technical-team:feature làm tính năng theo tier. T0: developer rồi code-reviewer. T1: ba, developer, rồi code-reviewer chạy song song với security và dba (tùy chọn, khi diff chạm tới), cuối cùng qa. T2: ba, designer (tùy chọn), architect kèm dba, pm, qa pre-check, developer, code-reviewer song song với security, qa, rồi writer.">
 
@@ -154,8 +154,8 @@ Gate không đổi: code của agent project vẫn qua code-reviewer, qa, securi
 .team/
 ├── items/<slug>.json           session điều phối (orchestrator, hoặc session tự gọi agent): bước, việc tiếp, round, finding, verdict, câu hỏi
 ├── STATE.md                    sinh tự động từ items/ (điểm resume), không ai ghi tay
-├── TASKS.md                    pm: Task board — sprint, ticket (ước tính ngày công, thời gian agent chạy), rủi ro, status report
-├── ISSUES.md                   qa (`triage`): issue, severity; pm: priority; orchestrator thêm dòng mới, đặt status/item khi đóng item
+├── TASKS.md                    pm: Task board — sprint, ticket (ước tính ngày công, thời gian agent chạy), rủi ro, status report; item đóng → 1 dòng Closed items
+├── ISSUES.md                   qa (`triage`, `tidy`): issue, severity, chỉ dòng còn mở (dòng đóng bị gỡ khi đóng item); pm: priority; orchestrator đặt item/in-progress khi item bắt đầu từ một dòng
 ├── retrospect/<YYYY-MM-DD>/    retrospector (`retrospect`): `retrospect.md` (≤ 600 từ, ngôn ngữ của bạn), `changes.md` (diff), `drafts/<agents|skills|commands>/` (file đầy đủ), `evidence/` (digest, gitignore), `drafts/`
 ├── PRODUCT.md                  ba: sự thật hiện hành của sản phẩm
 ├── ARCHITECTURE.md             architect: tổng quan, trần ~200 dòng, trỏ sang ADR
@@ -216,7 +216,7 @@ Test và validate nằm ngoài plugin, ở `tests/` của repo (Node ≥ 21):
 | Test | Kiểm |
 |---|---|
 | `tests/build-loop.test.mjs` | chạy thật `build-loop.js` với agent giả: lô sửa, một bộ đếm, stall, cap, challenge (concede / trọng tài), câu brief giống hệt `run-kit` `qa-lines.md` |
-| `tests/team-state.test.mjs` | schema item JSON, view `STATE.md`, luật spec, `migrate` từ 0.32 |
+| `tests/team-state.test.mjs` | schema item JSON, view `STATE.md`, luật spec, `migrate` từ 0.32, `audit` board |
 | `tests/hooks.test.mjs` | chặn commit/push của specialist, Handoff bắt buộc, không còn patch data tạm, sinh lại `STATE.md` |
 | `tests/retrospect.test.mjs` | `skills/retrospect/scripts/retro-miner.mjs` trên transcript giả: lọc phiên plugin/probe, cửa sổ ngày, usage, work inventory, correction, health (Status/Next, StructuredOutput), guard, evidence ref đúng dòng, `--show`, che secret |
 | `tests/structure.test.mjs` | khung section của từng loại file: agent, command, skill, reference (CLAUDE.md § Document format) |
@@ -247,7 +247,7 @@ technical-team/
     ├── agents/          team-orchestrator + 13 agent
     ├── commands/        run + triage + standup + retrospect + 7 pipeline
     ├── hooks/           guard.mjs: commit/push, Handoff, STATE.md
-    ├── tools/           team-state.mjs (item JSON, view, migrate) — dùng chung (hook, orchestrator, tests)
+    ├── tools/           team-state.mjs (item JSON, view, migrate, audit board) — dùng chung (hook, orchestrator, tests)
     ├── workflows/       build-loop · review · release · plan-tickets · compact
     ├── templates/       core · requirements · design · adr · reports
     └── skills/          run-kit (+ scripts/migrate-ids.mjs) · specialist-rules · business-analysis · plan · development-process · test-process · retrospect

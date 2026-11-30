@@ -4,7 +4,7 @@
 > IDs: `I<n>`, project-wide, never reused: take the `Next ID` line below and raise it; it survives compaction, so a removed row's ID is never handed out again. Elsewhere write the ID with its title: `I3 (double charge on retry)`.
 > Severity: blocker · critical · major · minor · trivial (`test-process` defects-and-reports). Priority: P1 next · P2 this milestone · P3 backlog.
 > Status: new · open · needs-info · in-progress · fixed · duplicate · not-a-bug · wontfix.
-> **Budget:** one row per issue, sorted by priority then severity; `Title` ≤ 8 words, `Source` ≤ 8 words. Closed rows (fixed, duplicate, not-a-bug, wontfix) are removed at compaction; git keeps them.
+> **Budget:** one row per issue, sorted by priority then severity; `Title` ≤ 8 words, `Source` ≤ 8 words. Closed rows (fixed, duplicate, not-a-bug, wontfix) are removed by the item's last qa run, `standup tidy` and compaction; git keeps them. `Item` names an open item only (– once it closes).
 
 Next ID: I2
 
