@@ -2,7 +2,7 @@
 
 Format: each release lists **Breaking**, **Deprecated**, **Removed**, **Migration** when they apply. Public names and paths are pinned in `tests/contract.json`.
 
-## Unreleased (retrospect: short report, current version only · board hygiene)
+## 0.41.0 — 2026-12-01 (retrospect: short report, current version only · board hygiene)
 
 ### Board hygiene (retro 2026-11-30: closed work left on 2 of 2 boards)
 
