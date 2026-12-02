@@ -1,7 +1,6 @@
 ---
 description: "Review: code-reviewer ∥ security on a diff, merged into one verdict; no code changes"
 argument-hint: "[branch | path | commit range] — default: current changes"
-disable-model-invocation: true
 ---
 
 # /technical-team:review

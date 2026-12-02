@@ -1,7 +1,6 @@
 ---
 description: "Release readiness: qa ∥ security ∥ devops (∥ dba) → changelog → GO / NO-GO; nothing is deployed"
 argument-hint: "[version]"
-disable-model-invocation: true
 ---
 
 # /technical-team:release

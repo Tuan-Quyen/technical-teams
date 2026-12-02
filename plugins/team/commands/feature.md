@@ -1,7 +1,6 @@
 ---
 description: "Build a feature by tier: T0 developer → code-reviewer · T1 ba → developer → code-reviewer (∥ security) → qa · T2 ba → (designer) → architect → pm → qa pre-check → developer → code-reviewer ∥ security → qa → writer"
 argument-hint: "<feature description or issue ID (I3)> [--small | --tier T0|T1|T2]"
-disable-model-invocation: true
 ---
 
 # /technical-team:feature

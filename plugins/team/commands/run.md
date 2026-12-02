@@ -1,7 +1,6 @@
 ---
 description: "Hand any request to the orchestrator: it classifies the request, picks the pipeline and runs it; empty = resume from .team/STATE.md"
 argument-hint: "<request> (empty = resume)"
-disable-model-invocation: true
 ---
 
 # /technical-team:run

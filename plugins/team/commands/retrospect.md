@@ -1,7 +1,6 @@
 ---
 description: "Look back over the last 7–30 days of Claude Code sessions that used the team: team-retrospector audits the current plugin version from the local transcripts, `.team/` artifacts, git and the plugin definitions, compares it with the last retro, and proposes evidence-backed changes to agents, skills, commands, hooks and workflows; you pick what to apply"
 argument-hint: "[days 7-30, default 14] [--project <name part>] [--exclude-project <name part>] [--since <date>] [--include-dev]"
-disable-model-invocation: true
 ---
 
 # /technical-team:retrospect

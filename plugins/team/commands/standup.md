@@ -1,7 +1,6 @@
 ---
 description: "Standup / status report on the task board .team/TASKS.md: pm reads the item state, tickets and issues, updates blockers and risks and writes the latest status report; `close` ends the sprint with a review and opens the next; `tidy` clears closed work off TASKS.md and ISSUES.md from the board audit; `plan` plans a sprint from a goal or epic (ba → architect → pm) and opens it on your OK"
 argument-hint: "[close | tidy | plan [<weeks> <capacity days>] [<goal or epic>]]"
-disable-model-invocation: true
 ---
 
 # /technical-team:standup

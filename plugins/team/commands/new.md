@@ -1,7 +1,6 @@
 ---
 description: "New project from an idea or PRD: ba → architect ∥ designer → pm milestones → each milestone like a feature (qa pre-check first) → release check"
 argument-hint: "<idea | path/to/PRD> (empty = resume)"
-disable-model-invocation: true
 ---
 
 # /technical-team:new

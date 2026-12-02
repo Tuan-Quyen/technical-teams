@@ -1,7 +1,6 @@
 ---
 description: "Infrastructure work: devops proposal → implement → code-reviewer ∥ security → runbook"
 argument-hint: "<infra request>"
-disable-model-invocation: true
 ---
 
 # /technical-team:infra

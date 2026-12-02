@@ -1,7 +1,6 @@
 ---
 description: "QA writes missing integration/E2E/acceptance tests against the acceptance criteria, runs them, and flags missing unit coverage for the developer"
 argument-hint: "[scope or item slug]"
-disable-model-invocation: true
 ---
 
 # /technical-team:test

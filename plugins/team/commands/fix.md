@@ -1,7 +1,6 @@
 ---
 description: "Fix a bug by tier: T1 debugger → developer → review → test · T2 adds a qa pre-check and reports; a bug in a board ticket keeps TASKS.md in sync"
 argument-hint: "<bug, error message, failing test, issue ID (I3) or ticket ID (CART-T3)> [--tier T1|T2]"
-disable-model-invocation: true
 ---
 
 # /technical-team:fix

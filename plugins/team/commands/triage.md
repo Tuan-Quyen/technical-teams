@@ -1,7 +1,6 @@
 ---
 description: "Rank the project's issues in .team/ISSUES.md: qa sets type, severity and area, merges duplicates and flags what needs info; ba (and architect, security when needed) advise; pm sets priority; you pick what to fix"
 argument-hint: "[file with a loose issue list, or issues pasted inline]"
-disable-model-invocation: true
 ---
 
 # /technical-team:triage
