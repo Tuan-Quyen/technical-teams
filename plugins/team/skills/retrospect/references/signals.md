@@ -13,6 +13,7 @@
 | `handoff-blocked` / `needs-input` | ≥2 runs of a role | the agent's Stop and report; the brief it got | `needs-input` from ba asking real questions is the design |
 | `guard-<rule>-<role>` | ≥3 firings of one rule for one role | `hooks/guard.mjs` rule, the agent prompt that should prevent it | a test session that triggers the guard on purpose |
 | `tool-errors-*`, `denials-*` | ≥3 per role, a repeated cause | the agent's Work steps, `disallowedTools`, its tool guidance | the environment: a browser tab it cannot drive, a sleep the harness blocks, a denied permission |
+| `qa-repeated-setup` (metric `qaSetupsPerRun`) | any qa retest with >1 sign-in, OTP or storage wipe | `agents/team-qa.md` Retest, test-process `references/test-env.md`, the brief's `State:` line | an AC about sign-in or onboarding; a session that really expired (one re-sign-in) |
 | `respawn-<role>-<session>` | ≥4 spawns of one role in one session | `skills/run-kit/references/qa-loop.md`, the brief format | a long `new` run with many milestones |
 | `skipped-steps` | >30% of code-changing sessions without tests or review | run-kit §2, the command's Steps table | a docs-only change the miner took for code |
 | `cost-<role>` | one role ≥30% of specialist cost over ≥3 calls | the agent's `model`, the size of its prompt and references | one huge run (open it) |

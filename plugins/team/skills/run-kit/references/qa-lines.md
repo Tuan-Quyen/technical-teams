@@ -15,7 +15,7 @@ Only for a step you brief yourself; a `build-loop.js` run appends the same text.
 - **qa, check-only import** (`review` or `test` alone closing with findings still open, run-kit §2 **Check-only**):
   `QA mode: triage. Static, no test runs. Import each finding listed below as a new .team/ISSUES.md row (Source <slug>#F<n>, Item –, Priority P3 until triage) with type, severity and area; a duplicate of an existing row is merged into it. Change no other row.`
 - **qa, every later run**:
-  `QA mode: retest. Re-check only the findings listed below and re-run the test suite; no new exploratory scope. A new finding only for a regression the fix caused.`
+  `QA mode: retest. Re-check only the findings listed below and re-run the test suite, or with none, smoke the changed screens from the reused state; no new exploratory scope. A new finding only for a regression the fix caused.`
 - **T0 and T1, every gate**:
   `Write no report file at this tier, even if a Write line above names one: the verdict and findings go in the structured output only.`
 - **Every fix step** (developer), above the findings to fix (a finding challenged before ends with `· challenged before`):

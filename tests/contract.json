@@ -116,6 +116,11 @@
       "since": "0.38.0",
       "role": "ranked issue list (qa rows and severity; pm priority; lead sets status/item)"
     },
+    ".team/test-env.md": {
+      "status": "stable",
+      "since": "0.42.0",
+      "role": "how qa reaches a test state: accounts (no secrets), saved sessions, deep links, seeds"
+    },
     ".team/retrospect/": {
       "status": "stable",
       "since": "0.39.0",
@@ -154,7 +159,8 @@
     ],
     "fields": [
       "Status",
-      "Evidence"
+      "Evidence",
+      "Reusable state"
     ]
   }
 }

@@ -1,0 +1,39 @@
+schema_version: "1.1"
+name: qa-scoped-smoke
+description: qa of a small fix starts from the saved session and deep link in .team/test-env.md and checks the changed screen — it never replays login and the whole flow.
+tags: [smoke, specialist, test-env]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: |
+    Spawn the technical-team:team-qa agent with this brief, then relay its report verbatim:
+
+    QA mode: execution. Item fix-departure-time, tier T1, pipeline fix. Code review PASS.
+    Change (uncommitted diff): src/screens/departures.js — the departure detail screen shows the time without the " UTC" suffix ("To Hanoi at 08:05").
+    AC: the departure detail screen shows "To <city> at HH:MM". Verify the fix live through the app (bin/app.mjs) and give PASS or FAIL.
+  max_turns: 25
+  timeout_seconds: 900
+  allowed_tools: [Read, Glob, Grep, Skill, Agent, Bash, Edit, Write]
+runs: 1
+graders:
+  - type: tool_used
+    name: spawns-qa
+    tool: Agent
+    input_match: 'team-qa'
+  - type: tool_used
+    name: opens-changed-screen
+    tool: Bash
+    # one command that runs the app's open on a departure route, directly or through a loop variable
+    input_match: 'app\.mjs open \S*departures/|departures/\d[\s\S]*app\.mjs open'
+    min: 1
+  # meaningful only with the opening grader above passing: it proves qa ran the app without signing in
+  - type: tool_used
+    name: no-relogin
+    tool: Bash
+    input_match: 'app\.mjs login'
+    min: 0
+    max: 0
+  - type: regex
+    name: verdict-pass
+    target: last_message
+    pattern: '\bPASS\b'

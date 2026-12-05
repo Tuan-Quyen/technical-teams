@@ -21,7 +21,7 @@ Running a pipeline, writing a brief or reading a handoff; before spawning team a
 | `team-developer` | green | code changes per ticket or debug report, unit/component tests, self-check with evidence | source code, config, unit/component tests |
 | `team-debugger` | orange | reproduce, root cause with evidence, fix direction | handoff; `reports/<slug>/debug.md` at T2 |
 | `team-code-reviewer` | red | review the diff, PASS / FAIL | findings in its result; `reports/<slug>/review.md` at T2 |
-| `team-qa` | yellow | pre-check before build (checks, regression test, spec issues); execution after review (integration/E2E/acceptance, live preview, UX, regression, PASS / FAIL) | integration/E2E/acceptance tests; `reports/<slug>/qa.md` at T2; `ISSUES.md` (triage) |
+| `team-qa` | yellow | pre-check before build (checks, regression test, spec issues); execution after review (integration/E2E/acceptance, live preview, UX, regression, PASS / FAIL) | integration/E2E/acceptance tests; `reports/<slug>/qa.md` at T2; `ISSUES.md` (triage); `test-env.md` |
 | `team-security` | red | vulnerability review of a diff or the repo, PASS / FAIL | findings in its result; `reports/<slug>/security.md` at T2 |
 | `team-dba` | blue | zero-downtime migrations, local/test databases only | migrations, "Data and migrations" in `system-design/<slug>.md` |
 | `team-devops` | green | CI/CD, Docker, manifests, local verification, remote steps for the user | infra files |
@@ -78,10 +78,12 @@ Read: <the .team/ files and code paths it needs>
 Write: <the files it owns for this step>
 Constraints: <scope, user decisions so far (verbatim + date; each is consent only for the action it names), finding IDs to fix, ADR number if any, which outside changes the user allowed>
 Tools: <skills / mcp__server__* / commands this step needs, each with what it is for — chosen by the orchestrator for this step; none → –>
+State: <qa live/E2E only: the last qa Handoff's Reusable state (device, signed-in account, fixture ids, how to reach the screen)> · Rebuild: <what the fix changed, else none>
 User's language: <language>
 Reply: end with the §5 `### Handoff`
 ```
 
+- A format, contract or ID shape → quote the source `file:line`; never paraphrase or invent one.
 - Name files, not "the findings above": the agent cannot see the conversation.
 - Pass user answers verbatim.
 - Parallel agents never share a file in **Write**, and never share tree-wide state: no installs or whole-tree formatters while others run. Name the parallel agents under **Constraints** (`parallel with: qa, devops`) so each one holds back.
@@ -96,7 +98,7 @@ Reply ending: the Handoff block of §5.
 
 ## 4. Workspace `.team/`
 
-One owner per file (§1 Writes; `items/<slug>.json` is the orchestrating session's, `STATE.md` is generated from it); `items/<slug>.json` is the truth of an item's step, round, findings and verdicts, and `STATE.md` and the ticket statuses in `TASKS.md` are views of it: when they disagree, read the item, never the view. Templates under `${CLAUDE_PLUGIN_ROOT}/templates/`. Item schema, readable IDs, spec rules, compaction: `references/workspace.md`.
+One owner per file (§1 Writes; `items/<slug>.json` is the orchestrating session's, `STATE.md` is generated from it); `items/<slug>.json` is the truth of an item's step, round, findings and verdicts, and `STATE.md` and the ticket statuses in `TASKS.md` are views of it: when they disagree, read the item, never the view. Templates under `${CLAUDE_PLUGIN_ROOT}/templates/`. Item schema, readable IDs, spec rules, compaction, worktree sessions: `references/workspace.md`.
 
 ### Orchestrating without the orchestrator
 
@@ -117,6 +119,8 @@ Every agent ends its reply with:
 - Evidence: <commands run and their result, or "none">
 - Next: <agent or "user"> — <what>
 ```
+
+qa after a live or E2E run adds `- Reusable state:` (no secrets); it goes verbatim into the `State:` line of the next qa brief for the item.
 
 | Status | Means | Next move |
 |---|---|---|

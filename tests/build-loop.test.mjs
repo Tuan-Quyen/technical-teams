@@ -76,6 +76,17 @@ test('a qa blocker with a test: one fix batch, review and qa retest, verified; r
   assert.deepEqual(validateItem(result.item), []);
 });
 
+test('the retest brief carries qa\'s Reusable state as its State line, with what to rebuild', async () => {
+  let qaRuns = 0;
+  const { calls } = await run(baseArgs(), (c) => {
+    if (c.label === 'qa' && ++qaRuns === 1) return { ...ok('qa'), verdict: 'FAIL', findings: [bug()], handoff: '### Handoff\n- Status: done\n- Evidence: ok\n- Reusable state: emulator-5554, qa-user signed in, deep link app://cart' };
+    return undefined;
+  });
+  const [first, retest] = calls.filter((c) => c.label === 'qa').map((c) => c.prompt);
+  assert.doesNotMatch(first, /^State:/m);
+  assert.match(retest, /^State: emulator-5554, qa-user signed in, deep link app:\/\/cart · Rebuild: only the state src\/cart\.js touch$/m);
+});
+
 test('finding = failing test: a blocking claim without a test is non-blocking, and a FAIL resting on it stops for the orchestrator', async () => {
   const { result, labels, logs } = await run(baseArgs(), (c) => (c.label === 'qa' ? { ...ok('qa'), verdict: 'FAIL', findings: [bug({ test: '' })] } : undefined));
   assert.equal(result.status, 'stopped');

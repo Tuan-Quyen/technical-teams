@@ -76,7 +76,7 @@ Before anything else, make sure `.team/retrospect/.gitignore` holds `*/evidence/
 | Broken hand-offs | any pasted Handoff, invalid `Next:`, non-standard `Status:`, missing Handoff | `manual-handoffs`, Sub-agent health, `handoff-*`, `invalid-next-*` |
 | Wrong trigger or never called | never used while its work type occurs; used for work outside its description | `unused-*`, Work inventory × Usage |
 | Skipped steps | >30% of code-changing sessions without tests or review | `skipped-steps` |
-| Friction and cost | a role's repeated tool errors or denials; one role ≥30% of cost; re-spawns ≥4 per session; compactions | `tool-errors-*`, `denials-*`, `cost-*`, `respawn-*`, `compactions` |
+| Friction and cost | a role's repeated tool errors or denials; one role ≥30% of cost; re-spawns ≥4 per session; compactions; a qa retest that signs in more than once | `tool-errors-*`, `denials-*`, `cost-*`, `respawn-*`, `compactions`, `qa-repeated-setup` |
 
 Each signal → open the component file it names in the plugin root and find the line that causes it, or call it noise. Thresholds and noise patterns per signal: `references/signals.md`.
 

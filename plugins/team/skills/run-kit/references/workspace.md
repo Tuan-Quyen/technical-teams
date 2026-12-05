@@ -1,6 +1,6 @@
 # run-kit §4 · Workspace `.team/`
 
-> Used by: the orchestrating session · Read when: creating or checking a `.team/` file, the item JSON, an ID or a compaction
+> Used by: the orchestrating session · Read when: creating or checking a `.team/` file, the item JSON, an ID or a compaction; working in a git worktree
 
 Every file, its one owner and template (`${CLAUDE_PLUGIN_ROOT}/templates/…`).
 
@@ -12,6 +12,7 @@ Spec files and their owners: run-kit §1 Writes; templates under `requirements/`
 | `STATE.md` — open items, resume point | view, generated from `items/` | nobody writes it |
 | `reports/<slug>/qa.md`, `review.md`, `security.md`, `debug.md` | T2 only | qa, code-reviewer, security, debugger |
 | `ISSUES.md` — the project's issue list (bugs, enhancements, debt), ranked; open rows only | backlog, template `core/ISSUES.md` | qa (triage, test, tidy, an item's final qa run, which also removes closed rows); pm sets only `Priority` and the order (triage); the orchestrator sets only `item` and `in-progress` when an item starts from a row |
+| `test-env.md` — how to reach a test state: accounts (no secrets), saved session paths, deep links, seeds | setup, template `core/test-env.md` | qa; developer and debugger read it |
 | `archive/<slug>/` — files of a closed item; agents never read it unless a brief names it | — | orchestrator |
 
 **Board audit** — `node ${CLAUDE_PLUGIN_ROOT}/tools/team-state.mjs audit .team` (read-only) lists what the views still show of closed work: a `TASKS.md` section or open risk of a closed item, a sprint past its end, closed or orphan `ISSUES.md` rows, rows naming a closed item, a hand-written `STATE.md`, a `done` item whose close was cut off, an item untouched 14 days, a board row over 300 characters. It runs at an item's close (orchestrator §6), a resume (`run`) and each `standup`; its owners clean up in `standup tidy`.
@@ -35,6 +36,12 @@ Optional: `area` (the module in capitals, `STORE`; default the slug's first word
 - `status`: `running`, `waiting-for-user`, `blocked`, `paused`, `done`. A workflow returns the item updated: write it back verbatim before anything else.
 - Closed item → move its spec files to `archive/<slug>/` and delete its JSON.
 - An older project (hand-written `STATE.md` with § QA-Fix state, `reports/<slug>/findings.md`): `node ${CLAUDE_PLUGIN_ROOT}/tools/team-state.mjs migrate .team` (dry run), then `--write`: one item per open row, `CART-B3` → `F3`, old files kept in `archive/`.
+
+## Worktree sessions
+
+- `.team/` untracked (gitignored) → link it, never copy back and forth: `ln -s <main checkout>/.team <worktree>/.team` before the first brief; briefs name `.team/` paths through the link. Writes through the link refused → use the worktree's own `.team/` and give the user the exact `cp` back at the close. `.team/` tracked → the worktree's copy rides on its branch.
+- One item, one owning session: only the session that opened `items/<slug>.json` writes it; another session reads it and works on its own item.
+- Branch name `<type>/<slug>` (`feat/`, `fix/`, `docs/`, `chore/`), the item's slug.
 
 ## Spec rules
 

@@ -59,10 +59,12 @@ Test: could the developer run each finding and see it fail?
 
 | Tier | Default for | Plan | Execution |
 |---|---|---|---|
-| **T0 Lightweight** | text, CSS, minor UI, low-risk fix (`--small`) | none: the brief's bullets are the checklist; no pre-check spawn (a fix still gets one: reproduce + regression test) | the changed behaviour · relevant existing tests · basic smoke. No RTM, no mandatory exploratory, no full regression suite |
-| **T1 Standard** | normal feature, CRUD, form, API, business logic, most fixes | pre-check: AC → check list, in the structured output | all relevant ACs · happy + important negative paths · integration points · targeted regression · exploratory only when the risk justifies it |
+| **T0 Lightweight** | text, CSS, minor UI, low-risk fix (`--small`) | none: the brief's bullets are the checklist; no pre-check spawn (a fix still gets one: reproduce + regression test) | scoped smoke of the changed behaviour · relevant existing tests. No RTM, no mandatory exploratory, no full regression suite |
+| **T1 Standard** | normal feature, CRUD, form, API, business logic, most fixes | pre-check: AC → check list, in the structured output | scoped: all relevant ACs · happy + important negative paths · integration points · targeted regression · exploratory only when the risk justifies it |
 | **T2 Comprehensive** | auth, authorization, payment processing (charging, refunds), migrations, deleting or rewriting stored data, high-risk architecture (calculation logic that tests cover stays T1) | pre-check: full test plan + RTM in `reports/<slug>/qa.md` (§ T2 test plan) | integration + E2E · boundaries and edges · risk-based exploratory · expanded regression · security, performance, compatibility when applicable (`references/test-design.md`) |
 
+- **Scoped execution** (every tier): start from the state just before the changed screen or behaviour, reached from the reused setup (`references/test-env.md`), then test it and what it touches; never replay sign-in and navigation to reach it.
+- **Full-flow E2E** (sign-in → navigate → act), once per item: at T2, and at T1 only when the change is in that flow. Run it after the per-AC checks pass, as the last check before PASS; earlier runs and retests check per AC from the reused state, and a retest re-runs the flow only when the fix touched it.
 - Only T2 writes a report file; below T2 the verdict, findings and `notRun` go in the structured output only.
 - UI in scope at T1/T2 → `references/ux-verification.md` for the changed screens only.
 
@@ -72,7 +74,7 @@ Test: could the developer run each finding and see it fail?
 |---|---|
 | pre-check | scope and plan at the tier's depth, spec issues; no test runs (fix: reproduce + write the regression test) |
 | execution | the approved scope at the tier's depth; planned exploratory only; every reproducible finding as a failing test |
-| retest | only the listed findings + the suite + targeted regression around changed areas (wider only with a stated risk) · no exploratory of unchanged areas · a known defect keeps its ID · a new finding only for a regression the fix caused |
+| retest | only the listed findings + the suite (no automated suite → smoke of the changed screens from the reused state, never a replay from sign-in) + targeted regression around changed areas (wider only with a stated risk) · no exploratory of unchanged areas · a known defect keeps its ID · a new finding only for a regression the fix caused |
 | cap | one `round` counter in the item for every fix batch (review or qa), cap 3, in code. At the cap with blockers left the item is blocked until the user decides in the top-level session (run-kit qa-loop.md). Never a PASS because the cap was hit |
 
 Lifecycle, IDs and challenges: run-kit `qa-loop.md`. Only the gate that raised a finding moves it to `verified` or `reopened`, after a retest.
@@ -108,5 +110,6 @@ Under `${CLAUDE_PLUGIN_ROOT}/skills/test-process/references/`:
 |---|---|
 | `test-design.md` | designing test cases (techniques, exploratory charters), levels and types, quality characteristics in scope (ISO/IEC 25010:2023), risk → depth |
 | `ux-verification.md` | verifying UI/UX: conformance to the frontend design, Nielsen heuristics, WCAG 2.2 AA, UX severity |
+| `test-env.md` | before a live or E2E check: set up once per run and reuse it, the cheapest path to the start state, `.team/test-env.md` |
 | `data-patching.md` | a live check or repro needs a state that is hard to reach (empty, error, edge data): fake the data at the network or fetch boundary, label it, roll it back |
 | `defects-and-reports.md` | writing a finding, rating severity, issue priority, the test summary |

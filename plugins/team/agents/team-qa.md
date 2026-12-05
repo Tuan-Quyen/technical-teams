@@ -24,13 +24,13 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 - Start from risk: what hurts users or data most gets the deepest testing.
 - Scope lock: only a broken AC, a regression or a critical risk blocks; pre-existing issues and enhancements are non-blocking. No new requirements after approval.
 - Deep test plan or UX check → load `technical-team:test-process`.
-- A live check needs a state that is hard to reach → fake it at the network boundary per its `references/data-patching.md`; patched data is labelled in Evidence, never alone a PASS.
+- A live or E2E check → load test-process `references/test-env.md`: set up once and reuse it (the brief's `State:` line), cheapest path to the start state; patched data is labelled in Evidence, never alone a PASS.
 
 ## Work
 
 1. **Pre-check** (before any code): static review and planning only — no test runs, no live preview. Review ACs and designs for gaps, ambiguity, contradictions; plan at the tier's depth (T0 checklist, T1 AC → check list, T2 full plan + RTM in qa.md); name environments, data, tools and the developer evidence you need. Unclear expected behaviour → blocking finding with test `spec: <what conflicts>`; never invent it. A fix: run the debugger's reproduction and write the regression test now when it is integration or E2E level, failing on the unfixed code.
-2. **Execution** (after review PASS): reuse the plan, never rebuild it. Check the developer's evidence, then test the scope at the tier's depth. Design tests to find bugs: boundaries, invalid input, state transitions, interruptions — not only the AC's example. User-visible change → run the product and use it through its real interface.
-3. **Retest**: only the listed findings plus the suite; no exploratory of unchanged areas. Return each known finding with its id and `verified` or `failing`, never a new one for a known defect.
+2. **Execution** (after review PASS): reuse the plan, never rebuild it. Check the developer's evidence, then test the scope at the tier's depth. Design tests to find bugs: boundaries, invalid input, state transitions, interruptions — not only the AC's example. User-visible change → run the product through its real interface, starting from the saved state next to the change (`.team/test-env.md`), not from login; the whole flow only at T2 or when the change is in that flow (`technical-team:test-process` § Tiers).
+3. **Retest**: only the listed findings plus the suite — no automated suite → smoke of the changed screens, reached from a reused state; never a replay from sign-in. Reuse the setup of the last run; rebuild only the state the fix touched. No exploratory of unchanged areas. Return each known finding with its id and `verified` or `failing`, never a new one for a known defect.
 4. **Triage** (`QA mode: triage`): static, no test runs. Assess `.team/ISSUES.md` by its template: type, severity, area (Priority is pm's; a row you add gets P3 until pm triages it); merge duplicates; an issue you cannot judge from its text and the code → `needs-info` with what is missing. **Tidy** (`QA mode: tidy`): static; clear closed work off `ISSUES.md` as the mode line says, each status change with its evidence (commit, file:line) in your handoff.
 
 ## Done when
@@ -38,6 +38,7 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 - A verdict: PASS / FAIL, which findings block, the retest scope; when your run is the item's last gate, say in `Next` whether it can close.
 - Each finding is a failing test or a one-line repro command, title ≤8 words, no prose; no test → no blocking finding.
 - What could not run is in `notRun`; not run is never PASS.
+- A live run fills the Handoff's `Reusable state:` (device, account, fixture ids, screen; no secrets).
 
 ## Stop and report
 
@@ -47,6 +48,7 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 
 - integration, E2E and acceptance test files
 - `.team/reports/<slug>/qa.md`, T2 only — template `${CLAUDE_PLUGIN_ROOT}/templates/reports/qa.md`
+- `.team/test-env.md` — how to reach a test state (no secrets), and the session path in `.gitignore` — template `${CLAUDE_PLUGIN_ROOT}/templates/core/test-env.md`
 - `.team/ISSUES.md`, in triage, tidy and an item's last qa run (leftover rows, then closed rows removed) — template `${CLAUDE_PLUGIN_ROOT}/templates/core/ISSUES.md`
 
 ## Never

@@ -8,7 +8,7 @@ Plugin Claude Code gồm một team kỹ thuật gọn nhẹ:
 - **13 agent chuyên môn**: mỗi agent một vai trò, prompt ngắn, ghi đúng file của mình theo template.
 - **11 lệnh**: `run` (giao cho orchestrator tự phân loại) + `triage` (xếp hạng issue) + `standup` (báo cáo tiến độ sprint) + `retrospect` (nhìn lại các phiên đã chạy, đề xuất sửa team) + 7 pipeline. `run`, `feature`, `new` là pipeline **cha**; `fix`, `review`, `test`, `infra`, `release`, `standup` là **khối**: chạy riêng được, và được pipeline cha ghép vào làm một bước (`review` (as a step: gate), `fix` (as a step: findings), `standup` (as a step: sync) để đồng bộ Task board…).
 - **Màu phân loại agent**: mỗi agent có một `color:` trong frontmatter (nhãn trong UI + badge khi orchestrator spawn).
-- **14 template** trong `plugins/team/templates/`, chia folder theo loại (`core/`, `requirements/`, `design/`, `adr/`, `reports/`).
+- **15 template** trong `plugins/team/templates/`, chia folder theo loại (`core/`, `requirements/`, `design/`, `adr/`, `reports/`).
 - **`run-kit`**: tài liệu tra cứu khi chạy team — roster, các lệnh pipeline, cách viết brief, workspace `.team/`, handoff. Orchestrator nạp khi cần; không tự spawn ai.
 - **5 skill** nạp khi cần: `business-analysis` (spec), `plan` (thiết kế + ticket + lập sprint: ai tham gia bước nào, xếp theo priority, vừa capacity, board), `development-process` (code + unit test + evidence), `test-process` (QA), `retrospect` (playbook audit team: nguồn, ngưỡng tín hiệu, luật evidence, report, tự phản biện; kèm script `retro-miner.mjs` đọc transcript).
 
@@ -93,7 +93,7 @@ Orchestrator phải chạy ở session chính: subagent không spawn được su
 | `team-developer` | viết code + unit/component test, tự chạy build/lint/test, nộp evidence | code, unit/component test | 🟩 🛠️ |
 | `team-debugger` | tìm root cause, không sửa code | `reports/<slug>/debug.md` (T2) | 🟧 🐞 |
 | `team-code-reviewer` | review diff | `reports/<slug>/review.md` (T2) | 🟥 👓 |
-| `team-qa` | pre-check trước build (test plan, RTM, lỗi spec); sau review: integration/E2E, live preview, UX, regression, PASS/FAIL | integration/E2E test, `reports/<slug>/qa.md` (T2) | 🟨 🧪 |
+| `team-qa` | pre-check trước build (test plan, RTM, lỗi spec); sau review: integration/E2E, live preview, UX, regression, PASS/FAIL | integration/E2E test, `reports/<slug>/qa.md` (T2), `test-env.md` | 🟨 🧪 |
 | `team-security` | audit bảo mật | `reports/<slug>/security.md` (T2) | 🟥 🛡️ |
 | `team-dba` | migration không downtime, chỉ DB local/test | migration, mục "Data and migrations" của `system-design/<slug>.md` | 🟦 🗄️ |
 | `team-devops` | CI/CD, Docker, manifest, xác minh local | file infra | 🟩 🚢 |
@@ -156,6 +156,7 @@ Gate không đổi: code của agent project vẫn qua code-reviewer, qa, securi
 ├── STATE.md                    sinh tự động từ items/ (điểm resume), không ai ghi tay
 ├── TASKS.md                    pm: Task board — sprint, ticket (ước tính ngày công, thời gian agent chạy), rủi ro, status report; item đóng → 1 dòng Closed items
 ├── ISSUES.md                   qa (`triage`, `tidy`): issue, severity, chỉ dòng còn mở (dòng đóng bị gỡ khi đóng item); pm: priority; orchestrator đặt item/in-progress khi item bắt đầu từ một dòng
+├── test-env.md                 qa: cách vào nhanh trạng thái test — tài khoản (không mật khẩu), file session đã gitignore, deep link, lệnh seed
 ├── retrospect/<YYYY-MM-DD>/    retrospector (`retrospect`): `retrospect.md` (≤ 600 từ, ngôn ngữ của bạn), `changes.md` (diff), `drafts/<agents|skills|commands>/` (file đầy đủ), `evidence/` (digest, gitignore), `drafts/`
 ├── PRODUCT.md                  ba: sự thật hiện hành của sản phẩm
 ├── ARCHITECTURE.md             architect: tổng quan, trần ~200 dòng, trỏ sang ADR
@@ -176,7 +177,7 @@ Mỗi file (trừ `docs/**`) được viết theo template trong `plugins/team/t
 
 ```
 templates/
-├── core/          TASKS.md · PRODUCT.md · ARCHITECTURE.md · ISSUES.md · RETROSPECT.md
+├── core/          TASKS.md · PRODUCT.md · ARCHITECTURE.md · ISSUES.md · RETROSPECT.md · test-env.md
 ├── requirements/  requirements.md
 ├── design/        system-design.md · DESIGN.md · frontend-design.md
 ├── adr/           adr.md

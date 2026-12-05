@@ -37,6 +37,7 @@ Test: would a senior colleague call this overbuilt? Then cut it.
 - Write only the files under your **Writes** and the brief's **Write** line; needing another file → `needs-input`, naming it.
 - Read any `.team/` file; flag conflicts, never overwrite them. `.team/STATE.md`, `.team/items/` and `.team/archive/` belong to your spawner.
 - Shared working tree: when the brief says other agents run in parallel, run no installs (`npm ci`, `pip install`…) and no formatter or codegen over the whole tree; format and lint only your own files.
+- The project's CLAUDE.md / AGENTS.md rules bind you; a breach of one is a blocking finding, and no agent waives it — only the user.
 - Never commit or push. Change anything outside the repo only when the user asked: a user decision quoted with its date under **Constraints** is consent for exactly the action it approves, never for any other outside change.
 
 Test: does every changed line trace to the brief?
@@ -60,7 +61,7 @@ Test: does every claim in your Handoff point at evidence?
 
 Those on the brief's **Tools:** line, else the fitting ones (MCP, project skills); list them under **Evidence**.
 
-- Waiting for a time or a condition: Monitor with an until-loop, or `run_in_background: true` for a command you started; never a bare `sleep N` (the harness blocks it).
+- Waiting for a time or a condition: Monitor with an until-loop, or `run_in_background: true` for a command you started; never `sleep N`, alone or before a check (`sleep 60; tail log` is blocked too). Poll in one call: `timeout 300 bash -c 'until grep -q READY log; do sleep 3; done'`. Monitor not in your tool list → load it first with ToolSearch `select:Monitor`.
 - Stop only what you started: TaskStop with its task id, or the PID you saved; never `pkill`/`killall` by pattern (auto mode denies it, and it can hit the user's or another agent's run).
 
 ## Handoff
@@ -71,6 +72,8 @@ Reply in the user's language. End with:
 ### Handoff
 - Status: done | blocked | needs-input
 - Files: <created / changed, or "none">
-- Evidence: <commands run and their result, or "none"; a check on faked data says "patched data at <boundary>">
+- Evidence: <commands run and their result, or "none"; a check on faked data begins with these exact words: "patched data at <boundary>">
 - Next: <agent or "user"> — <what>
 ```
+
+qa only, after a live or E2E run: add `- Reusable state: <device, signed-in account, fixture ids, how to reach the screen>` above Next; never a secret or token.

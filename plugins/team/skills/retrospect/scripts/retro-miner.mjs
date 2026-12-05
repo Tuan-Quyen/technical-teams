@@ -211,6 +211,13 @@ export function collect(opts = {}) {
   const onCurrent = (s) => opts.allVersions || (released(s).length ? released(s).includes(inv.version) : Date.parse(s.start || 0) >= versionSince);
   const older = work.filter((s) => !onCurrent(s));
   const current = work.filter(onCurrent);
+  // A session on a version above the audited root is not older: say so, never drop it silently.
+  const verNum = (v) => v.split('.').map(Number).reduce((a, x) => a * 1000 + (x || 0), 0);
+  const newer = inv.version ? older.filter((s) => released(s).some((v) => verNum(v) > verNum(inv.version))) : [];
+  if (newer.length) {
+    const top = [...new Set(newer.flatMap(released))].sort((a, b) => verNum(b) - verNum(a))[0];
+    (opts.notes ||= []).push(`${newer.length} sessions ran ${top}, newer than --plugin-root ${inv.version}: rerun with --plugin-root at the ${top} cache path`);
+  }
   const used = current.filter((s) => s.usesPlugin);
   // A forked or resumed session repeats its parent's prompts: count each (time, text) once.
   const seenPrompt = new Set();
@@ -320,7 +327,7 @@ function scanAgent(file, s, { cutoff, P, re, ev }) {
   try { meta = JSON.parse(readFileSync(file.replace(/\.jsonl$/, '.meta.json'), 'utf8')); } catch { /* none */ }
   const wf = file.split(sep).find((p) => p.startsWith('wf_')) || null;
   const a = { type: meta.agentType || null, model: meta.model || null, workflow: wf, description: snip(meta.description || ''), ref: null,
-    start: null, end: null, cost: 0, toolCalls: 0, toolErrors: [], denials: [], status: null, statusRaw: null, next: null, lastText: '', statusRef: null, structured: null };
+    start: null, end: null, cost: 0, toolCalls: 0, toolErrors: [], denials: [], setups: [], retest: false, status: null, statusRaw: null, next: null, lastText: '', statusRef: null, structured: null };
   const names = new Map();
   const times = [];
   for (const [n, o, raw] of lines(file)) {
@@ -342,6 +349,7 @@ function scanAgent(file, s, { cutoff, P, re, ev }) {
         // Workflow agents return structured output: its `handoff` text and `status` field are the report.
         if (b.name === 'StructuredOutput') { a.structured = i.status || null; a.lastText = String(i.handoff || JSON.stringify(i)); a.statusRef = ev(file, n, ts, ''); }
         if (b.name === 'Skill' && String(i.skill || '').startsWith(P)) s.skills.push({ name: i.skill.slice(P.length), who: a.type || 'agent', ...ev(file, n, ts, i.skill) });
+        if (isSetup(b.name, i)) a.setups.push(ev(file, n, ts, `${b.name} ${JSON.stringify(i).slice(0, 200)}`));
         if (/^(Bash|PowerShell)$/.test(b.name)) {
           const k = normBash(i.command); if (k) s.bash.push({ key: k, who: a.type || 'agent', ...ev(file, n, ts, i.command) });
           if (TEST_RE.test(String(i.command || ''))) s.tested = true;
@@ -349,6 +357,7 @@ function scanAgent(file, s, { cutoff, P, re, ev }) {
         if (/^(Edit|Write|MultiEdit)$/.test(b.name) && !/\.(md|txt|json)$/i.test(String(i.file_path || '')) && !String(i.file_path || '').replace(/\\/g, '/').includes('/.team/')) s.codeChanged = true;
       }
     } else if (o.type === 'user') {
+      if (!a.toolCalls && /QA mode:\s*retest/i.test(textOf(c))) a.retest = true;
       for (const b of Array.isArray(c) ? c : []) {
         if (b.type !== 'tool_result') continue;
         const t = textOf(b.content); const tool = names.get(b.tool_use_id) || '?';
@@ -378,6 +387,13 @@ function scanAgent(file, s, { cutoff, P, re, ev }) {
   return a;
 }
 
+// A sign-in, OTP or storage wipe done by a tool call (reading a file named login.* is not one).
+const SETUP_RE = /\b(sign[ _-]?in|log[ _-]?in|otp|verification code|clearState["']?:\s*true|pm clear|simctl (erase|uninstall)|clear_?(app_?)?(data|storage)|localStorage\.clear|clearCookies)\b/i;
+const READ_CMD_RE = /^\s*(cat|head|tail|less|grep|rg|ugrep|sed -n|ls|find|git|wc|echo)\b/;
+function isSetup(name, i) {
+  if (/^(Bash|PowerShell)$/.test(name)) return !READ_CMD_RE.test(String(i.command || '')) && SETUP_RE.test(String(i.command || ''));
+  return /^mcp__/.test(name) && SETUP_RE.test(JSON.stringify(i));
+}
 const short = (t, P) => String(t || '?').replace(P, '');
 const bump = (m, k, by = 1) => m.set(k, (m.get(k) || 0) + by);
 const group = (arr, key) => { const m = new Map(); for (const x of arr) { const k = key(x); if (!m.has(k)) m.set(k, []); m.get(k).push(x); } return m; };
@@ -466,6 +482,11 @@ export function signals(sessions, inv, P, work = sessions) {
     }
   }
 
+  // Repeated setup per qa run: sign-ins, OTPs and storage wipes; a retest that signs in more than once rebuilt what it should reuse.
+  const qaRuns = agents.filter((a) => short(a.type, P) === 'team-qa');
+  const resetup = qaRuns.filter((a) => a.retest && a.setups.length > 1);
+  if (resetup.length) add({ id: 'qa-repeated-setup', kind: 'repeated-setup', component: 'agents/team-qa|skills/test-process', action: 'edit', summary: `${resetup.length} qa retests signed in or wiped storage more than once (${resetup.map((a) => a.setups.length).join(', ')} setups)`, metric: { count: resetup.length, of: qaRuns.filter((a) => a.retest).length }, evidence: top(resetup.flatMap((a) => a.setups)) }, resetup.flatMap((a) => a.setups));
+
   // Guard hook firings.
   for (const [k, list] of group(sessions.flatMap((s) => s.guard), (g) => `${g.rule}|${short(g.who, P)}`)) {
     const [rule, who] = k.split('|');
@@ -517,6 +538,7 @@ export function signals(sessions, inv, P, work = sessions) {
     skippedStepPct: pct(skipped.length, changed.length),
     handoffCompliancePct: pct(handoffRuns.filter((a) => STATUSES.includes(a.status)).length, handoffRuns.length),
     invalidNext: handoffRuns.filter((a) => a.next && !validNext.has(a.next)).length,
+    qaSetupsPerRun: qaRuns.length ? +(qaRuns.reduce((x, a) => x + a.setups.length, 0) / qaRuns.length).toFixed(2) : 0,
     toolErrorsPerRun: handoffRuns.length ? +(handoffRuns.reduce((x, a) => x + a.toolErrors.length, 0) / handoffRuns.length).toFixed(2) : 0,
   };
   const versions = { current: inv.version, released: sessions.length - devRuns.length - unknownVer.length, dev: devRuns.length, unknown: unknownVer.length };

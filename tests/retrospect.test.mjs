@@ -205,3 +205,32 @@ test('the report groups proposals by Agents, Skills, Commands, each in the four-
   for (const k of ['| new |', '| update |', '| delete |', 'tests/contract.json']) assert.ok(drafts.includes(k), `drafts.md covers ${k}`);
   assert.match(read('agents/team-retrospector.md'), /four-heading frame/);
 });
+
+test('a newer-version session is named in a note, never dropped silently', () => {
+  const root = fixture();
+  const ts = at(1);
+  write(path.join(root, 'projN', 'new.jsonl'), [user('<command-name>/technical-team:run</command-name>', ts, { uuid: 'n-1' }),
+    tool('Read', { file_path: '/u/.claude/plugins/cache/m/technical-team/999.0.0/agents/team-qa.md' }, ts)]);
+  const d = collect({ root, now: NOW, days: 14, since: SINCE, project: 'projN' });
+  assert.equal(d.meta.olderVersionSessionsExcluded, 1);
+  assert.ok(d.meta.notes.some((n) => /1 sessions ran 999\.0\.0, newer than --plugin-root/.test(n)), d.meta.notes.join(' | '));
+});
+
+test('qa setup per run: a retest that signs in twice is a signal; reading login.js is not a setup', () => {
+  const root = fixture();
+  const t = at(2);
+  write(path.join(root, 'projQ', 'q.jsonl'), [user('<command-name>/technical-team:fix</command-name>\n<command-args>time</command-args>', t, { uuid: 'q-1' }),
+    tool('Agent', { subagent_type: 'technical-team:team-qa', description: 'retest' }, t, 'q1')]);
+  const sub = path.join(root, 'projQ', 'q', 'subagents');
+  write(path.join(sub, 'agent-q1.jsonl'), [user('QA mode: retest. Re-check only the findings listed below', t),
+    tool('Bash', { command: 'cat src/login.js' }, t, 'r0'),
+    tool('Bash', { command: 'maestro test flows/login.yaml' }, t, 'r1'),
+    tool('mcp__mobile__tap', { text: 'Sign in' }, t, 'r2'),
+    say('### Handoff\n- Status: done\n- Evidence: ok', t)]);
+  fs.writeFileSync(path.join(sub, 'agent-q1.meta.json'), JSON.stringify({ agentType: 'technical-team:team-qa' }));
+  const d = collect({ root, now: NOW, days: 14, since: SINCE, project: 'projQ', allVersions: true });
+  const s = d.signals.list.find((x) => x.id === 'qa-repeated-setup');
+  assert.ok(s, 'signal raised');
+  assert.equal(s.total, 2, 'two setups, the file read is not one');
+  assert.equal(d.signals.metrics.qaSetupsPerRun, 2);
+});
