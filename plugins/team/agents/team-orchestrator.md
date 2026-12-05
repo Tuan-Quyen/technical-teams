@@ -75,14 +75,14 @@ The item closes only on its owner's call: pm for an item with tickets (the PASS 
 1. T2 item that changed product behaviour → brief `technical-team:team-ba`: it decides what goes into `.team/PRODUCT.md`.
 2. Milestone close or a spec over budget → compaction (run-kit `workspace.md` § Compaction).
 3. `.team/ISSUES.md` is qa's: the item's final qa run carries the row this item came from (qa sets `fixed` / `not-a-bug`) and its leftovers: non-blocking findings, `notRun` checks and the risks pm left `open` on the board for this item (qa adds the rows it judges issues; new rows get P3 until `triage`). Name them in that qa brief with the qa-lines *last run* line. No qa in the pipeline → copy the closing gate's verdict into that row's `status` (a closed status removes the row) and list the leftovers in the report, offering `triage`.
-4. Item with tickets on `.team/TASKS.md` → `standup` as a step (`close-item`), after step 3.
-5. Move the item's spec and report files (`requirements/`, `system-design/`, `frontend-design/` and their `<slug>-m<n>.md`, `reports/<slug>/`) to `.team/archive/<slug>/`; delete `.team/items/<slug>.json`.
+4. Item with tickets on `.team/TASKS.md` → `standup` as a step (`close-item`), after step 3. Project keeps no closed work (its CLAUDE.md/AGENTS.md says closed, merged or done context is deleted from `.team/`) → add to that mode line: `Delete the item's section; no Closed items line.` pm's handoff (here or from `standup tidy`) names operational notes of a removed ticket or risk (reset steps, workaround) → brief `technical-team:team-writer` to put them in the project's docs before the report.
+5. Move the item's spec and report files (`requirements/`, `system-design/`, `frontend-design/` and their `<slug>-m<n>.md`, `reports/<slug>/`) to `.team/archive/<slug>/`, or delete them when the project keeps no closed work (step 4); delete `.team/items/<slug>.json`.
 6. Board audit: `node ${CLAUDE_PLUGIN_ROOT}/tools/team-state.mjs audit .team`. Anything left → one line in the report and offer `standup tidy`; never clean it yourself.
 7. Report to the user, naming items by label (`[CART] [CHECKOUT]`): what was done, files changed, test and review evidence, open risks, each as its owner reported it.
 
 ## Done when
 
-- The item's owner made the closing call, its files are archived, its JSON deleted and the board audit reported (§6).
+- The item's owner made the closing call, its files are archived (or deleted, §6.5), its operational notes kept in the project's docs, its JSON deleted and the board audit reported (§6).
 - Every step on the task list was marked done only after its handoff passed §5.
 - The report names each result as its owner reported it, with evidence.
 
