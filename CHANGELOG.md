@@ -2,7 +2,33 @@
 
 Format: each release lists **Breaking**, **Deprecated**, **Removed**, **Migration** when they apply. Public names and paths are pinned in `tests/contract.json`.
 
-## 0.41.0 — 2026-12-03 (remove strict disable-model-invocation commands)
+## 0.42.0 — 2026-12-05 (qa: scoped smoke from reused test state · close keeps closed work and notes)
+
+From the retro of the o2o mobile sessions: qa replayed the whole flow (sign-in, OTP, setup) for every check and retest.
+
+### QA
+
+- **Scoped by default**: T0, T1 and most fixes start from the state next to the change and test it and what it touches; never a replay of login and navigation. Full-flow E2E only at T2, when the change is in that flow, and once at the item's last gate.
+- **"Suite" without automated tests**: a retest in a project with no automated suite smokes the changed screens from the reused state (test-process, team-qa, `qa-lines.md` ↔ `build-loop.js`).
+- **`.team/test-env.md`** (new, qa-owned, template `templates/core/test-env.md`) and reference `test-process/references/test-env.md`: reach a state by saved session → deep link → seed (local/test DB) → network patch; record the setup once, reuse it, rebuild only what broke or what the fix touched. No passwords or tokens in `.team/`.
+- **Briefs and handoffs carry the state**: qa briefs get a `State: … · Rebuild: …` line; qa adds a `Reusable state:` note after a live or E2E run (device, account, fixture ids, how to reach the screen; no secrets), copied into the next qa brief.
+- Evals: `qa-scoped-smoke`, `qa-retest-reuse-state`, `neg-flow-change-full-e2e`.
+
+### Shared rules
+
+- specialist-rules: no `sleep N; check` polling (use `timeout … until`, Monitor); a breach of the project's `CLAUDE.md` / `AGENTS.md` is blocking and only the user waives it; a check on faked data starts its Evidence with `patched data at <boundary>`.
+- run-kit: quote a format, contract or ID shape from its source `file:line`, never paraphrase it; worktree sessions symlink `.team` to the main checkout (one session owns an item); branches named `<type>/<slug>`.
+
+### Close
+
+- The orchestrator archives closed work by default; it deletes only when the project declares it keeps no closed work.
+- pm close / tidy moves a ticket's or risk's operational notes (reset steps, workarounds) to the project's docs before deleting it, and says so in the handoff.
+
+### Retrospect
+
+- Miner: a "repeated setup per QA run" metric (sign-in / OTP / clear-storage per qa session; a retest with more than one sign-in is a finding) and a warning for sessions on a plugin version newer than the audited one.
+
+## 0.41.1 — 2026-12-03 (remove strict disable-model-invocation commands)
 
 - Remove disable-model-invocation all commands of technical-teams allow LLM can self run commands.
 
