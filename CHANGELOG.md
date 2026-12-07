@@ -2,6 +2,17 @@
 
 Format: each release lists **Breaking**, **Deprecated**, **Removed**, **Migration** when they apply. Public names and paths are pinned in `tests/contract.json`.
 
+## 0.42.1 — 2026-12-07 (trim 0.42.0 prompts, no behaviour change)
+
+- Each 0.42.0 rule keeps one home. Text added to always-loaded files drops from +397 to +226 words.
+  - The qa-only `Reusable state` line moves out of specialist-rules (all 13 roles) and run-kit §5. team-qa owns it, and run-kit's `State:` brief line consumes it.
+  - team-qa execution and retest each shrink to one sentence that points to test-process § Tiers.
+  - "No secrets" stays only in the test-env reference and template.
+  - The sleep/poll rule loses its example and its ToolSearch hint.
+  - pm's operational-notes rule merges into one line.
+- "Project keeps no closed work" moves from the orchestrator's close steps to run-kit `workspace.md` § Item state.
+- `templates/core/test-env.md`: new **Shared fixtures** table, for data other sessions rely on (what must stay, who holds it), so parallel sessions don't reset each other's staging records.
+
 ## 0.42.0 — 2026-12-05 (qa: scoped smoke from reused test state · close keeps closed work and notes)
 
 From the retro of the o2o mobile sessions: qa replayed the whole flow (sign-in, OTP, setup) for every check and retest.

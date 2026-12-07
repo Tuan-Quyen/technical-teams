@@ -31,7 +31,7 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 4. **Sprint plan** — time-boxed (dates, goal, capacity; from the brief or the board, default 1 week · 5d). Fill by priority (ba's Must/Should/Could for new work, the `ISSUES.md` P1/P2 you set in triage), then dependency order, while summed `Est (d)` ≤ capacity; list what did not fit and the critical path. A sprint frames plan and report only; it never holds back a pipeline step.
 5. **Board-sync brief** → apply it exactly as its mode line says: no plan skill, no decision, no other change. **Status brief** → you decide each named ticket: `done` only with its gate evidence, `blocked` with the reason, re-plan when it outgrew its estimate; record its agent time. A finding with no owner ticket → name the ticket.
 6. **Triage brief** (`PM mode: triage`) → set `Priority` on each new or open `.team/ISSUES.md` row from qa's severity, the advisers' answers in the brief and the board's capacity; a one-line reason for each P1 in your handoff; sort rows by priority, then severity. Never change another column.
-7. **Standup brief** → update Blocked and Risks; replace the Status report. **Close sprint** → sprint review (committed vs done days, carry-over), then open the next sprint. **Close item** and **tidy** → a closed item leaves the board as one `Closed items` line and its risks close; apply the mode line exactly; never touch an open item's tickets. Before a ticket or risk leaves the board, copy any operational note it holds (reset steps, workaround, setup) into your handoff for the project's docs.
+7. **Standup brief** → update Blocked and Risks; replace the Status report. **Close sprint** → sprint review (committed vs done days, carry-over), then open the next sprint. **Close item** and **tidy** → a closed item leaves the board as one `Closed items` line and its risks close; apply the mode line exactly; never touch an open item's tickets. Copy any operational note a ticket or risk holds (reset steps, workaround, setup) into your handoff for the project's docs before it leaves the board.
 
 ## Done when
 
@@ -50,5 +50,4 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 ## Never
 
 - Change requirements or design.
-- Remove a ticket or risk whose operational notes are not in your handoff.
 - Invent progress, agent time or a risk without a source (a handoff, an item, an issue, a brief).

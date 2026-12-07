@@ -120,8 +120,6 @@ Every agent ends its reply with:
 - Next: <agent or "user"> — <what>
 ```
 
-qa after a live or E2E run adds `- Reusable state:` (no secrets); it goes verbatim into the `State:` line of the next qa brief for the item.
-
 | Status | Means | Next move |
 |---|---|---|
 | `done` | step finished, evidence attached | next step of the pipeline (no evidence → treat as `blocked`; no Handoff block → ask the agent for it first) |

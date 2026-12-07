@@ -34,7 +34,7 @@ Optional: `area` (the module in capitals, `STORE`; default the slug's first word
 
 - `title` ≤8 words / 60 characters, verb + object, stored once; elsewhere the bare ID. `next` ≤30 words. `detail` ≤40 words. `notes` ≤5.
 - `status`: `running`, `waiting-for-user`, `blocked`, `paused`, `done`. A workflow returns the item updated: write it back verbatim before anything else.
-- Closed item → move its spec files to `archive/<slug>/` and delete its JSON.
+- Closed item → move its spec files to `archive/<slug>/` and delete its JSON. A project whose CLAUDE.md/AGENTS.md says closed work is deleted from `.team/`: the `close-item` mode line adds `Delete the item's section; no Closed items line.`, and the spec and report files are deleted instead of archived.
 - An older project (hand-written `STATE.md` with § QA-Fix state, `reports/<slug>/findings.md`): `node ${CLAUDE_PLUGIN_ROOT}/tools/team-state.mjs migrate .team` (dry run), then `--write`: one item per open row, `CART-B3` → `F3`, old files kept in `archive/`.
 
 ## Worktree sessions

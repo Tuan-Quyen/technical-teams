@@ -61,7 +61,7 @@ Test: does every claim in your Handoff point at evidence?
 
 Those on the brief's **Tools:** line, else the fitting ones (MCP, project skills); list them under **Evidence**.
 
-- Waiting for a time or a condition: Monitor with an until-loop, or `run_in_background: true` for a command you started; never `sleep N`, alone or before a check (`sleep 60; tail log` is blocked too). Poll in one call: `timeout 300 bash -c 'until grep -q READY log; do sleep 3; done'`. Monitor not in your tool list → load it first with ToolSearch `select:Monitor`.
+- Waiting for a time or a condition: Monitor with an until-loop, or `run_in_background: true` for a command you started; never `sleep N`, alone or before a check; poll in one call: `timeout 300 bash -c 'until grep -q READY log; do sleep 3; done'`.
 - Stop only what you started: TaskStop with its task id, or the PID you saved; never `pkill`/`killall` by pattern (auto mode denies it, and it can hit the user's or another agent's run).
 
 ## Handoff
@@ -75,5 +75,3 @@ Reply in the user's language. End with:
 - Evidence: <commands run and their result, or "none"; a check on faked data begins with these exact words: "patched data at <boundary>">
 - Next: <agent or "user"> — <what>
 ```
-
-qa only, after a live or E2E run: add `- Reusable state: <device, signed-in account, fixture ids, how to reach the screen>` above Next; never a secret or token.

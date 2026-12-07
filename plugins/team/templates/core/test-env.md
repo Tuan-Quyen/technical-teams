@@ -27,6 +27,14 @@
 |---|---|---|---|
 | <departure detail> | <`myapp://departures/<id>` · `/departures/42`> | <saved session> | <YYYY-MM-DD> |
 
+## Shared fixtures
+
+Data other sessions rely on: change or reset it only after checking here, and note who holds it.
+
+| Fixture | Must stay | Held by | Since |
+|---|---|---|---|
+| <record id> | <status or values it must keep> | <item or session> | <YYYY-MM-DD> |
+
 ## Seeds (local/test database only)
 
 | Data | Command | Resets | Verified |

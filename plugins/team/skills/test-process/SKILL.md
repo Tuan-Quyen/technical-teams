@@ -59,8 +59,8 @@ Test: could the developer run each finding and see it fail?
 
 | Tier | Default for | Plan | Execution |
 |---|---|---|---|
-| **T0 Lightweight** | text, CSS, minor UI, low-risk fix (`--small`) | none: the brief's bullets are the checklist; no pre-check spawn (a fix still gets one: reproduce + regression test) | scoped smoke of the changed behaviour · relevant existing tests. No RTM, no mandatory exploratory, no full regression suite |
-| **T1 Standard** | normal feature, CRUD, form, API, business logic, most fixes | pre-check: AC → check list, in the structured output | scoped: all relevant ACs · happy + important negative paths · integration points · targeted regression · exploratory only when the risk justifies it |
+| **T0 Lightweight** | text, CSS, minor UI, low-risk fix (`--small`) | none: the brief's bullets are the checklist; no pre-check spawn (a fix still gets one: reproduce + regression test) | the changed behaviour · relevant existing tests. No RTM, no mandatory exploratory, no full regression suite |
+| **T1 Standard** | normal feature, CRUD, form, API, business logic, most fixes | pre-check: AC → check list, in the structured output | all relevant ACs · happy + important negative paths · integration points · targeted regression · exploratory only when the risk justifies it |
 | **T2 Comprehensive** | auth, authorization, payment processing (charging, refunds), migrations, deleting or rewriting stored data, high-risk architecture (calculation logic that tests cover stays T1) | pre-check: full test plan + RTM in `reports/<slug>/qa.md` (§ T2 test plan) | integration + E2E · boundaries and edges · risk-based exploratory · expanded regression · security, performance, compatibility when applicable (`references/test-design.md`) |
 
 - **Scoped execution** (every tier): start from the state just before the changed screen or behaviour, reached from the reused setup (`references/test-env.md`), then test it and what it touches; never replay sign-in and navigation to reach it.
