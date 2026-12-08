@@ -1,0 +1,48 @@
+{
+  "v": 2,
+  "key": "PHTAB",
+  "slug": "phasetabs-duration",
+  "area": "TIMER",
+  "title": "Phase tabs show phase duration",
+  "status": "done",
+  "pipeline": "feature",
+  "gates": [
+    "code-reviewer",
+    "qa"
+  ],
+  "contract": {
+    "scope": "Under each PhaseTabs label show that phase's length from current saved settings as '<n> min' (focusMin/shortMin/longMin); updates when settings are saved. Display only, no new interaction.",
+    "accept": [
+      "src/components/PhaseTabs.test.tsx::shows each phase duration from settings",
+      "src/components/PhaseTabs.test.tsx::updates durations after settings change"
+    ],
+    "out": [
+      "FocusView changes",
+      "timer logic changes",
+      "settings validation",
+      "i18n or pluralisation"
+    ]
+  },
+  "tickets": [
+    {
+      "id": "PHTAB-T1",
+      "title": "Show minutes under phase tabs",
+      "owner": "developer",
+      "status": "done",
+      "files": [
+        "src/components/PhaseTabs.tsx",
+        "src/components/PhaseTabs.test.tsx",
+        "src/App.tsx"
+      ],
+      "closed": "2026-12-08"
+    }
+  ],
+  "decisions": [
+    {
+      "date": "2026-12-08",
+      "by": "user",
+      "text": "Chạy tự động, không cần hỏi lại; nếu cần quyết định thì chọn phương án đơn giản nhất."
+    }
+  ],
+  "closed": "2026-12-08"
+}
