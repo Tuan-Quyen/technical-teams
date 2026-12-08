@@ -180,7 +180,7 @@ export function planProblems(s) {
   const add = (id, rule, detail) => out.push({ ticket: id, rule, detail });
   const byId = new Map(arr(s.tickets).map((t) => [t.id, t]));
   for (const t of byId.values()) {
-    if (t.status !== 'done' && !arr(t.files).length) add(t.id, 'files', 'no files');
+    if (!['done', 'dropped'].includes(t.status) && !arr(t.files).length) add(t.id, 'files', 'no files');
     for (const d of arr(t.depends)) {
       if (d === t.id) add(t.id, 'self-dependency', 'depends on itself');
       else if (!byId.has(d) && storyKeyOf(d) === s.key) add(t.id, 'unknown-dependency', `"${d}" is not a ticket of ${s.key}`);
@@ -196,7 +196,7 @@ export function planProblems(s) {
   };
   for (const id of byId.keys()) visit(id, []);
   const groups = new Map();
-  for (const t of byId.values()) if (t.group && t.status !== 'done') (groups.get(t.group) || groups.set(t.group, []).get(t.group)).push(t);
+  for (const t of byId.values()) if (t.group && !['done', 'dropped'].includes(t.status)) (groups.get(t.group) || groups.set(t.group, []).get(t.group)).push(t);
   for (const g of groups.values()) for (let i = 0; i < g.length; i++) for (let j = i + 1; j < g.length; j++) {
     const [x, y] = [g[i], g[j]];
     if (arr(x.depends).includes(y.id) || arr(y.depends).includes(x.id)) add(`${x.id}, ${y.id}`, 'dependency-order', 'a ticket and its dependency are in one parallel group');

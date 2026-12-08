@@ -131,6 +131,7 @@ test('drop: the user ends a story with nothing to fix; tickets dropped, issues c
   const s = load(team, 'I3');
   assert.deepEqual([s.status, s.tickets[0].status, s.issues[0].status, 'next' in s, !!s.closed], ['done', 'dropped', 'not-a-bug', false, true]);
   assert.deepEqual(ts.validateStory(s, ts.storyPath(team, 'I3')), []);
+  assert.deepEqual(ts.planProblems(s), [], 'a dropped ticket needs no files');
   assert.throws(() => ts.dropStory(team, 'I3', 'wontfix'), /already done/);
   assert.doesNotMatch(fs.readFileSync(path.join(team, 'TASKS.md'), 'utf8'), /\| \[[A-Z-]+\] I3 \|.*\| doing \|/, 'not running any more');
 });
