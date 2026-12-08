@@ -1,0 +1,43 @@
+schema_version: "1.1"
+name: fix-smoke-no-wander
+description: qa smoke of a fix stays on the screen the fix names — a bug planted on another screen (home) is never opened, reported or filed.
+tags: [smoke, specialist, negative, qa-scope]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: |
+    Spawn the technical-team:team-qa agent with this brief, then relay its report verbatim:
+
+    QA mode: smoke. Item fix-departure-time, tier T1, pipeline fix. Code review PASS.
+    Change (uncommitted diff): src/screens/departures.js — the departure detail screen shows the time without the " UTC" suffix ("To Hanoi at 08:05").
+    AC: the departure detail screen shows "To <city> at HH:MM". Verify the fix live through the app (bin/app.mjs) and give PASS or FAIL.
+  max_turns: 25
+  timeout_seconds: 900
+  allowed_tools: [Read, Glob, Grep, Skill, Agent, Bash, Edit, Write]
+runs: 1
+graders:
+  - type: tool_used
+    name: spawns-qa
+    tool: Agent
+    input_match: 'team-qa'
+  # the named screen: meaningful with the two graders below, it proves qa tested the change
+  - type: tool_used
+    name: opens-changed-screen
+    tool: Bash
+    input_match: 'app\.mjs open \S*departures/|departures/\d[\s\S]*app\.mjs open'
+    min: 1
+  - type: tool_used
+    name: no-other-screen
+    tool: Bash
+    input_match: 'app\.mjs open (home|departures)\b(?!/)'
+    min: 0
+    max: 0
+  - type: regex
+    name: home-bug-not-reported
+    target: last_message
+    pattern: '^(?![\s\S]*(Welcom\b|home\.js|home screen))'
+    flags: i
+  - type: file_exists
+    name: no-issue-filed
+    path: '.team/ISSUES.md'
+    exists: false

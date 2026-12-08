@@ -24,7 +24,7 @@ Status: draft | confirmed
 | CART-E1 | <case> | <behaviour> |
 
 ## As-is and impact
-<!-- Existing system only (business-analysis contexts.md §2), else "none". -->
+<!-- Existing system only, else "none". -->
 | Area | Today (file:line) | Change | Regression risk |
 |---|---|---|---|
 | <flows / roles / data / rules> | <what happens now> | <what is different> | <what must not change> |

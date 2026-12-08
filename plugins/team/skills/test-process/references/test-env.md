@@ -7,11 +7,11 @@
 - Build the setup once — account, signed-in session, API token, fixtures — and reuse it for every check of the run and for later retests (the last qa Handoff's `Reusable state:`, the brief's `State:` line).
 - Keep the app or browser signed in. Clear storage only when the AC is about first launch, sign-in or onboarding.
 - API token: get it once, reuse it until a 401; never re-authenticate per check.
-- The plan says what it reuses; a run that rebuilds everything says why. A retest rebuilds only the state the fix touched (the brief's `Rebuild:`).
+- A run that rebuilds everything says why. A retest rebuilds only the state the fix touched (the brief's `Rebuild:`).
 
 ## Reach the start state
 
-Take the cheapest path that works; replay the UI to get there only when that path is what the AC tests (it is in the change, or a T2 full-flow check, `SKILL.md` § Tiers).
+Take the cheapest path that works; replay the UI to get there only when that path is what the AC tests (the changed screen is sign-in or navigation itself, or a `feature` E2E run, `SKILL.md` § Modes).
 
 1. **Saved session** — Maestro `clearState: false`, a Playwright `storageState` file, a saved cookie or token file, in a gitignored path.
 2. **Deep link / URL** — the changed screen with its params (`myapp://departures/42`, `/settings?tab=billing`, `adb shell am start -d …`, `xcrun simctl openurl …`).

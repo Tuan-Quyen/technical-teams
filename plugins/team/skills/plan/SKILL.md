@@ -81,7 +81,7 @@ pm: one ticket per plan step → groups by dependency and files → TASKS.md (co
 pm: sprint — priority (ba, qa) + capacity → committed scope → user OK → board
    │
    ▼
-qa pre-check maps RTM conditions to tickets → developer builds
+qa pre-check reviews the ACs (T2) → developer builds
 ```
 
 Design steps and ADRs: `references/solution-design.md`. Tickets: `references/tickets.md`. Sprint steps, who takes part, the board, standup and close: `references/sprint.md`.

@@ -8,7 +8,7 @@
 2. **The app's own dev-only override**: env flag, fixture file, mock mode.
 3. **Only if neither**: a temporary patch at the fetch/response boundary. Never patch business logic or state stores.
 
-State reachable with seeded test data → use the seed. Unit tests → fake at the boundary as in `development-process/references/implementation.md`. Neither needs this.
+State reachable with seeded test data → use the seed. Unit tests fake at their own boundary. Neither needs this.
 
 ## Mark and roll back (option 3)
 

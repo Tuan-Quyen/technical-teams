@@ -32,7 +32,7 @@ const COMMANDS = [...PIPELINES, 'retrospect', 'run', 'standup', 'triage'].sort()
 const COLORS = ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'cyan'];
 const WORKERS = ['architect', 'ba', 'code-reviewer', 'dba', 'debugger', 'designer', 'developer', 'devops', 'pm', 'qa', 'retrospector', 'security', 'writer'].map((a) => `team-${a}`);
 const AGENTS = [...WORKERS, 'team-orchestrator'].sort();
-const SKILLS = ['business-analysis', 'development-process', 'plan', 'retrospect', 'run-kit', 'specialist-rules', 'test-process'];
+const SKILLS = ['plan', 'retrospect', 'run-kit', 'specialist-rules', 'test-process'];
 const TEMPLATE_DIRS = ['adr', 'core', 'design', 'reports', 'requirements'];
 const DOCS = [...walk('commands'), ...walk('agents'), ...walk('skills'), ...walk('templates')];
 const REPO_URL = 'https://github.com/Tuan-Quyen/technical-teams';

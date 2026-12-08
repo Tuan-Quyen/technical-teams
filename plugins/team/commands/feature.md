@@ -1,5 +1,5 @@
 ---
-description: "Build a feature by tier: T0 developer → code-reviewer · T1 ba → developer → code-reviewer (∥ security) → qa · T2 ba → (designer) → architect → pm → qa pre-check → developer → code-reviewer ∥ security → qa → writer"
+description: "Build a feature by tier: T0 developer → code-reviewer · T1 ba → developer → code-reviewer (∥ security) → qa E2E · T2 ba → (designer) → architect → pm → qa pre-check → developer → code-reviewer ∥ security → qa E2E → writer"
 argument-hint: "<feature description or issue ID (I3)> [--small | --tier T0|T1|T2]"
 ---
 
@@ -25,10 +25,10 @@ Load `technical-team:run-kit` and run this per its §2 *Running a pipeline*.
 | 2 | Design | `technical-team:team-designer` → `.team/frontend-design/<slug>.md` | every AC has a screen |
 | 3 | System design | `technical-team:team-architect` → `.team/system-design/<slug>.md` (+ `technical-team:team-dba` for schema) | show a summary, wait for the user's OK |
 | 4 | Tickets | `technical-team:team-pm` → `.team/TASKS.md` | the ticket check printed when `TASKS.md` is saved: clean |
-| 5 | QA pre-check | `test` (as a step: pre-check) | a spec issue stops the build |
+| 5 | QA pre-check | `test` (as a step: pre-check): the ACs only, no test plan | a spec issue stops the build |
 | 6 | Build | `technical-team:team-developer` per ticket (migrations → `technical-team:team-dba`) | build, lint and test evidence in the Handoff |
 | 7 | Review | `review` (as a step: gate): code-reviewer; ∥ security when the diff touches auth, user input, secrets, payments or personal data; ∥ dba when it touches schema or queries | PASS, or blocking findings → `fix` (as a step: findings) |
-| 8 | Test | `test` (as a step: gate) | PASS, or blocking findings → `fix` (as a step: findings), then 7 and 8 again |
+| 8 | Test | `test` (as a step: feature): one E2E run once every ticket is built and review passed | PASS, or blocking findings → `fix` (as a step: findings), then 7 and 8 again |
 | 9 | Docs | `technical-team:team-writer` if usage, API or operations changed | – |
 | 10 | Close | orchestrator §6 | the owner's closing call |
 
@@ -46,6 +46,7 @@ Load `technical-team:run-kit` and run this per its §2 *Running a pipeline*.
 | 8 | — (you re-run the test suite yourself) | ✓ | ✓ |
 | 9 | — | if needed | if needed |
 
+- Step 8 runs once, after the last ticket passed review: a ticket of a multi-ticket build gets no qa run of its own.
 - With `--small`: exactly one developer brief, no parallel groups, no ticket split by the orchestrator.
 - Blocking findings from step 7 or 8 → `fix` (as a step: findings) as one batch, then review and retest (run-kit `qa-loop.md`); unclear cause → `fix` (as a step: symptom). At T2 set the item's `tickets` after the build and each round (run-kit `workspace.md` § Item state).
 

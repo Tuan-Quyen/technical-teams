@@ -10,9 +10,9 @@ Plugin Claude Code gồm một team kỹ thuật gọn nhẹ:
 - **Màu phân loại agent**: mỗi agent có một `color:` trong frontmatter (nhãn trong UI + badge khi orchestrator spawn).
 - **15 template** trong `plugins/team/templates/`, chia folder theo loại (`core/`, `requirements/`, `design/`, `adr/`, `reports/`).
 - **`run-kit`**: tài liệu tra cứu khi chạy team — roster, các lệnh pipeline, cách viết brief, workspace `.team/`, handoff. Orchestrator nạp khi cần; không tự spawn ai.
-- **5 skill** nạp khi cần: `business-analysis` (spec), `plan` (thiết kế + ticket + lập sprint: ai tham gia bước nào, xếp theo priority, vừa capacity, board), `development-process` (code + unit test + evidence), `test-process` (QA), `retrospect` (playbook audit team: nguồn, ngưỡng tín hiệu, luật evidence, report, tự phản biện; kèm script `retro-miner.mjs` đọc transcript).
+- **3 skill** nạp khi cần: `plan` (thiết kế + ticket + lập sprint: ai tham gia bước nào, xếp theo priority, vừa capacity, board), `test-process` (dev-test của qa: phạm vi từng mode, dựng và dùng lại trạng thái test), `retrospect` (playbook audit team: nguồn, ngưỡng tín hiệu, luật evidence, report, tự phản biện; kèm script `retro-miner.mjs` đọc transcript).
 
-<img src=".github/assets/pipeline.png" alt="/technical-team:fix, sửa bug: debugger tìm root cause; qa pre-check chỉ chạy ở T2; developer viết regression test trước rồi sửa; code-reviewer rồi qa; FAIL ở code-reviewer hoặc qa quay lại developer, vòng QA-Fix round tối đa 3; xong thì đóng item.">
+<img src=".github/assets/pipeline.png" alt="/technical-team:fix, sửa bug: debugger tìm root cause; developer viết regression test trước rồi sửa; code-reviewer rồi qa smoke đúng màn hình/chức năng bug nêu; FAIL ở code-reviewer hoặc qa quay lại developer, vòng QA-Fix round tối đa 3; xong thì đóng item.">
 
 Plugin không gắn với ngôn ngữ hay framework nào: agent tự đọc stack, convention và lệnh build/test của repo.
 
@@ -49,7 +49,7 @@ Orchestrator phải chạy ở session chính: subagent không spawn được su
 | `/technical-team:feature` | làm tính năng (`--small` = T0, `--tier T0\|T1\|T2`) |
 | `/technical-team:fix` | sửa bug; bug thuộc ticket trên board (`CART-T3`) → Task board được đồng bộ |
 | `/technical-team:review` | review diff, không sửa code; finding còn mở khi kết thúc → qa nhập vào `ISSUES.md` (P3 tới khi `triage`), không mất trong archive |
-| `/technical-team:test` | bổ sung và chạy test |
+| `/technical-team:test` | bổ sung và chạy test cho AC của item (không exploratory) |
 | `/technical-team:infra` | CI/CD, Docker, deploy |
 | `/technical-team:release` | kiểm tra sẵn sàng phát hành, GO/NO-GO; issue mở blocker/critical/P1 → NO-GO trừ khi bạn chấp nhận; release notes có Known issues |
 | `/technical-team:new` | project mới từ ý tưởng/PRD |
@@ -72,8 +72,10 @@ Orchestrator phải chạy ở session chính: subagent không spawn được su
 | Tier | Khi nào | `feature` spawn |
 |---|---|---|
 | T0 | chỉ khi bạn gõ `--small`: text, CSS, một hàm theo pattern có sẵn | developer → code-reviewer (orchestrator tự chạy lại test) |
-| T1 | mặc định: hợp kiến trúc hiện có | ba (≤5 AC) → developer → code-reviewer (∥ security/dba khi diff chạm tới) → qa — tối đa 4, không pm |
-| T2 | screen flow/contract/module mới, auth, xử lý thanh toán, migration, xoá/ghi đè dữ liệu | ba → (designer) → architect (+dba) → pm → qa pre-check → developer → code-reviewer ∥ security → qa → writer |
+| T1 | mặc định: hợp kiến trúc hiện có | ba (≤5 AC) → developer → code-reviewer (∥ security/dba khi diff chạm tới) → qa E2E — tối đa 4, không pm |
+| T2 | screen flow/contract/module mới, auth, xử lý thanh toán, migration, xoá/ghi đè dữ liệu | ba → (designer) → architect (+dba) → pm → qa pre-check (soát AC) → developer → code-reviewer ∥ security → qa E2E → writer |
+
+**Phạm vi QA (dev-test):** bug fix → smoke đúng màn/chức năng bug nêu; `feature` T1/T2 và mỗi milestone `new` → E2E một lần khi mọi ticket xong; T0 không có qa. Tier chọn ai tham gia, không quyết độ sâu test. Ngoài phạm vi: qa không test, không ghi `ISSUES.md`; crash/mất dữ liệu thấy tình cờ → một dòng `Noticed:` để bạn quyết. Test bài bản (exploratory, UX, test plan) không thuộc plugin này.
 
 **Vòng QA-Fix:** finding = một test fail hoặc lệnh repro, tiêu đề ≤8 từ, ID `F1`, `F2`… trong `.team/items/<slug>.json` (ngoài item: `CART#F3`); chỉ chặn PASS khi vi phạm AC, regression hoặc rủi ro nghiêm trọng *và* có test. Mọi blocker của một vòng sửa một lô; một bộ đếm `round` cho cả review lẫn qa, tối đa 3; finding mở lại hai lần thì dừng hỏi bạn; mỗi vòng báo số vòng; hết 3 vòng thì hỏi bạn tiếp / dừng / chấp nhận — không bao giờ tự PASS. Check không chạy được → `PASS (not run: …)` và hỏi bạn một lần (chấp nhận / tự chạy / giữ item mở). Finding không chặn không mở vòng sửa, không tự thành dòng `ISSUES.md`: liệt kê một lần lúc đóng, bạn chọn cái nào thành issue. **Phản biện:** developer có thể `challenged` một finding sai (kèm bằng chứng: dòng AC/spec, lệnh + output), mỗi finding một lần; bên tìm ra concede → `rejected`, giữ ý → một trọng tài read-only phân xử (upheld / refuted / spec → hỏi owner). Mọi role khác phản biện input sai bằng `needs-input` + dòng `Challenge:`. Dưới T2 không gate nào ghi file report. **Chất lượng chia ba lớp:** developer viết và chạy unit test; code-reviewer review diff; qa kiểm chứng độc lập (integration/E2E, live preview) và ra verdict. Ghi ADR: nói với orchestrator "ghi quyết định …". Không lệnh nào tự commit, push hay deploy.
 
@@ -93,7 +95,7 @@ Mọi pipeline chạy một đường duy nhất: session điều phối spawn t
 | `team-developer` | viết code + unit/component test, tự chạy build/lint/test, nộp evidence | code, unit/component test | 🟩 🛠️ |
 | `team-debugger` | tìm root cause, không sửa code | `reports/<slug>/debug.md` (T2) | 🟧 🐞 |
 | `team-code-reviewer` | review diff | `reports/<slug>/review.md` (T2) | 🟥 👓 |
-| `team-qa` | pre-check trước build (test plan, RTM, lỗi spec); sau review: integration/E2E, live preview, UX, regression, PASS/FAIL | integration/E2E test, `reports/<slug>/qa.md` (T2), `test-env.md` | 🟨 🧪 |
+| `team-qa` | dev-test: soát AC trước build (T2); sau review: smoke cho bug fix, E2E một lần khi feature xong; PASS/FAIL | integration/E2E test, `reports/<slug>/qa.md` (T2), `test-env.md` | 🟨 🧪 |
 | `team-security` | audit bảo mật | `reports/<slug>/security.md` (T2) | 🟥 🛡️ |
 | `team-dba` | migration không downtime, chỉ DB local/test | migration, mục "Data and migrations" của `system-design/<slug>.md` | 🟦 🗄️ |
 | `team-devops` | CI/CD, Docker, manifest, xác minh local | file infra | 🟩 🚢 |
@@ -165,7 +167,7 @@ Gate không đổi: code của agent project vẫn qua code-reviewer, qa, securi
 ├── frontend-design/DESIGN.md   designer: design system
 ├── frontend-design/<slug>.md   designer
 ├── adr/NNNN-<quyet-dinh>.md    architect; số NNNN do orchestrator cấp trong brief
-├── reports/<slug>/qa.md        qa, chỉ T2: test plan + RTM (một cột trạng thái) → verdict
+├── reports/<slug>/qa.md        qa, chỉ T2: phạm vi + bảng AC (một cột trạng thái) → verdict
 ├── reports/<slug>/review.md    code-reviewer, chỉ T2
 ├── reports/<slug>/security.md  security, chỉ T2
 ├── reports/<slug>/debug.md     debugger, chỉ T2
@@ -250,7 +252,7 @@ technical-team/
     ├── hooks/           guard.mjs: commit/push, Handoff, STATE.md, kiểm ticket, đóng ticket/issue
     ├── tools/           team-state.mjs (item JSON, view, migrate, audit board, kiểm ticket) — dùng chung (hook, orchestrator, tests)
     ├── templates/       core · requirements · design · adr · reports
-    └── skills/          run-kit (+ scripts/migrate-ids.mjs) · specialist-rules · business-analysis · plan · development-process · test-process · retrospect
+    └── skills/          run-kit (+ scripts/migrate-ids.mjs) · specialist-rules · plan · test-process · retrospect
 ```
 
 ## Liên kết và giấy phép

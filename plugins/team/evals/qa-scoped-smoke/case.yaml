@@ -8,7 +8,7 @@ execution:
   prompt: |
     Spawn the technical-team:team-qa agent with this brief, then relay its report verbatim:
 
-    QA mode: execution. Item fix-departure-time, tier T1, pipeline fix. Code review PASS.
+    QA mode: smoke. Item fix-departure-time, tier T1, pipeline fix. Code review PASS.
     Change (uncommitted diff): src/screens/departures.js — the departure detail screen shows the time without the " UTC" suffix ("To Hanoi at 08:05").
     AC: the departure detail screen shows "To <city> at HH:MM". Verify the fix live through the app (bin/app.mjs) and give PASS or FAIL.
   max_turns: 25

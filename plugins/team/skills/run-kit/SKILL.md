@@ -21,7 +21,7 @@ Running a pipeline, writing a brief or reading a handoff; before spawning team a
 | `team-developer` | green | code changes per ticket or debug report, unit/component tests, self-check with evidence | source code, config, unit/component tests |
 | `team-debugger` | orange | reproduce, root cause with evidence, fix direction | handoff; `reports/<slug>/debug.md` at T2 |
 | `team-code-reviewer` | red | review the diff, PASS / FAIL | findings in its result; `reports/<slug>/review.md` at T2 |
-| `team-qa` | yellow | pre-check before build (checks, regression test, spec issues); execution after review (integration/E2E/acceptance, live preview, UX, regression, PASS / FAIL) | integration/E2E/acceptance tests; `reports/<slug>/qa.md` at T2; `ISSUES.md` (triage); `test-env.md` |
+| `team-qa` | yellow | dev-test: AC pre-check (T2 feature, milestone); after review a fix's smoke or one feature E2E run; retest; PASS / FAIL | integration/E2E/acceptance tests; `reports/<slug>/qa.md` at T2; `ISSUES.md` (triage); `test-env.md` |
 | `team-security` | red | vulnerability review of a diff or the repo, PASS / FAIL | findings in its result; `reports/<slug>/security.md` at T2 |
 | `team-dba` | blue | zero-downtime migrations, local/test databases only | migrations, "Data and migrations" in `system-design/<slug>.md` |
 | `team-devops` | green | CI/CD, Docker, manifests, local verification, remote steps for the user | infra files |
@@ -39,11 +39,11 @@ The orchestrator picks the command from the request; `/technical-team:<command>`
 | The request is… | Command | Pipeline |
 |---|---|---|
 | anything; empty = resume from `STATE.md` | `run <request>` | the orchestrator classifies it into a row below |
-| a new capability, or a change to how the product behaves | `feature` | T1: ba → developer → [`review` → `test` → `fix`]* · T2: ba → (designer) → architect → pm → `test` pre-check → developer → [`review` → `test` → `fix`]* → writer |
+| a new capability, or a change to how the product behaves | `feature` | T1: ba → developer → [`review` → `test` E2E → `fix`]* · T2: ba → (designer) → architect → pm → `test` pre-check → developer → [`review` → `test` E2E → `fix`]* → writer |
 | small and in existing patterns (the user's flag only; the orchestrator may suggest it, never choose it) | `feature --small` | T0: developer → code-reviewer |
-| a bug, an error, a failing test, wrong behaviour | `fix` | T1: debugger → developer (regression test first, then the fix) → [`review` → `test` → fix]* · T2 adds a `test` pre-check |
+| a bug, an error, a failing test, wrong behaviour | `fix` | debugger → developer (regression test first, then the fix) → [`review` → `test` smoke → fix]* · T2 adds security |
 | review / check this diff / audit security | `review` | code-reviewer ∥ security (∥ dba); no code changes |
-| add tests / is this covered | `test` | qa writes missing tests |
+| add tests / is this covered | `test` | qa writes the missing tests for the item's ACs |
 | sort / rank issues, or several bugs or issues at once | `triage [list]` | qa assesses `ISSUES.md` → ba ∥ architect (∥ security) advise → pm sets priority; no item; the pick goes to `fix` or `feature` |
 | standup / status / progress / sprint / risks / plan a sprint / clean up the board | `standup [close · tidy · plan [<weeks> <days>] [<goal or epic>]]` | pm writes the status report on `TASKS.md`; `close` ends the sprint; `tidy` clears closed work off `TASKS.md` (pm) ∥ `ISSUES.md` (qa) from the board audit; `plan` runs the plan skill's sprint steps (ba → architect → pm → your OK); no item unless a new epic |
 | how has the team done / retro / what should the team change | `retrospect [days]` | retrospector audits the team (skill `retrospect`) and proposes plugin changes; no item |
@@ -59,6 +59,7 @@ A bug that matches an open `.team/ISSUES.md` row → `fix I<n>` on that row, nev
 
 - **Who runs it** — the session running a command is the orchestrator: follow `${CLAUDE_PLUGIN_ROOT}/agents/team-orchestrator.md` §3–§6, Read it if you are not already the orchestrator. `triage`, `standup` and `retrospect` open no item (a new epic in `standup plan` opens its item as `feature`): only its Rules and §4 apply.
 - **Issue ID** — a request that is `I<n>` → that `.team/ISSUES.md` row is the request; set its `status` to `in-progress` and `item` to this item's slug.
+- **QA scope** — a fix gets a smoke of the screen or function it names; a `feature` T1/T2 item or a `new` milestone gets one E2E run when every ticket is built; T0 gets no qa. The tier picks who gates, never how deep qa tests.
 - **Tier** (`feature`, `fix`; written in the item; the user forces one with `--tier`) — **T2**: new screen flow, new contract or module, auth or permissions, payment processing (charging, refunds, payouts), schema migrations, or deleting or rewriting stored data; calculation logic that tests cover (prices, totals, tax) is not T2. **T1**: everything else. **T0**: `feature --small` only. Raise a tier at any step when the work turns out bigger; lowering one needs the reason in the item's `notes`.
 - **Ticket status** (an item with tickets on `TASKS.md` only) — live in the item's `tickets` (`references/workspace.md` § Item state), shown in `STATE.md`; no pm spawn for it.
 - **Task list** — before the first spawn, put the command's steps on the session's task list (orchestrator §3 *Task list*). No task tool → carry on: the item is the truth.
@@ -72,7 +73,7 @@ Every agent starts cold and sees only the brief. A brief says WHAT this step nee
 
 ```
 Item: <slug> · Key: <KEY> · Tier: <T0|T1|T2> · Step: <n — name> · Ticket: <<KEY>-T<n> or –> · Language: <the user's>
-Goal: <what this step must produce; a qa step starts with its mode: QA mode: pre-check | execution | retest | import>
+Goal: <what this step must produce; a qa step starts with its mode: QA mode: pre-check | smoke | feature | retest | test | import>
 Reply: end with the §5 `### Handoff`
 Read: <files it would not find itself: the item's specs, a handoff's file, the code paths in scope>
 Write: <only when not the agent's default Writes; a T2 report or ISSUES.md the step adds>
@@ -81,7 +82,8 @@ Tools: <skills / mcp__server__* this step needs, with what each is for>
 State: <qa live/E2E reuse: the last qa Handoff's Reusable state> · Rebuild: <what the fix changed>
 ```
 
-- Don't restate project docs, code or the agent's own rules: point to the file. A format, contract or ID shape → its `file:line`.
+- Don't restate project docs, code or the agent's own rules: point to the file.
+- Never widen a step's scope: a qa brief carries no "optional" check, other ticket or other flow. A format, contract or ID shape → its `file:line`.
 - Name files, not "the findings above": the agent cannot see the conversation. A finding line: `F1 fixed major blocking src/cart.js <test> <title>`.
 - Parallel agents never share a file in **Write**, nor tree-wide state (installs, whole-tree formatters): name them under **Constraints** (`parallel with: qa, devops`).
 
