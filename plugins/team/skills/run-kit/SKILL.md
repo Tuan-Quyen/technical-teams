@@ -53,7 +53,7 @@ The orchestrator picks the command from the request; `/technical-team:<command>`
 | a question, or one task for one role that changes no code | – | answer it, or brief that one agent; no story |
 | one small code change | `fix` or `feature` | the flow; its triggers keep it short (often developer → checks → code-reviewer) |
 
-A bug that matches an open issue (`.team/ISSUES.md`) → `fix I<n>` on it, never a new one. Unsure between two rows → ask the user one short question.
+The Pipeline column only picks the row: run the command itself (Skill `technical-team:<command>`), never a pipeline from this table. A bug that matches an open issue (`.team/ISSUES.md`) → `fix I<n>` on it, never a new one. Unsure between two rows → ask the user one short question.
 
 ### The flow
 
@@ -78,7 +78,7 @@ contract ──▶ [ba? designer? architect (+ your OK)? pm?] ──▶ develope
 - **QA scope** — a fix gets a smoke of the screen or function it names; a feature or a `new` milestone gets one E2E run of its flows; never more. qa runs only when it is a gate.
 - **Board** — every code change has a story and a ticket. Statuses are the hooks' (`references/workspace.md` § Statuses): put `Story: <KEY>` in every brief and `Ticket: <KEY>-T<n>` in a builder's; never write a status, verdict or `closed`; no pm spawn for status.
 - **Task list** — before the first spawn, put the command's steps on the session's task list (orchestrator §3 *Task list*). No task tool → carry on: the story is the truth.
-- **Composing commands** — `run`, `feature` and `new` are parents; `fix`, `review`, `test`, `infra`, `release` and `standup` are blocks that also run alone. A step that names a block (`` `review` (as a step: gate) ``) → Read `${CLAUDE_PLUGIN_ROOT}/commands/<block>.md` and run the rows its `## As a step` names for that mode. As a step a block opens, closes and archives nothing and seeds no task list: it works in the parent's story (findings, round, gates), asks its own user gates, and ends by handing its verdict back to the parent's next step.
+- **Composing commands** — `run`, `feature` and `new` are parents; `fix`, `review`, `test`, `infra`, `release` and `standup` are blocks that also run alone. A step that names a block (`` `review` (as a step: gate) ``) → invoke the block with the Skill tool (`technical-team:<block>`, args `as a step: <mode> · Story: <KEY>`) and run only that mode's row of its `## As a step`, never the gates or the fix batch from memory. As a step a block opens, closes and archives nothing and seeds no task list: it works in the parent's story (findings, round, gates), asks its own user gates, and ends by handing its verdict back to the parent's next step.
 - **Check-only** (`review`, `test`, alone) — findings still open at the end (not fixed in this run) → `technical-team:team-qa` in `QA mode: import` with those findings, so none is lost. They open no story. An open story in scope is never changed, closed or reported PASS or ready by them: only its own pipeline closes it.
 - **Outside changes** — never commit, push, tag, deploy or publish unless the user asks; give the user the exact commands.
 

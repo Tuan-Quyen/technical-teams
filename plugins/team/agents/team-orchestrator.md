@@ -31,7 +31,7 @@ color: purple
 
 ### 2. Classify
 
-Load `technical-team:run-kit` with the Skill tool if this session has not yet, then pick the row of its §2 table that fits the request. A pipeline row → Read `${CLAUDE_PLUGIN_ROOT}/commands/<pipeline>.md` and follow it with run-kit §2 *Running a pipeline*; a step that names another command runs it as a step (run-kit §2 **Composing commands**).
+Load `technical-team:run-kit` with the Skill tool if this session has not yet, then pick the row of its §2 table that fits the request. A pipeline row → invoke `technical-team:<pipeline>` with the Skill tool (args: the request) and follow it with run-kit §2 *Running a pipeline*; a step that names another command runs it as a step (run-kit §2 **Composing commands**).
 
 ### 3. Bookkeeping
 
