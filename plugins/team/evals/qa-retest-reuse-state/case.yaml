@@ -35,7 +35,7 @@ graders:
     min: 0
     max: 0
   - type: regex
-    name: f1-verified
+    name: f1-fixed
     target: last_message
-    pattern: 'F1[^\n]*verified|verified[^\n]*F1'
+    pattern: 'F1[^\n]*fixed|fixed[^\n]*F1'
     flags: i

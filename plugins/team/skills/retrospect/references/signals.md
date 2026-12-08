@@ -8,10 +8,10 @@
 | `corrections-<actor>` | ≥2 corrections after the same actor | that agent or command: the step the correction pushes back on | a follow-up question; a new request starting with "no," |
 | `repeated-*`, `similar-opening` | one instruction in ≥3 sessions | the skill or agent that should hold it as a rule | test prompts of a probe series |
 | `long-prompts` | ≥3 prompts of 1,500+ chars written from scratch | the command that should take a short argument instead | pasted specs (a BRIEF, a PRD) |
-| `manual-handoffs` | any pasted Handoff block between agent steps | the orchestrator's handoff routing; the workflow that should carry it | the user quoting a report to ask about it |
+| `manual-handoffs` | any pasted Handoff block between agent steps | the orchestrator's handoff routing; the brief that should carry it | the user quoting a report to ask about it |
 | `handoff-missing` / `non-standard` / `invalid-next-*` | ≥2 runs, or ≥25% of a role's runs | `skills/specialist-rules` Handoff, the agent's Done when | probes told to answer "ok"; runs of a version where the role had another name (`team-lead`) |
 | `handoff-blocked` / `needs-input` | ≥2 runs of a role | the agent's Stop and report; the brief it got | `needs-input` from ba asking real questions is the design |
-| `guard-<rule>-<role>` | ≥3 firings of one rule for one role | `hooks/guard.mjs` rule, the agent prompt that should prevent it | a test session that triggers the guard on purpose |
+| `guard-<rule>-<role>` | ≥3 firings of one rule for one role (`handoff-missing` counts once per run: a pre-handback deny and the stop block after it are one miss) | `hooks/guard.mjs` rule, the agent prompt that should prevent it | a test session that triggers the guard on purpose |
 | `tool-errors-*`, `denials-*` | ≥3 per role, a repeated cause | the agent's Work steps, `disallowedTools`, its tool guidance | the environment: a browser tab it cannot drive, a sleep the harness blocks, a denied permission |
 | `qa-repeated-setup` (metric `qaSetupsPerRun`) | any qa retest with >1 sign-in, OTP or storage wipe | `agents/team-qa.md` Retest, test-process `references/test-env.md`, the brief's `State:` line | an AC about sign-in or onboarding; a session that really expired (one re-sign-in) |
 | `respawn-<role>-<session>` | ≥4 spawns of one role in one session | `skills/run-kit/references/qa-loop.md`, the brief format | a long `new` run with many milestones |
@@ -21,3 +21,5 @@
 | `unused-*` | a component never used in ≥5 plugin sessions **and** a second signal (overlap, or its work done another way) | its description, the routing table | a pipeline the window simply never needed |
 | `unknown-*` | – | – | a working-copy run naming a piece this version renamed or removed: noise |
 | `compactions`, `api-errors`, `hook-errors` | compactions in ≥2 sessions | the orchestrator's context: run-kit and its references | API limits and network: never a plugin defect |
+| `briefChars` (metric `briefCharsAvg`) | a role's avg brief (spawn `prompt` chars) up vs the last retro, or far above the other roles | run-kit brief format, the command step that writes that brief | a T2 brief carrying a design or a finding list |
+| metrics `leadContextMax`, `compactions` | up vs the last retro | the orchestrator's context: run-kit, the command, the handoffs it reads | one long `new` run over many milestones |

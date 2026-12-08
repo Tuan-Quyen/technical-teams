@@ -28,7 +28,7 @@ Load `technical-team:run-kit` and run this per its §2 *Running a pipeline*. No 
 - **Mode line** — `QA mode: triage. Static, no test runs. For each new or open row set type, severity and area from its text and the code; merge duplicates into the oldest ID (status duplicate); unclear → needs-info with what is missing. Leave Priority as it is: pm sets it next.` Name the open items' slugs from `STATE.md` under **Constraints** so qa does not rank work already running.
 - **Skip advisers** — no row new or changed in step 2 → skip steps 3–4; a `needs-info` row gets no adviser.
 - **pm line** — `PM mode: triage. Set Priority (P1 next · P2 this milestone · P3 backlog) for each new or open row from qa's severity, ba's impact, architect's effort and risk, security's call and the board's capacity; never change another column. Severity is not priority: a rare blocker can be P2, a common minor P1. Sort the rows by priority, then severity.`
-- **Pick** — ask which to fix: each one is `/technical-team:fix I<n>` (a bug) or `/technical-team:feature I<n>` (an enhancement or debt). Do not start one unasked; the pick runs in this session as that pipeline (under `/technical-team:run`, with its workflow opt-in).
+- **Pick** — ask which to fix: each one is `/technical-team:fix I<n>` (a bug) or `/technical-team:feature I<n>` (an enhancement or debt). Do not start one unasked; the pick runs in this session as that pipeline.
 
 ## Done when
 

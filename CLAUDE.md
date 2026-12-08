@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **This repo builds the configuration of a technical agent team (a Claude Code plugin). It is NOT a product project.**
 
-- The deliverable is prompts and config: agent definitions, slash commands, skills, templates, hooks and workflow scripts under `plugins/team/`, distributed through the marketplace in `.claude-plugin/marketplace.json`.
+- The deliverable is prompts and config: agent definitions, slash commands, skills, templates, hooks and tools under `plugins/team/`, distributed through the marketplace in `.claude-plugin/marketplace.json`.
 - "Building a feature" here means changing how the team behaves (an agent's prompt, a pipeline, a hook rule, a template), not writing application code.
 - The team's own pipelines (`/technical-team:feature`, `fix`, `review`, …) may be run on this repo. They come from the *installed* copy of this plugin, which may differ from the source being edited: to dogfood the working copy, start with `claude --plugin-dir plugins/team`. The run's `.team/` workspace stays local (gitignored), and the rules below still apply to whatever the pipeline changes.
 - `example/pomodoro-timer/` is a sample product the plugin built (`BRIEF.md` = the run's brief, `PLUGIN-REPORT.md` = findings about the plugin). It is evidence of plugin behaviour, not code to develop; it has its own `package.json` and CI (`.github/workflows/pomodoro-timer.yml`).
@@ -43,10 +43,8 @@ plugins/team/
 │                skills: business-analysis, plan,
 │                development-process, test-process,
 │                retrospect (+ scripts/retro-miner.mjs, transcript miner)
-├── workflows/   Workflow-tool scripts (plugin component dir, auto-registered by
-│                name): build-loop, review, release, plan-tickets, compact
 ├── hooks/       hooks.json → guard.mjs (deterministic rule enforcement)
-├── tools/       team-state.mjs (item JSON schema, STATE.md view, migrate) —
+├── tools/       team-state.mjs (item JSON schema, STATE.md view, migrate, audit, ticket check) —
 │                shared: hook, orchestrator, migrate-ids, tests
 └── templates/   files the agents fill in the target project's .team/
 ```
@@ -55,10 +53,10 @@ How the pieces connect (each needs several files to see):
 
 - **Orchestrator → pipeline → specialists.** A command (or `team-orchestrator` as main agent) classifies the request, picks a lane by **tier** (T0 `--small`, T1 default, T2 for new flows/contracts/auth/payments/migrations/data deletion) and spawns specialists. Orchestrator must run in the main session — subagents cannot spawn subagents.
 - **State lives in the target project's `.team/items/<slug>.json`.** `STATE.md` is generated from it by `tools/team-state.mjs` (via the post-write hook); nobody hand-writes it. Resume = `/technical-team:run` with no args.
-- **QA-Fix loop** is implemented in `workflows/build-loop.js` *and* described in `skills/run-kit/references/qa-loop.md` / `qa-lines.md` for inline runs. The brief lines must stay byte-identical between the script constants and `qa-lines.md` — `tests/build-loop.test.mjs` checks this. One `round` counter for review + qa, cap from `ROUND_CAP` in `team-state.mjs`.
-- **Workflows fall back to inline.** Commands call workflows by name (`technical-team:team-build-loop`, …); without the Workflow tool the orchestrator runs the same steps inline from run-kit. Changing loop behaviour means updating both paths.
-- **Hook = only the rules that need code.** `guard.mjs` applies only to `technical-team:team-*` specialists (never the orchestrator or user session): blocks `git commit`/`push` and rejects reports without a `### Handoff` (Status + Evidence); on a `.team/items/*.json` write (any session) it regenerates `STATE.md`. A guard error must exit 0 (never block work).
-- **One home per rule.** Rules every pipeline shares (routing table, tiers, Workflow opt-in, task list, check-only close, no commit/push) live in run-kit §2 *Running a pipeline*; a command file holds only its own steps. Add a shared rule there, not to each command.
+- **One path.** Every pipeline runs inline: the orchestrating session spawns each specialist (no Workflow-tool scripts). The QA-Fix loop is `skills/run-kit/references/qa-loop.md`: one `round` counter for review + qa, the user asked at the cap (`ROUND_CAP` in `team-state.mjs`).
+- **A rule lives with the agent that executes it.** How qa, code-reviewer, security and developer find, report and fix is in their own agent files; a brief (run-kit §3) carries only item data and the user's decisions, and points to files instead of restating them.
+- **Hook = only the rules that need code.** `guard.mjs` applies only to `technical-team:team-*` specialists (never the orchestrator or user session): blocks `git commit`/`push` and rejects reports without a `### Handoff` (Status + Evidence); on a `.team/items/*.json` or `.team/TASKS.md` write (any session) it regenerates `STATE.md` (with the open items' live ticket statuses), runs `checkTickets()` and, for an item set `done`, closes its tickets and `ISSUES.md` rows (`closeItem()`) then `auditTeam()`, and prints problems to the writer without blocking. After a `git commit` (PostToolUse Bash) and at SessionStart, any session, it sets open issues a new commit subject names (`\bI<n>\b`) to `fixed <hash>` (`scanCommits()`, `.team/.last-commit`). Those two are a justified exception to "no new hook": the text rule left hand fixes open. A guard error must exit 0 (never block work).
+- **One home per rule.** Rules every pipeline shares (routing table, tiers, ticket status, task list, check-only close, no commit/push) live in run-kit §2 *Running a pipeline*; a command file holds only its own steps. Add a shared rule there, not to each command.
 - **Agent colors** live only in agent frontmatter `color:` (mirrored in the run-kit roster, checked by test); no personas.
 - **Agents declare no `tools` allowlist** so they inherit project MCP servers and skills; `disallowedTools` only removes what the role must not do (e.g. debugger has no `Edit`, ba, pm, architect and designer have no `Bash`).
 
@@ -69,7 +67,7 @@ Every prompt file follows the skeleton of its type; `tests/structure.test.mjs` c
 | Type | Skeleton |
 |---|---|
 | Agent (`agents/*.md`) | `# <Role>` · bold one-line mission · `## Inputs` · `## Before you start` · `## Work` (numbered steps, `→ verify:` where a step has a check) · `## Done when` · `## Stop and report` · `## Writes` · `## Never` |
-| Command (`commands/*.md`) | `# /technical-team:<name>` · request + run-kit line · `## When to use` · `## As a step` (blocks only: fix, infra, release, review, standup, test — table `\| Mode \| Parent step \| Runs \| Hands back \|`) · `## Steps` (table `\| # \| Step \| Agent \| Gate / verify \|`) · `## Workflow` (only with a workflow) · `## Done when` |
+| Command (`commands/*.md`) | `# /technical-team:<name>` · request + run-kit line · `## When to use` · `## As a step` (blocks only: fix, infra, release, review, standup, test — table `\| Mode \| Parent step \| Runs \| Hands back \|`) · `## Steps` (table `\| # \| Step \| Agent \| Gate / verify \|`) · `## Done when` |
 | Method skill (`SKILL.md`) | `# <skill> — purpose` · `## When to load` · `## Principles` (each `### n. title` → bold rule → bullets → `Test:` line) · `## Method` · `## Done when` · `## References` (table) |
 | Reference (`references/*.md`) | `# <title>` · `> Used by: <role> · Read when: <step>` · its sections |
 

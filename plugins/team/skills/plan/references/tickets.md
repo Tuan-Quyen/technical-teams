@@ -1,8 +1,8 @@
 # Tickets — pm
 
-> Used by: pm · Read when: a ticket breakdown or code-check issues
+> Used by: pm · Read when: a ticket breakdown or ticket-check issues
 
-Output: the item's section in `.team/TASKS.md` from `templates/core/TASKS.md`, and (in a workflow) the same tickets in the structured output: `id`, `title`, `role`, `group`, `milestone` (optional), `files`, `dependsOn`, `acs`, `estimate` (days).
+Output: the item's section in `.team/TASKS.md` from `templates/core/TASKS.md`: one row per ticket, the `Parallel groups:` line, milestones as `### <KEY>-M<n>` headings.
 
 ## From plan steps to tickets
 
@@ -18,7 +18,7 @@ Output: the item's section in `.team/TASKS.md` from `templates/core/TASKS.md`, a
 |---|---|---|
 | 0.5 | one file or a few, one behaviour | keep |
 | 1–2 | a few files, one behaviour end to end, with its tests | keep |
-| > 2 | several behaviours | split: it is two tickets hiding as one (code check `estimate-split`) |
+| > 2 | several behaviours | split: it is two tickets hiding as one (ticket check `estimate-split`) |
 
 - An estimate is an assumption: days of real work a human engineer needs for the step as planned (code, tests, review fixes), in 0.5-day steps, from its files, layers and tests — not the agents' speed. Unsure → the higher number and why in the Handoff.
 - Never edit an estimate to match the agent time; the gap is the data. A re-plan sets a new estimate and says so in the Handoff.
@@ -29,7 +29,7 @@ Output: the item's section in `.team/TASKS.md` from `templates/core/TASKS.md`, a
 ## Dependencies and groups
 
 - `dependsOn` only for a real order: it needs the other ticket's code or migration first.
-- Group 1 holds tickets with no dependency; a ticket goes in the group after its latest dependency. Groups are numbered 1, 2, 3… with no gap, per milestone.
+- Group 1 holds tickets with no dependency; a ticket goes in the group after its latest dependency. The `Parallel groups:` line lists them in order, `;` between groups, `∥` inside one (`CART-T1 ∥ CART-T2; CART-T3`).
 - Same group = runs in parallel = disjoint `files`. Two tickets that must touch the same file → different groups, or one ticket.
 - Shared touch points (routes, DI registry, schema, a shared type) → one early ticket the others depend on.
 
@@ -40,6 +40,6 @@ Output: the item's section in `.team/TASKS.md` from `templates/core/TASKS.md`, a
 
 Sprints, risks, status updates and the standup report: `sprint.md`.
 
-## When the code check sends issues back
+## When the ticket check prints issues
 
-Each issue names the ticket, the rule and the detail (`CART-T2, CART-T3 file-overlap: src/cart and src/cart/api.ts overlap inside milestone 1, group 2`). Fix exactly those, then update `TASKS.md` and the structured output together. The rules are in `SKILL.md` § *The tickets are ready when*.
+Saving `TASKS.md` prints each issue with the ticket, the rule and the detail (`CART-T2, CART-T3 file-overlap: src/cart and src/cart/api.ts overlap in one parallel group`). Fix exactly those and save again. The rules are in `SKILL.md` § *The tickets are ready when*.

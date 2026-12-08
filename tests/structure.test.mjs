@@ -31,12 +31,12 @@ test('agents: one title, a bold mission line, then the agent sections in order',
 // Blocks run alone or as a step of a parent pipeline (run-kit §2 Composing commands); only they have `## As a step`.
 const BLOCKS = ['fix', 'infra', 'release', 'review', 'standup', 'test'];
 
-test('commands: title is the slash command; When to use, As a step (blocks only), Steps, Workflow (only with a workflow), Done when', () => {
+test('commands: title is the slash command; When to use, As a step (blocks only), Steps, Done when', () => {
   for (const f of md('commands')) {
     const s = read(`commands/${f}`);
     const name = f.slice(0, -3);
     assert.deepEqual(h1(s), [`/technical-team:${name}`], `${f}: title`);
-    const want = ['When to use', ...(BLOCKS.includes(name) ? ['As a step'] : []), 'Steps', ...(s.includes('workflows/') ? ['Workflow'] : []), 'Done when'];
+    const want = ['When to use', ...(BLOCKS.includes(name) ? ['As a step'] : []), 'Steps', 'Done when'];
     assert.deepEqual(h2(s), want, `${f}: sections`);
     if (name !== 'run') assert.match(s, /\n## Steps\n\n\| # \| Step \| Agent[^|]*\| Gate \/ verify \|/, `${f}: steps table`);
   }

@@ -39,9 +39,9 @@ The orchestrator picks the command from the request; `/technical-team:<command>`
 | The request is… | Command | Pipeline |
 |---|---|---|
 | anything; empty = resume from `STATE.md` | `run <request>` | the orchestrator classifies it into a row below |
-| a new capability, or a change to how the product behaves | `feature` | T1: ba → developer → [`review` → `test` → `fix`]* · T2: ba → (designer) → architect → pm → `test` pre-check → developer ⟳ → [`review` ⟳ → `test` ⟳ → `fix`]* → writer |
+| a new capability, or a change to how the product behaves | `feature` | T1: ba → developer → [`review` → `test` → `fix`]* · T2: ba → (designer) → architect → pm → `test` pre-check → developer → [`review` → `test` → `fix`]* → writer |
 | small and in existing patterns (the user's flag only; the orchestrator may suggest it, never choose it) | `feature --small` | T0: developer → code-reviewer |
-| a bug, an error, a failing test, wrong behaviour | `fix` | T1: debugger → developer (regression test first, then the fix) → [`review` → `test` → fix]* · T2 adds a `test` pre-check; ⟳ when the bug is in a board ticket |
+| a bug, an error, a failing test, wrong behaviour | `fix` | T1: debugger → developer (regression test first, then the fix) → [`review` → `test` → fix]* · T2 adds a `test` pre-check |
 | review / check this diff / audit security | `review` | code-reviewer ∥ security (∥ dba); no code changes |
 | add tests / is this covered | `test` | qa writes missing tests |
 | sort / rank issues, or several bugs or issues at once | `triage [list]` | qa assesses `ISSUES.md` → ba ∥ architect (∥ security) advise → pm sets priority; no item; the pick goes to `fix` or `feature` |
@@ -60,33 +60,30 @@ A bug that matches an open `.team/ISSUES.md` row → `fix I<n>` on that row, nev
 - **Who runs it** — the session running a command is the orchestrator: follow `${CLAUDE_PLUGIN_ROOT}/agents/team-orchestrator.md` §3–§6, Read it if you are not already the orchestrator. `triage`, `standup` and `retrospect` open no item (a new epic in `standup plan` opens its item as `feature`): only its Rules and §4 apply.
 - **Issue ID** — a request that is `I<n>` → that `.team/ISSUES.md` row is the request; set its `status` to `in-progress` and `item` to this item's slug.
 - **Tier** (`feature`, `fix`; written in the item; the user forces one with `--tier`) — **T2**: new screen flow, new contract or module, auth or permissions, payment processing (charging, refunds, payouts), schema migrations, or deleting or rewriting stored data; calculation logic that tests cover (prices, totals, tax) is not T2. **T1**: everything else. **T0**: `feature --small` only. Raise a tier at any step when the work turns out bigger; lowering one needs the reason in the item's `notes`.
-- **Board sync** (`⟳` above; an item with tickets on `TASKS.md` only) — after the build, after each review and qa round, at PASS and at a stall or the round cap: `standup` as a step (`sync`), statuses derived from the item by `references/qa-loop.md` § Board sync. The build-loop workflow runs the in-loop syncs; you run the last one, and every sync of an inline run.
+- **Ticket status** (an item with tickets on `TASKS.md` only) — live in the item's `tickets` (`references/workspace.md` § Item state), shown in `STATE.md`; no pm spawn for it.
 - **Task list** — before the first spawn, put the command's steps on the session's task list (orchestrator §3 *Task list*). No task tool → carry on: the item is the truth.
-- **Workflow opt-in** — the Workflow tool is available (also if deferred) AND the user typed a slash command of this plugin for this item (the command itself, or `/technical-team:run`, which hands the chosen pipeline to the orchestrator) → run the command's workflow step (§6). Otherwise (no tool, or the orchestrator was started without a slash command) → run the command's steps inline.
-- **Composing commands** — `run`, `feature` and `new` are parents; `fix`, `review`, `test`, `infra`, `release` and `standup` are blocks that also run alone. A step that names a block (`` `review` (as a step: gate) ``) → Read `${CLAUDE_PLUGIN_ROOT}/commands/<block>.md` and run the rows its `## As a step` names for that mode. As a step a block opens, closes and archives nothing and seeds no task list: it works in the parent's item (findings, round, verdicts), keeps the parent's tier and workflow choice, asks its own user gates, and ends by handing its verdict back to the parent's next step. A build-loop workflow runs the review, test, fix and sync steps itself.
-- **Check-only** (`review`, `test`, alone) — findings still open at the end (not fixed in this run) → `technical-team:team-qa` with Write `.team/ISSUES.md`, the qa-lines *check-only import* line and those findings, so none is lost in the archive. Then close by deleting the command's own item JSON and moving its `reports/<slug>/` (if any) to `.team/archive/<slug>/`. A build-loop item in scope (it has `.team/items/<slug>.json`) is never changed, closed or reported PASS or ready by them: only its own pipeline closes it.
+- **Composing commands** — `run`, `feature` and `new` are parents; `fix`, `review`, `test`, `infra`, `release` and `standup` are blocks that also run alone. A step that names a block (`` `review` (as a step: gate) ``) → Read `${CLAUDE_PLUGIN_ROOT}/commands/<block>.md` and run the rows its `## As a step` names for that mode. As a step a block opens, closes and archives nothing and seeds no task list: it works in the parent's item (findings, round, verdicts), keeps the parent's tier, asks its own user gates, and ends by handing its verdict back to the parent's next step.
+- **Check-only** (`review`, `test`, alone) — findings still open at the end (not fixed in this run) → `technical-team:team-qa` in `QA mode: import` with those findings, so none is lost in the archive. Then close by deleting the command's own item JSON and moving its `reports/<slug>/` (if any) to `.team/archive/<slug>/`. An open item in scope (it has `.team/items/<slug>.json`) is never changed, closed or reported PASS or ready by them: only its own pipeline closes it.
 - **Outside changes** — never commit, push, tag, deploy or publish unless the user asks; give the user the exact commands.
 
 ## 3. Writing a brief
 
-Every agent starts cold and sees only the brief. Give it:
+Every agent starts cold and sees only the brief. A brief says WHAT this step needs; HOW is in the agent's own file. Required lines first, the rest only when not default:
 
 ```
-Item: <slug> · Key: <KEY> · Pipeline: <name> · Step: <n — name> · Ticket: <<KEY>-T<n> or –>
-Goal: <what this step must produce>
-Read: <the .team/ files and code paths it needs>
-Write: <the files it owns for this step>
-Constraints: <scope, user decisions so far (verbatim + date; each is consent only for the action it names), finding IDs to fix, ADR number if any, which outside changes the user allowed>
-Tools: <skills / mcp__server__* / commands this step needs, each with what it is for — chosen by the orchestrator for this step; none → –>
-State: <qa live/E2E only: the last qa Handoff's Reusable state (device, signed-in account, fixture ids, how to reach the screen)> · Rebuild: <what the fix changed, else none>
-User's language: <language>
+Item: <slug> · Key: <KEY> · Tier: <T0|T1|T2> · Step: <n — name> · Ticket: <<KEY>-T<n> or –> · Language: <the user's>
+Goal: <what this step must produce; a qa step starts with its mode: QA mode: pre-check | execution | retest | import>
 Reply: end with the §5 `### Handoff`
+Read: <files it would not find itself: the item's specs, a handoff's file, the code paths in scope>
+Write: <only when not the agent's default Writes; a T2 report or ISSUES.md the step adds>
+Constraints: <the user's decisions verbatim + date ("no Flutter tests", "Android only"; each is consent only for the action it names), finding lines to fix or re-check, parallel agents, outside changes allowed>
+Tools: <skills / mcp__server__* this step needs, with what each is for>
+State: <qa live/E2E reuse: the last qa Handoff's Reusable state> · Rebuild: <what the fix changed>
 ```
 
-- A format, contract or ID shape → quote the source `file:line`; never paraphrase or invent one.
-- Name files, not "the findings above": the agent cannot see the conversation.
-- Pass user answers verbatim.
-- Parallel agents never share a file in **Write**, and never share tree-wide state: no installs or whole-tree formatters while others run. Name the parallel agents under **Constraints** (`parallel with: qa, devops`) so each one holds back.
+- Don't restate project docs, code or the agent's own rules: point to the file. A format, contract or ID shape → its `file:line`.
+- Name files, not "the findings above": the agent cannot see the conversation. A finding line: `F1 fixed major blocking src/cart.js <test> <title>`.
+- Parallel agents never share a file in **Write**, nor tree-wide state (installs, whole-tree formatters): name them under **Constraints** (`parallel with: qa, devops`).
 
 **Briefing a project specialist** — it has none of the team's Rules, so the brief carries them. Use the format above, then add:
 
@@ -98,7 +95,7 @@ Reply ending: the Handoff block of §5.
 
 ## 4. Workspace `.team/`
 
-One owner per file (§1 Writes; `items/<slug>.json` is the orchestrating session's, `STATE.md` is generated from it); `items/<slug>.json` is the truth of an item's step, round, findings and verdicts, and `STATE.md` and the ticket statuses in `TASKS.md` are views of it: when they disagree, read the item, never the view. Templates under `${CLAUDE_PLUGIN_ROOT}/templates/`. Item schema, readable IDs, spec rules, compaction, worktree sessions: `references/workspace.md`.
+One owner per file (§1 Writes; `items/<slug>.json` is the orchestrating session's, `STATE.md` is generated from it); `items/<slug>.json` is the truth of an item's step, round, findings, verdicts and ticket statuses, and `STATE.md` is its generated view. Templates under `${CLAUDE_PLUGIN_ROOT}/templates/`. Item schema, readable IDs, spec rules, compaction, worktree sessions: `references/workspace.md`.
 
 ### Orchestrating without the orchestrator
 
@@ -128,18 +125,12 @@ Every agent ends its reply with:
 
 Who decides each call (ticket status, closing, severity, ISSUES rows, defer): `references/roles.md` § Who decides.
 
-## 6. Workflow steps
-
-Running a step through the Workflow tool and routing its result (`status`, then each `needsUser`): `references/workflow.md`. Write `item` back before anything else.
-
 ## References
 
 Under `${CLAUDE_PLUGIN_ROOT}/skills/run-kit/references/`:
 
 | Reference | Holds | Read when |
 |---|---|---|
-| `qa-loop.md` (§3 QA) | the QA-Fix loop, finding IDs, past the cap | reading a gate result; a round or approval question |
-| `qa-lines.md` (§3 QA) | the verbatim qa and reviewer brief lines | writing an inline qa, reviewer or fix brief |
+| `qa-loop.md` (§2, §5) | the QA-Fix loop: rounds, fix batch, not run, non-blocking findings, challenges, the cap | reading a gate result; a round or approval question |
 | `workspace.md` (§4) | every `.team/` file, its owner and template; the item JSON; readable IDs; spec rules; compaction | creating or checking a `.team/` file or the item |
 | `roles.md` (§2, §5) | who owns which quality check (developer, code-reviewer, qa), and who decides each call on the work | a gap or duplicate check between those three; recording a verdict or decision |
-| `workflow.md` (§6) | running a step through the Workflow tool, routing every `status` / `needsUser`, re-runs | a command says "workflow run" or "per run-kit §6" |

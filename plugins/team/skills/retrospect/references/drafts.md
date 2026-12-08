@@ -10,7 +10,7 @@ The report holds the four-heading frame of each proposal (skill Method §5); the
 | update | the full file as it should read after the change | the exact change, so it can be reviewed and applied | – |
 | delete | – | the removal, and every file that names the piece | the `tests/contract.json` entry, the README tables, `tests/commands.test.mjs` lists |
 
-A rename is a delete plus a new. A hook, workflow, template or miner change goes into the draft or diff of the agent, skill or command that owns it.
+A rename is a delete plus a new. A hook, tool, template or miner change goes into the draft or diff of the agent, skill or command that owns it.
 
 ## An edit to an existing file
 
@@ -31,7 +31,7 @@ New only with ≥2 real examples from ≥2 sessions (skill Principle 3). Save it
 | Type | Skeleton |
 |---|---|
 | Agent | frontmatter (below) · `# <Role>` · bold mission · `## Inputs` · `## Before you start` · `## Work` (numbered, `→ verify:`) · `## Done when` · `## Stop and report` · `## Writes` · `## Never` |
-| Command | frontmatter `description`, `argument-hint`, `disable-model-invocation` · `# /technical-team:<name>` · request with `$ARGUMENTS` + the run-kit line · `## When to use` · `## Steps` (`\| # \| Step \| Agent \| Gate / verify \|`) · `## Workflow` (only with one) · `## Done when` |
+| Command | frontmatter `description`, `argument-hint`, `disable-model-invocation` · `# /technical-team:<name>` · request with `$ARGUMENTS` + the run-kit line · `## When to use` · `## As a step` (blocks only) · `## Steps` (`\| # \| Step \| Agent \| Gate / verify \|`) · `## Done when` |
 | Method skill | frontmatter `name`, `description` · `# <skill> — purpose` · `## When to load` · `## Principles` (`### n. title`, bold rule, bullets, `Test:`) · `## Method` · `## Done when` · `## References` |
 | Reference | `# <title>` · `> Used by: <role> · Read when: <step>` · its sections |
 

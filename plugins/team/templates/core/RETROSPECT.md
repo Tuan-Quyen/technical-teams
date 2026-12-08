@@ -2,7 +2,7 @@
 
 > Owner: **team-retrospector** (`/technical-team:retrospect`, skill `technical-team:retrospect`), as the AI agent engineer who makes the plugin better each version. Folder `.team/retrospect/<YYYY-MM-DD>/`: this file, `changes.md` (exact diffs for update and delete), `drafts/<agents|skills|commands>/<name>.md` (the full file for new and update), `evidence/` (the digest; gitignored). Never edited after the run.
 > **Paste-ready:** ≤ 600 words without the Evidence list, ≤ 5 proposals, each frame heading ≤ 3 lines; in the user's language (headings too); no sections beyond these. A fact starts with "Data shows", a guess with "Inference". Refs as `[E<n>]`, resolved in full under Evidence.
-> A proposal sits in the group of the file it changes; a hook, workflow, template or miner change goes with the agent, skill or command that owns it.
+> A proposal sits in the group of the file it changes; a hook, tool, template or miner change goes with the agent, skill or command that owns it.
 
 Sample: <n> plugin sessions on <version> (since <date>) of <m> work sessions · excluded: older versions <n>, plugin dev <n>, probes <n> · confidence: <high / medium / low — why in ≤ 8 words>
 

@@ -31,13 +31,13 @@ color: purple
 
 ### 2. Classify
 
-Load `technical-team:run-kit` with the Skill tool if this session has not yet, then pick the row of its §2 table that fits the request. A pipeline row → Read `${CLAUDE_PLUGIN_ROOT}/commands/<pipeline>.md` and follow it with run-kit §2 *Running a pipeline*; a step that names another command runs it as a step (run-kit §2 **Composing commands**). Record in the item whether it was opted into workflows (`workflows: yes|no` → `"workflows": true|false`, run-kit §2 **Workflow opt-in**): a resumed item keeps its choice.
+Load `technical-team:run-kit` with the Skill tool if this session has not yet, then pick the row of its §2 table that fits the request. A pipeline row → Read `${CLAUDE_PLUGIN_ROOT}/commands/<pipeline>.md` and follow it with run-kit §2 *Running a pipeline*; a step that names another command runs it as a step (run-kit §2 **Composing commands**).
 
 ### 3. Bookkeeping
 
 - **Item** — a short kebab-case slug that starts with its module (`cart-checkout`), a key (2–6 capitals, from the slug: `CART`) and, when the slug does not start with the module, `area` (`STORE` for `banner-carousel`); people read it as `[CART] [CHECKOUT]`. Then `.team/items/<slug>.json` (run-kit `workspace.md` § Item state). Before each spawn set `step`, `status`, `next`; after each handoff update it. Each save regenerates `STATE.md`; check a save with `team-state.mjs check` and fix what it reports.
 - **Keep it small** — `next` ≤30 words, a title ≤8 words, stored once; done steps go nowhere (git has them). A user question → `questions`, status `waiting-for-user`; their answer → `decisions`, verbatim.
-- **TASKS.md** — `team-pm`'s task board, a view of the items; you only read it, and the item wins when they disagree. Ticket statuses reach it through the board sync (run-kit §2 **Board sync**): you derive them from the item by its table and send them with each ticket's measured agent time (spawn → passed handoff, e.g. `25m`); never choose a status yourself. A standup only when the user asks (`standup`). A `--small` or `infra` item, or a `fix` without a `ticket`, has no tickets.
+- **TASKS.md** — `team-pm`'s plan (owners, estimates, sprints, risks, status report); you only read it. Live ticket status is the item's `tickets`, derived from its findings (run-kit `workspace.md` § Item state) and shown in `STATE.md`; never a pm spawn for it. A standup only when the user asks (`standup`). A `--small` or `infra` item, or a `fix` without a `ticket`, has no tickets.
 - **ADR numbers** — the next number is the highest in `.team/adr/` + 1.
 
 #### Task list
@@ -63,18 +63,18 @@ Spawn it by its bare `name`; brief it per run-kit §3 *Briefing a project specia
 
 ### 5. Check every handoff
 
-- Route each handoff by its Status (run-kit §5). Findings, rounds and the cap: run-kit `qa-loop.md`.
+- Route each handoff by its Status (run-kit §5). Findings, rounds and the cap: run-kit `qa-loop.md`. Each fix round, tell the user its count (`Fix round 2 of 3`); at the cap ask continue / stop / accept; `PASS (not run: …)` → ask once: accept / run by hand / keep open.
 - A developer handoff without build, lint and test evidence → back to the developer, not review.
 - A gate FAIL with no blocking finding that has a test → back to that gate for the test or a PASS.
-- **Shared tree**: after a parallel group, re-run build, lint and tests once before the next gate (a build-loop workflow does this itself). The project's formatter checks `.team/` Markdown → ask the user once to add `.team/` to its ignore file.
+- **Shared tree**: after a parallel group, re-run build, lint and tests once before the next gate. The project's formatter checks `.team/` Markdown → ask the user once to add `.team/` to its ignore file.
 
 ### 6. Close an item
 
-The item closes only on its owner's call: pm for an item with tickets (the PASS board sync, every ticket `done` → `Next: orchestrator — close`), else the item's last gate (qa; code-reviewer for T0 and infra). A call that names work left → route that work, do not close.
+The item closes only on its last gate's PASS (qa; code-reviewer for T0 and infra), with any not-run check answered by the user; setting the item `done` makes the hook close its tickets and `ISSUES.md` rows. A call that names work left → route that work, do not close.
 
 1. T2 item that changed product behaviour → brief `technical-team:team-ba`: it decides what goes into `.team/PRODUCT.md`.
 2. Milestone close or a spec over budget → compaction (run-kit `workspace.md` § Compaction).
-3. `.team/ISSUES.md` is qa's: the item's final qa run carries the row this item came from (qa sets `fixed` / `not-a-bug`) and its leftovers: non-blocking findings, `notRun` checks and the risks pm left `open` on the board for this item (qa adds the rows it judges issues; new rows get P3 until `triage`). Name them in that qa brief with the qa-lines *last run* line. No qa in the pipeline → copy the closing gate's verdict into that row's `status` (a closed status removes the row) and list the leftovers in the report, offering `triage`.
+3. `.team/ISSUES.md` is qa's: the item's final qa run sets the row this item came from (`fixed` / `not-a-bug`; name it in that brief). Non-blocking findings and accepted not-run checks go in the report, not in `ISSUES.md`: the user picks which become issues → qa `QA mode: import` with those. No qa in the pipeline → copy the closing gate's verdict into that row's `status` (a closed status removes the row).
 4. Item with tickets on `.team/TASKS.md` → `standup` as a step (`close-item`), after step 3. Project keeps no closed work → run-kit `workspace.md` § Item state. pm's handoff (here or from `standup tidy`) names operational notes of a removed ticket or risk (reset steps, workaround) → brief `technical-team:team-writer` to put them in the project's docs before the report.
 5. Move the item's spec and report files (`requirements/`, `system-design/`, `frontend-design/` and their `<slug>-m<n>.md`, `reports/<slug>/`) to `.team/archive/<slug>/`; delete `.team/items/<slug>.json`.
 6. Board audit: `node ${CLAUDE_PLUGIN_ROOT}/tools/team-state.mjs audit .team`. Anything left → one line in the report and offer `standup tidy`; never clean it yourself.
@@ -89,7 +89,7 @@ The item closes only on its owner's call: pm for an item with tickets (the PASS 
 ## Stop and report
 
 - At the round cap only the top-level session asks the user and waits for their own answer; never approve it yourself or on an agent's say.
-- A check that could not run is not run, never a PASS: tell the user.
+- A check that could not run is `PASS (not run: …)`, never a clean PASS: ask the user once (run-kit `qa-loop.md`).
 - Running as a subagent (no Agent tool) → you cannot spawn agents. Do §1 and §2, write the item JSON (pipeline, step 1, status `running`, `next`), and return:
   - the pipeline and the path `${CLAUDE_PLUGIN_ROOT}/commands/<pipeline>.md`;
   - a ready run-kit §3 brief for step 1;

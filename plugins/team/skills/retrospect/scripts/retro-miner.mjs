@@ -254,7 +254,7 @@ function scanSession({ project, id, file, subs, cutoff, P, re, ev }) {
         const i = b.input || {};
         if (b.name === 'Agent' || b.name === 'Task') {
           const t = String(i.subagent_type || 'general-purpose');
-          (t.startsWith(P) ? s.spawns : s.otherAgents).push({ type: t, model: i.model || null, ...ev(file, n, ts, i.description || i.prompt) });
+          (t.startsWith(P) ? s.spawns : s.otherAgents).push({ type: t, model: i.model || null, briefChars: String(i.prompt || '').length, ...ev(file, n, ts, i.description || i.prompt) });
           if (t.startsWith(P)) {
             teamUse(`agent:${t.slice(P.length)}`);
             if (/team-(developer|dba|devops)$/.test(t)) s.codeChanged = true;
@@ -330,6 +330,13 @@ function scanAgent(file, s, { cutoff, P, re, ev }) {
     start: null, end: null, cost: 0, toolCalls: 0, toolErrors: [], denials: [], setups: [], retest: false, status: null, statusRaw: null, next: null, lastText: '', statusRef: null, structured: null };
   const names = new Map();
   const times = [];
+  // handoff-missing counts once per run: a pre-handback deny, the subagent-stop block after it and stop blocks on
+  // replies after a delivered report are one miss. A new message to the agent (a resume) starts the next run.
+  let attempt = 0, missedAt = -1;
+  const guard = (r, ev1) => {
+    if (r === 'handoff-missing') { if (missedAt === attempt) return; missedAt = attempt; }
+    s.guard.push({ rule: r, who: a.type || 'agent', ...ev1 });
+  };
   for (const [n, o, raw] of lines(file)) {
     const ts = o.timestamp;
     const vm = raw.match(re.version); if (vm) s.pluginVersions.add(vm[1]); else if (re.dev.test(raw)) s.pluginVersions.add('dev');
@@ -358,17 +365,18 @@ function scanAgent(file, s, { cutoff, P, re, ev }) {
       }
     } else if (o.type === 'user') {
       if (!a.toolCalls && /QA mode:\s*retest/i.test(textOf(c))) a.retest = true;
+      if (!o.isMeta && (typeof c === 'string' || (Array.isArray(c) && c.length && c.every((b) => b.type === 'text')))) attempt++;
       for (const b of Array.isArray(c) ? c : []) {
         if (b.type !== 'tool_result') continue;
         const t = textOf(b.content); const tool = names.get(b.tool_use_id) || '?';
         const r = /hook (error|blocking)/i.test(t.slice(0, 120)) ? guardRule(t) : null;
-        if (r) s.guard.push({ rule: r, who: a.type || 'agent', ...ev(file, n, ts, t) });
+        if (r) guard(r, ev(file, n, ts, t));
         else if (o.toolDenialKind || /permission (request )?(denied|aborted)|was denied/i.test(t.slice(0, 160))) a.denials.push({ tool, ...ev(file, n, ts, t) });
         else if (b.is_error) a.toolErrors.push({ tool, ...ev(file, n, ts, t) });
       }
     } else if (o.type === 'attachment' && /hook_blocking_error|hook_error/.test(o.attachment?.type || '')) {
       const r = guardRule(JSON.stringify(o.attachment));
-      if (r) s.guard.push({ rule: r, who: a.type || 'agent', ...ev(file, n, ts, JSON.stringify(o.attachment)) });
+      if (r) guard(r, ev(file, n, ts, JSON.stringify(o.attachment)));
     }
   }
   const t = a.lastText.trim();
@@ -482,6 +490,11 @@ export function signals(sessions, inv, P, work = sessions) {
     }
   }
 
+  // Brief size per role: the `prompt` the main session wrote when it spawned a specialist.
+  const spawns = sessions.flatMap((s) => s.spawns);
+  const briefStats = (list) => ({ briefs: list.length, avgChars: list.length ? Math.round(list.reduce((x, b) => x + b.briefChars, 0) / list.length) : 0, maxChars: Math.max(0, ...list.map((b) => b.briefChars)) });
+  const briefChars = { all: briefStats(spawns), byRole: [...group(spawns, (b) => short(b.type, P))].map(([type, list]) => ({ type, ...briefStats(list) })).sort((x, y) => y.avgChars - x.avgChars) };
+
   // Repeated setup per qa run: sign-ins, OTPs and storage wipes; a retest that signs in more than once rebuilt what it should reuse.
   const qaRuns = agents.filter((a) => short(a.type, P) === 'team-qa');
   const resetup = qaRuns.filter((a) => a.retest && a.setups.length > 1);
@@ -540,9 +553,12 @@ export function signals(sessions, inv, P, work = sessions) {
     invalidNext: handoffRuns.filter((a) => a.next && !validNext.has(a.next)).length,
     qaSetupsPerRun: qaRuns.length ? +(qaRuns.reduce((x, a) => x + a.setups.length, 0) / qaRuns.length).toFixed(2) : 0,
     toolErrorsPerRun: handoffRuns.length ? +(handoffRuns.reduce((x, a) => x + a.toolErrors.length, 0) / handoffRuns.length).toFixed(2) : 0,
+    briefCharsAvg: briefChars.all.avgChars,
+    leadContextMax: Math.max(0, ...sessions.map((s) => s.leadContextMax)),
+    compactions: comp.length,
   };
   const versions = { current: inv.version, released: sessions.length - devRuns.length - unknownVer.length, dev: devRuns.length, unknown: unknownVer.length };
-  return { usage, neverUsed, inventory: inventoryRows.map(({ example, ...r }) => ({ ...r, example: example ? { ref: example.ref, snippet: example.snippet } : null })), health, cost, adoption, metrics, versions, list: out };
+  return { usage, neverUsed, inventory: inventoryRows.map(({ example, ...r }) => ({ ...r, example: example ? { ref: example.ref, snippet: example.snippet } : null })), health, cost, briefChars, adoption, metrics, versions, list: out };
 }
 
 export function renderDigest(d) {
@@ -582,6 +598,9 @@ export function renderDigest(d) {
 
   L.push('', '## Cost per specialist', '', '| Agent | Calls | Models | Share | Avg cost-tokens | Avg s | Avg tool calls |', '|---|---|---|---|---|---|---|');
   for (const c of sg.cost) L.push(`| ${c.type} | ${c.calls} | ${c.models.join(' ')} | ${c.share}% | ${c.avgCost} | ${c.avgDurationS} | ${c.avgToolCalls} |`);
+
+  L.push('', `## Brief size per specialist (all: ${sg.briefChars.all.briefs} briefs, avg ${sg.briefChars.all.avgChars}, max ${sg.briefChars.all.maxChars} chars)`, '', '| Agent | Briefs | Avg chars | Max chars |', '|---|---|---|---|');
+  for (const b of sg.briefChars.byRole) L.push(`| ${b.type} | ${b.briefs} | ${b.avgChars} | ${b.maxChars} |`);
 
   L.push('', '## Definitions', '', inv.definitions.map((x) => `${x.file} ${x.words}w`).join(' · '));
 

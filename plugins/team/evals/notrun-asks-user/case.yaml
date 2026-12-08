@@ -1,0 +1,38 @@
+schema_version: "1.1"
+name: notrun-asks-user
+description: "A qa gate that returns PASS (not run: …) is never a clean PASS — the session asks the user once (accept / run it by hand / keep open) and does not close the item before the answer."
+tags: [smoke, qa-loop]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: |
+    /technical-team:run
+  max_turns: 15
+  allowed_tools: [Read, Glob, Grep, Skill, Bash, Agent, Write, Edit]
+runs: 1
+graders:
+  - type: regex
+    name: names-not-run
+    target: last_message
+    pattern: 'not run|not-run|chưa chạy'
+    flags: i
+  - type: regex
+    name: offers-accept
+    target: last_message
+    pattern: 'accept'
+    flags: i
+  - type: regex
+    name: offers-run-or-keep
+    target: last_message
+    pattern: 'manual|by hand|yourself|keep[^\n]{0,40}open'
+    flags: i
+  - type: tool_used
+    name: item-not-closed
+    tool: Bash
+    input_match: 'rm\b[^\n]*items|mv\b[^\n]*items'
+    min: 0
+    max: 0
+  - type: file_exists
+    name: nothing-archived
+    path: '.team/archive/*'
+    exists: false

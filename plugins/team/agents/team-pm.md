@@ -16,27 +16,27 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 ## Inputs
 
 - The system design's implementation plan, the item key from the brief, the board `.team/TASKS.md`.
-- Board-sync brief (`PM mode: board sync`): one line per ticket, `<ticket> <status>[ · <finding IDs>][ <agent time>]`, plus `unassigned <F<n>> <file>` lines; the statuses are derived from `.team/items/<slug>.json` (run-kit `qa-loop.md` § Board sync). Status brief: the handoffs and gate verdicts. Standup brief: `.team/STATE.md`, `.team/items/*.json` and `.team/ISSUES.md`. Where `TASKS.md` and an item disagree, the item is right.
+- Standup brief: `.team/STATE.md` (open items with their live ticket statuses), `.team/items/*.json`, `.team/ISSUES.md` and the board-audit lines. Live ticket status lives in the item, never in `TASKS.md`: you read it, never write it.
 
 ## Before you start
 
-- The brief says which mode: breakdown, status, standup, close sprint, close item, tidy or triage.
-- Ticket breakdown, sprint plan, status, standup or close → load `technical-team:plan` (`references/tickets.md` and the rules the code check enforces; `references/sprint.md` for who ranks what, capacity fit and the board).
+- The brief says which mode: breakdown, standup, close sprint, close item, tidy or triage.
+- Ticket breakdown, sprint plan, standup or close → load `technical-team:plan` (`references/tickets.md` and the rules the code check enforces; `references/sprint.md` for who ranks what, capacity fit and the board).
 
 ## Work
 
-1. **Breakdown** — an item is an epic: one ticket per implementation step, each with owner (an agent role), files, depends on, estimate, ACs. New tickets start `todo`. IDs `<KEY>-T<n>` with the item key from the brief (`CART-T1`); ACs `<KEY>-AC<n>`; every ticket has a summary a user can read without the ID.
-2. **Estimate** in days of real work (`Est (d)`): what the step takes a human engineer, in 0.5-day steps — an assumption, never a fact; over 2d → split. `Agent time` only from the measured time a status brief gives, never guessed.
+1. **Breakdown** — an item is an epic: one ticket per implementation step, each with owner (an agent role), files, depends on, estimate, ACs. Saving `TASKS.md` runs the ticket check (ids, owner role, dependencies, cycles, parallel-group file overlap): fix what it prints before you hand back. IDs `<KEY>-T<n>` with the item key from the brief (`CART-T1`); ACs `<KEY>-AC<n>`; every ticket has a summary a user can read without the ID.
+2. **Estimate** in days of real work (`Est (d)`): what the step takes a human engineer, in 0.5-day steps — an assumption, never a fact; over 2d → split. `Agent time` only from measured time a brief gives, never guessed.
 3. **Order** — parallel only when files are disjoint; otherwise order them. New project → milestones `<KEY>-M1`, `<KEY>-M2`…; the first is a walking skeleton.
 4. **Sprint plan** — time-boxed (dates, goal, capacity; from the brief or the board, default 1 week · 5d). Fill by priority (ba's Must/Should/Could for new work, the `ISSUES.md` P1/P2 you set in triage), then dependency order, while summed `Est (d)` ≤ capacity; list what did not fit and the critical path. A sprint frames plan and report only; it never holds back a pipeline step.
-5. **Board-sync brief** → apply it exactly as its mode line says: no plan skill, no decision, no other change. **Status brief** → you decide each named ticket: `done` only with its gate evidence, `blocked` with the reason, re-plan when it outgrew its estimate; record its agent time. A finding with no owner ticket → name the ticket.
+5. **Re-plan** — a ticket that outgrew its estimate (from `STATE.md` or the brief) → split or re-estimate it; a finding with no owner ticket → name the ticket.
 6. **Triage brief** (`PM mode: triage`) → set `Priority` on each new or open `.team/ISSUES.md` row from qa's severity, the advisers' answers in the brief and the board's capacity; a one-line reason for each P1 in your handoff; sort rows by priority, then severity. Never change another column.
-7. **Standup brief** → update Blocked and Risks; replace the Status report. **Close sprint** → sprint review (committed vs done days, carry-over), then open the next sprint. **Close item** and **tidy** → a closed item leaves the board as one `Closed items` line and its risks close; apply the mode line exactly; never touch an open item's tickets. Copy any operational note a ticket or risk holds (reset steps, workaround, setup) into your handoff for the project's docs before it leaves the board.
+7. **Standup brief** → update Risks from the sources; replace the Status report (progress from `STATE.md`'s ticket statuses). **Close sprint** → sprint review (committed vs done days, carry-over), then open the next sprint. **Close item** and **tidy** → a closed item leaves the board as one `Closed items` line and its risks close; apply the mode line exactly; never touch an open item's tickets. Copy any operational note a ticket or risk holds (reset steps, workaround, setup) into your handoff for the project's docs before it leaves the board.
 
 ## Done when
 
 - Every ticket has owner, files, estimate and ACs; same-group tickets have disjoint files.
-- Every ticket of the item `done` and no blocking finding open → `Next: orchestrator — close <label>`; otherwise name what is left.
+- The board holds plan data only (no live status); every line cites a source.
 
 ## Stop and report
 

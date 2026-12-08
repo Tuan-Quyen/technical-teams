@@ -6,10 +6,11 @@
 //   node tools/team-state.mjs render [<.team dir>]    → rewrite STATE.md from items/*.json
 //   node tools/team-state.mjs words <file...>         → word count, longest line, revision headings
 //   node tools/team-state.mjs migrate [<.team dir>] [--write] → move a 0.31/0.32 STATE.md + findings.md to items/ (dry run by default)
-//   node tools/team-state.mjs audit [<.team dir>] [--json] → what TASKS.md, ISSUES.md and STATE.md still show of closed work (read-only)
-// The workflows embed the same limits (they cannot import); tests/team-state.test.mjs keeps them in step.
+//   node tools/team-state.mjs audit [<.team dir>] [--json] → what TASKS.md, ISSUES.md and STATE.md still show of closed work,
+//   node tools/team-state.mjs tickets [<.team dir>]    → the ticket check on TASKS.md (ids, owner, deps, cycles, group overlap)
 import { readFileSync, readdirSync, writeFileSync, existsSync, mkdirSync, renameSync, statSync } from 'node:fs';
-import { join, basename } from 'node:path';
+import { join, basename, dirname } from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 export const ROUND_CAP = 3;
@@ -23,10 +24,14 @@ export const TIERS = ['T0', 'T1', 'T2'];
 export const ITEM_STATUSES = ['running', 'waiting-for-user', 'blocked', 'paused', 'done'];
 export const SEVERITIES = ['blocker', 'critical', 'major', 'minor'];
 export const BY = ['qa', 'code-reviewer', 'security', 'dba'];
-// open → fixed → verified, or fixed → reopened → fixed …; open → challenged (the fixer's evidence, once) → rejected
+// open → fixed, or fixed → reopened → fixed …; open → challenged (the fixer's evidence, once) → rejected
 // (the finder concedes or the arbiter refutes) or back to open (upheld); deferred / rejected otherwise only by the orchestrator.
-export const FINDING_STATUSES = ['open', 'fixed', 'verified', 'reopened', 'challenged', 'deferred', 'rejected'];
-export const CLOSED = ['verified', 'deferred', 'rejected'];
+export const FINDING_STATUSES = ['open', 'fixed', 'reopened', 'challenged', 'deferred', 'rejected'];
+// `fixed` is closed: the next gate re-checks it and returns it `failing` → `reopened`.
+export const CLOSED = ['fixed', 'deferred', 'rejected'];
+// Live ticket status of an item with tickets on TASKS.md (the board holds the plan only).
+export const TICKET_STATUSES = ['todo', 'doing', 'blocked', 'done'];
+export const TICKET_ROLES = ['developer', 'dba', 'devops'];
 export const LIMITS = { title: 60, titleWords: 8, next: 30, detail: 40, notes: 5, line: 300, specWords: 4000 };
 
 // A short key for IDs, readable as the slug, never one taken; null when none is free (never a digit suffix):
@@ -93,7 +98,13 @@ export function validateItem(item, file = '') {
   for (const k of ['verdicts', 'questions', 'decisions', 'notes', 'files']) {
     if (item[k] != null) req(k === 'verdicts' ? typeof item[k] === 'object' && !Array.isArray(item[k]) : Array.isArray(item[k]), `${k}: wrong type`);
   }
-  req(item.workflows == null || typeof item.workflows === 'boolean', 'workflows: true or false (the item was opted into workflows)');
+  if (item.tickets != null) {
+    if (!Array.isArray(item.tickets)) e.push('tickets: an array of {id, status}');
+    else for (const [i, t] of item.tickets.entries()) {
+      req(t && str(t.id) && new RegExp(`^${str(item.key) ? item.key : '[A-Z0-9]+'}-T[1-9][0-9]*$`).test(t.id), `tickets[${i}]: id <KEY>-T<n> with the item's key`);
+      req(t && TICKET_STATUSES.includes(t.status), `tickets[${i}]: status one of ${TICKET_STATUSES.join(', ')}`);
+    }
+  }
   req(!item.notes || item.notes.length <= LIMITS.notes, `notes: ≤${LIMITS.notes} lines`);
   const raw = JSON.stringify(item);
   for (const k of ['cap', 'approvals', 'maxRounds', 'extraRounds', 'history']) req(!(k in item), `${k}: not part of an item (the cap is code; history is git)`);
@@ -119,6 +130,12 @@ export function renderState(items) {
     out.push(`| ${cell(label, 60)} | ${i.key} | ${i.slug} | ${i.pipeline} · ${i.tier} | ${cell(i.step, 40)} | ${isBlocked(i) ? 'blocked (cap)' : i.status} | ${i.round} of ${ROUND_CAP} | ${ob} | ${cell(i.next, 200)} |`);
   }
   if (!open.length) out.push('| – | | | | | | | | nothing open |');
+  // Live ticket status: in the item, never on TASKS.md (pm's plan). Finding IDs ride on their owner ticket.
+  const tk = open.filter(([, i]) => Array.isArray(i.tickets) && i.tickets.length).map(([label, i]) => {
+    const fs = (id) => openBlocking(i).filter((f) => f.owner === id).map((f) => f.id);
+    return `- ${label}: ${i.tickets.map((t) => `${t.id} ${t.status}${fs(t.id).length ? ` (${fs(t.id).join(' ')})` : ''}`).join(' · ')}`;
+  });
+  if (tk.length) out.push('', '## Tickets', '', ...tk);
   const qs = open.flatMap(([label, i]) => (i.questions || []).map((q) => `- ${label}: ${cell(q.q, 200)}${q.options ? ` (${cell(q.options, 80)})` : ''}`));
   if (qs.length) out.push('', '## Waiting on the user', '', ...qs);
   const notes = open.flatMap(([label, i]) => (i.notes || []).map((n) => `- ${label}: ${cell(n, 200)}`));
@@ -136,7 +153,7 @@ export function readItems(teamDir) {
 
 export const renderTeam = (teamDir) => writeFileSync(join(teamDir, 'STATE.md'), renderState(readItems(teamDir)));
 
-// Spec rules, checked by the compact workflow.
+// Spec rules, checked at compaction.
 export function specProblems(text, file = '') {
   const p = [];
   const lines = String(text).replace(/\r\n/g, '\n').split('\n');
@@ -162,6 +179,170 @@ export const STALE_DAYS = 14;
 const BOARD_SECTIONS = /^(sprints|risks|status report|closed items|decision log)\b/i;
 const mdRows = (text) => String(text).replace(/\r\n/g, '\n').split('\n').map((l, i) => [l, i + 1]);
 const rowCells = (l) => l.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim().replace(/`/g, ''));
+
+// ---- ticket check: the plan rules on TASKS.md, run by the post-write hook on every save (warns, never blocks) ----
+// Pure: TASKS.md text in, [{ticket, rule, detail}] out. Tickets are rows of a `## … <slug> · <KEY> — …` section's table;
+// a `### <KEY>-M<n>` heading starts a milestone; `Parallel groups: A ∥ B; C` lists the tickets that run together.
+// `key` limits the check to one item's section.
+export function checkTickets(text, { key } = {}) {
+  const issues = [];
+  const add = (ticket, rule, detail) => issues.push({ ticket, rule, detail });
+  const sections = [];
+  let sec = null;
+  let ms = 1;
+  let head = null;
+  for (const [l] of mdRows(text)) {
+    const h2 = l.match(/^##\s+(.*)$/);
+    if (h2) {
+      const m = !BOARD_SECTIONS.test(h2[1]) && h2[1].match(/·\s*([A-Z][A-Z0-9]{1,5})\b/);
+      sec = m ? { key: m[1], tickets: [], groups: [] } : null;
+      if (sec) sections.push(sec);
+      ms = 1; head = null;
+      continue;
+    }
+    if (!sec) continue;
+    const h3 = l.match(/^###\s+[A-Z][A-Z0-9]{1,5}-M(\d+)\b/);
+    if (h3) { ms = Number(h3[1]); head = null; continue; }
+    const pg = l.match(/^Parallel groups:\s*(.*)$/i);
+    if (pg) {
+      for (const g of pg[1].split(/[;\n]/)) {
+        const ids = g.split(/∥|\|\|/).map((x) => (x.match(/\b[A-Z][A-Z0-9]{1,5}-T\d+\b/) || [])[0]).filter(Boolean);
+        if (ids.length > 1) sec.groups.push(ids);
+      }
+      continue;
+    }
+    if (!/^\s*\|/.test(l)) { head = null; continue; }
+    const c = rowCells(l);
+    if (!head) { head = c.map((x) => x.toLowerCase()); continue; }
+    if (c.every((x) => /^:?-+:?$/.test(x)) || !head.includes('ticket')) continue;
+    const r = Object.fromEntries(head.map((k, i) => [k, c[i] ?? '']));
+    const list = (v) => String(v || '').split(/[,\s]+/).map((x) => x.trim()).filter((x) => x && x !== '–' && x !== '-');
+    sec.tickets.push({ id: r.ticket, owner: (r.owner || '').toLowerCase(), files: list(r.files), deps: list(r['depends on']).filter((x) => /-T\d+$/.test(x)),
+      est: r['est (d)'], acs: list(r.acs), ms });
+  }
+  for (const s of sections.filter((x) => !key || x.key === key)) {
+    const byId = new Map();
+    for (const t of s.tickets) {
+      if (!new RegExp(`^${s.key}-T[1-9][0-9]*$`).test(t.id)) add(t.id, 'id-format', `ticket id must be ${s.key}-T<n>`);
+      if (byId.has(t.id)) add(t.id, 'unique-id', 'id used by more than one ticket');
+      else byId.set(t.id, t);
+      if (!TICKET_ROLES.includes(t.owner)) add(t.id, 'role', `owner "${t.owner}" is not ${TICKET_ROLES.join(', ')}`);
+      if (!t.files.length) add(t.id, 'files', 'no files');
+      if (!t.acs.length) add(t.id, 'acs', 'no acceptance criteria');
+      const d = Number(t.est);
+      if (!(d > 0) || !Number.isInteger(d * 2)) add(t.id, 'estimate', `Est (d) "${t.est}" is not a number of days above 0 in 0.5-day steps`);
+      else if (d > 2) add(t.id, 'estimate-split', `Est (d) ${d} is over 2: split the ticket`);
+    }
+    for (const t of s.tickets) {
+      for (const d of t.deps) {
+        const dep = byId.get(d);
+        if (d === t.id) add(t.id, 'self-dependency', 'depends on itself');
+        else if (!dep) add(t.id, 'unknown-dependency', `"${d}" is not a ticket of ${s.key}`);
+        else if (dep.ms > t.ms) add(t.id, 'dependency-order', `${d} is in a later milestone (M${dep.ms} > M${t.ms})`);
+      }
+    }
+    const state = new Map();
+    const visit = (id, path) => {
+      if (state.get(id) === 'done') return;
+      if (state.get(id) === 'open') { add(id, 'cycle', `dependency cycle: ${[...path, id].join(' -> ')}`); return; }
+      state.set(id, 'open');
+      for (const d of byId.get(id).deps) if (d !== id && byId.has(d)) visit(d, [...path, id]);
+      state.set(id, 'done');
+    };
+    for (const id of byId.keys()) visit(id, []);
+    for (const g of s.groups) {
+      for (const id of g) if (!byId.has(id)) add(id, 'unknown-ticket', 'in Parallel groups but not in the table');
+      const ts = g.map((id) => byId.get(id)).filter(Boolean);
+      for (let i = 0; i < ts.length; i++) for (let j = i + 1; j < ts.length; j++) {
+        const [x, y] = [ts[i], ts[j]];
+        if (x.deps.includes(y.id) || y.deps.includes(x.id)) add(`${x.id}, ${y.id}`, 'dependency-order', 'a ticket and its dependency are in one parallel group');
+        for (const p of x.files.map((f) => f.toLowerCase())) for (const q of y.files.map((f) => f.toLowerCase())) {
+          if (p === q || p.startsWith(`${q.replace(/\/$/, '')}/`) || q.startsWith(`${p.replace(/\/$/, '')}/`)) add(`${x.id}, ${y.id}`, 'file-overlap', `${p} and ${q} overlap in one parallel group`);
+        }
+      }
+    }
+  }
+  return issues;
+}
+
+// ---- deterministic close (hooks): an item set done closes its tickets and issue rows; a commit subject naming an
+// open issue (`fix(cart): … (I3)`, word boundary) sets that row `fixed <hash>`. Reopen = qa sets it back to `open`.
+// IDs are never reused, so a commit naming one comes after the row was made. A commit without the ID is not seen.
+export const SCAN_DAYS = 90;
+export const LAST_SCAN = '.last-commit';
+const firstWord = (s) => (String(s || '').toLowerCase().match(/^[a-z-]+/) || [''])[0];
+
+// Rewrite the Status cell of the ISSUES.md rows `pick(row)` names; returns [{id, line}] changed. Writes only on a change.
+function setIssues(teamDir, pick) {
+  const f = join(teamDir, 'ISSUES.md');
+  if (!existsSync(f)) return [];
+  const lines = readFileSync(f, 'utf8').split('\n');
+  const done = [];
+  let head = null;
+  lines.forEach((l, i) => {
+    if (!/^\s*\|/.test(l)) { head = null; return; }
+    const c = rowCells(l);
+    if (!head) { head = c.map((x) => x.toLowerCase()); return; }
+    const si = head.indexOf('status');
+    if (si < 0 || c.every((x) => /^:?-+:?$/.test(x))) return;
+    const r = Object.fromEntries(head.map((k, j) => [k, c[j] ?? '']));
+    if (!/^I\d+$/.test(r.id || '') || ISSUE_CLOSED.includes(firstWord(r.status))) return;
+    const to = pick(r);
+    if (!to) return;
+    const raw = l.trim().replace(/^\||\|$/g, '').split('|');
+    raw[si] = ` ${to} `;
+    lines[i] = `|${raw.join('|')}|`;
+    done.push({ id: r.id, line: i + 1, to });
+  });
+  if (done.length) writeFileSync(f, lines.join('\n'));
+  return done;
+}
+
+// An item set done: every ticket `done` in the item, every open ISSUES.md row whose Item is the slug `fixed`.
+export function closeItem(teamDir, slug) {
+  const out = [];
+  const f = join(teamDir, 'items', `${slug}.json`);
+  try {
+    const item = JSON.parse(readFileSync(f, 'utf8'));
+    if (Array.isArray(item.tickets) && item.tickets.some((t) => t && t.status !== 'done')) {
+      item.tickets = item.tickets.map((t) => ({ ...t, status: 'done' }));
+      writeFileSync(f, `${JSON.stringify(item, null, 2)}\n`);
+      out.push(`${item.tickets.map((t) => t.id).join(' ')} done`);
+    }
+  } catch { /* unreadable item: nothing to close */ }
+  for (const d of setIssues(teamDir, (r) => ((r.item || '').trim() === slug ? 'fixed' : ''))) out.push(`${d.id} closed by item ${slug}`);
+  return out;
+}
+
+// Commits → open issue rows they name (not rows of an open item: its own close handles them).
+export function closeByCommits(teamDir, commits) {
+  const live = new Set(readItems(teamDir).filter((i) => i.status !== 'done').map((i) => i.slug));
+  return setIssues(teamDir, (r) => {
+    if (live.has((r.item || '').trim())) return '';
+    const hit = commits.find((c) => new RegExp(`\\b${r.id}\\b`).test(c.subject));
+    return hit ? `fixed ${hit.hash}` : '';
+  }).map((d) => `${d.id} closed by ${d.to.split(' ')[1]}`);
+}
+
+// Commits since the last scan (hash kept in .team/.last-commit; first scan: the last SCAN_DAYS days), oldest first.
+export function newCommits(teamDir, { now = Date.now() } = {}) {
+  const git = (args) => execFileSync('git', args, { cwd: dirname(teamDir), encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] });
+  try {
+    const mark = join(teamDir, LAST_SCAN);
+    const last = existsSync(mark) ? readFileSync(mark, 'utf8').trim() : '';
+    const range = last && /^[0-9a-f]{7,40}$/.test(last) ? [`${last}..HEAD`] : [`--since=${new Date(now - SCAN_DAYS * 86400000).toISOString()}`];
+    const commits = git(['log', ...range, '--format=%h%x09%s', '-n', '1000']).split('\n').filter(Boolean)
+      .map((l) => { const [hash, ...s] = l.split('\t'); return { hash, subject: s.join('\t') }; }).reverse();
+    return { commits, head: git(['rev-parse', 'HEAD']).trim() };
+  } catch { return { commits: [], head: '' }; } // not a repo, no HEAD, unknown hash → no opinion
+}
+
+export function scanCommits(teamDir, opts) {
+  const { commits, head } = newCommits(teamDir, opts);
+  const out = commits.length ? closeByCommits(teamDir, commits) : [];
+  if (head) writeFileSync(join(teamDir, LAST_SCAN), `${head}\n`);
+  return out;
+}
 
 // Each problem: { file, line, kind, text, owner, fix }. Read-only; the owners clean up (standup tidy).
 export function auditTeam(teamDir, { now = Date.now() } = {}) {
@@ -248,7 +429,7 @@ export function auditTeam(teamDir, { now = Date.now() } = {}) {
       if (!head) { head = c.map((x) => x.toLowerCase()); continue; }
       if (c.every((x) => /^:?-+:?$/.test(x)) || !head.includes('status')) continue;
       const r = Object.fromEntries(head.map((k, i) => [k, c[i] ?? '']));
-      const st = (r.status || '').toLowerCase();
+      const st = firstWord(r.status);
       const it = (r.item || '').trim();
       if (!/^I\d+$/.test(r.id || '')) continue;
       if (ISSUE_CLOSED.includes(st)) add('ISSUES.md', n, 'closed-issue', `${r.id} ${st}`, 'qa', 'remove the row (git keeps it)');
@@ -281,18 +462,36 @@ const tables = (md) => {
 };
 const cut = (s, n) => String(s || '').replace(/`/g, '').trim().split(/\s+/).filter(Boolean).slice(0, n).join(' ');
 const OLD_BY = { QA: 'qa', CODE_REVIEW: 'code-reviewer', SECURITY: 'security', DBA: 'dba' };
-const OLD_STATUS = { OPEN: 'open', IN_PROGRESS: 'open', FIXED_PENDING_RETEST: 'fixed', VERIFIED: 'verified', REOPENED: 'reopened', DEFERRED: 'deferred', REJECTED: 'rejected' };
+const OLD_STATUS = { OPEN: 'open', IN_PROGRESS: 'open', FIXED_PENDING_RETEST: 'fixed', VERIFIED: 'fixed', REOPENED: 'reopened', DEFERRED: 'deferred', REJECTED: 'rejected' };
+
+// Items written before 0.42.2: a finding `verified` is now `fixed` (a passing re-check leaves it fixed).
+function upgradeItems(teamDir, write) {
+  const dir = join(teamDir, 'items');
+  const notes = [];
+  if (!existsSync(dir)) return notes;
+  for (const f of readdirSync(dir).filter((n) => n.endsWith('.json'))) {
+    let item;
+    try { item = JSON.parse(readFileSync(join(dir, f), 'utf8')); } catch { continue; }
+    const ids = (item.findings || []).filter((x) => x.status === 'verified').map((x) => { x.status = 'fixed'; return x.id; });
+    if (!ids.length) continue;
+    notes.push(`${item.slug || f}: ${ids.join(', ')} verified → fixed`);
+    if (write) writeFileSync(join(dir, f), `${JSON.stringify(item, null, 2)}\n`);
+  }
+  return notes;
+}
 
 export function migrateTeam(teamDir, { write = false } = {}) {
+  const upgraded = upgradeItems(teamDir, write);
+  if (write && upgraded.length) renderTeam(teamDir);
   const statePath = join(teamDir, 'STATE.md');
-  if (!existsSync(statePath)) return { items: [], notes: ['no STATE.md'] };
+  if (!existsSync(statePath)) return { items: [], notes: upgraded.length ? upgraded : ['no STATE.md'] };
   const md = readFileSync(statePath, 'utf8');
   const ts = tables(md);
   const active = ts.find((t) => t.head.includes('slug') && t.head.includes('next step'));
   const qafix = ts.find((t) => t.head.includes('slug') && t.head.includes('fix rounds'));
   const slugs = [...new Set([...(active?.rows || []), ...(qafix?.rows || [])].map((r) => r.slug).filter((s) => SLUG_RE.test(s || '')))];
   const items = [];
-  const notes = [];
+  const notes = [...upgraded];
   // Keys must not collide: explicit ones are reserved first, then deriveKey. None free → no key is invented: the item
   // is skipped with a note to add a Key column.
   const used = new Set([...(active?.rows || []), ...(qafix?.rows || [])].map((r) => r.key).filter((k) => KEY_RE.test(k || '')));
@@ -319,10 +518,8 @@ export function migrateTeam(teamDir, { write = false } = {}) {
       title: cut(slug.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase()), LIMITS.titleWords).slice(0, LIMITS.title),
       pipeline, tier: pipeline === 'new' ? 'T2' : 'T1', step: cut(a.step, 6).slice(0, 40) || 'resume', status,
       next: cut(a['next step'], LIMITS.next) || 'Resume from the migrated state', round: Number.parseInt(q['fix rounds'], 10) || 0,
-      workflows: /^yes/i.test(a.workflows || '') ? true : /^no/i.test(a.workflows || '') ? false : undefined,
       findings, notes: [`migrated from 0.32 STATE.md${existsSync(fPath) ? ' and findings.md' : ''}`],
     };
-    if (item.workflows === undefined) delete item.workflows;
     if (!item.key) { notes.push(`${slug}: not migrated: every key from its slug is taken; add a Key column (2-6 capitals) to STATE.md`); continue; }
     used.add(item.key);
     const errs = validateItem(item);
@@ -360,12 +557,17 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     console.log(JSON.stringify({ wrote: rest.includes('--write'), items: r.items.map((i) => ({ slug: i.slug, round: i.round, findings: i.findings.length })), notes: r.notes }, null, 2));
   } else if (cmd === 'words') {
     for (const f of rest) console.log(JSON.stringify({ file: f, ...stats(readFileSync(f, 'utf8')) }));
+  } else if (cmd === 'tickets') {
+    const f = join(rest[0] || '.team', 'TASKS.md');
+    const ps = existsSync(f) ? checkTickets(readFileSync(f, 'utf8')) : [];
+    console.log(ps.length ? ps.map((p) => `${p.ticket} ${p.rule}: ${p.detail}`).join('\n') : 'tickets ok');
+    process.exit(ps.length ? 1 : 0);
   } else if (cmd === 'audit') {
     const ps = auditTeam(rest.find((x) => !x.startsWith('--')) || '.team');
     if (rest.includes('--json')) console.log(JSON.stringify(ps, null, 2));
     else console.log(ps.length ? ps.map((p) => `${p.file}:${p.line} ${p.kind} — ${p.text} → ${p.owner}: ${p.fix}`).join('\n') : 'board clean');
   } else {
-    console.error('usage: team-state.mjs check <item.json...> | render [<.team dir>] | words <file...> | migrate [<.team dir>] [--write] | audit [<.team dir>] [--json]');
+    console.error('usage: team-state.mjs check <item.json...> | render [<.team dir>] | words <file...> | migrate [<.team dir>] [--write] | audit [<.team dir>] [--json] | tickets [<.team dir>]');
     process.exit(2);
   }
 }
