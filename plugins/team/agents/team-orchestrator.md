@@ -70,7 +70,7 @@ Spawn it by its bare `name`; brief it per run-kit §3 *Briefing a project specia
 
 ### 6. Close an item
 
-The item closes only on its last gate's PASS (qa; code-reviewer for T0 and infra), with any not-run check answered by the user; an item with tickets then sets every ticket `done`. A call that names work left → route that work, do not close.
+The item closes only on its last gate's PASS (qa; code-reviewer for T0 and infra), with any not-run check answered by the user; setting the item `done` makes the hook close its tickets and `ISSUES.md` rows. A call that names work left → route that work, do not close.
 
 1. T2 item that changed product behaviour → brief `technical-team:team-ba`: it decides what goes into `.team/PRODUCT.md`.
 2. Milestone close or a spec over budget → compaction (run-kit `workspace.md` § Compaction).

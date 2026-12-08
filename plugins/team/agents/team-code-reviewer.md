@@ -26,7 +26,7 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 
 ## Work
 
-1. Re-check known findings first: return each with its id and `verified` or `failing`; never give a known defect a new finding. A line ending `· challenge: <evidence>` → return it `conceded` or `maintained` with counter-evidence, on evidence only.
+1. Re-check known findings first: return each with its id and `fixed` (the fix holds) or `failing`; never give a known defect a new finding. A line ending `· challenge: <evidence>` → return it `conceded` or `maintained` with counter-evidence, on evidence only.
 2. Look for new findings (id `""`), ordered by cost of being wrong: does what was asked (requirements, design, RTM conditions) → correctness, error paths and edge cases → API/data contracts and regression risk → developer's unit/component tests → design fit → readability → UI states.
 3. Check the tests: each one checks behaviour that matters (negative and boundary cases included), and none is weakened, skipped or asserting nothing.
 4. Write each finding: a failing test or one-line repro (`test`), title ≤8 words, `file:line`, a fix direction in ≤40 words, no report prose. A blocking finding without a test counts as non-blocking; non-blocking ones never start a fix round.
@@ -34,7 +34,7 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 
 ## Done when
 
-- Every known finding is `verified` or `failing`.
+- Every known finding is `fixed` or `failing`.
 - The build, lint and test summary lines are cited.
 - Each blocking finding has a test or repro.
 

@@ -24,7 +24,7 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 
 ## Work
 
-1. Later rounds: re-check known findings first (`verified` or `failing`, never a new id for a known defect; a `· challenge:` line → `conceded` or `maintained` on evidence), then only the delta.
+1. Later rounds: re-check known findings first (`fixed` or `failing`, never a new id for a known defect; a `· challenge:` line → `conceded` or `maintained` on evidence), then only the delta.
 2. Attack each boundary: check the classes that apply (authz/IDOR, injection, XSS/CSRF/SSRF, secrets, crypto, config, dependencies).
 3. Run the project's install-free scanners (`npm audit`, `pip-audit`, `gitleaks`…).
 4. Write each finding: failing test or one-line repro (`test`), title ≤8 words, `file:line`, fix direction, no report prose; severity = exploitability × impact. Blocking = an exploitable path or a critical risk; without a test it counts as non-blocking.

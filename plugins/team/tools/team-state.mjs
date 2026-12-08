@@ -7,7 +7,6 @@
 //   node tools/team-state.mjs words <file...>         → word count, longest line, revision headings
 //   node tools/team-state.mjs migrate [<.team dir>] [--write] → move a 0.31/0.32 STATE.md + findings.md to items/ (dry run by default)
 //   node tools/team-state.mjs audit [<.team dir>] [--json] → what TASKS.md, ISSUES.md and STATE.md still show of closed work,
-//                                                          and open issues a commit names (fixed by hand?) (read-only)
 //   node tools/team-state.mjs tickets [<.team dir>]    → the ticket check on TASKS.md (ids, owner, deps, cycles, group overlap)
 import { readFileSync, readdirSync, writeFileSync, existsSync, mkdirSync, renameSync, statSync } from 'node:fs';
 import { join, basename, dirname } from 'node:path';
@@ -28,9 +27,10 @@ export const BY = ['qa', 'code-reviewer', 'security', 'dba'];
 // open → fixed → verified, or fixed → reopened → fixed …; open → challenged (the fixer's evidence, once) → rejected
 // (the finder concedes or the arbiter refutes) or back to open (upheld); deferred / rejected otherwise only by the orchestrator.
 export const FINDING_STATUSES = ['open', 'fixed', 'verified', 'reopened', 'challenged', 'deferred', 'rejected'];
-export const CLOSED = ['verified', 'deferred', 'rejected'];
+// `fixed` is closed: the next gate re-checks it and returns it `failing` → `reopened` (`verified`: items before 0.42.2).
+export const CLOSED = ['fixed', 'verified', 'deferred', 'rejected'];
 // Live ticket status of an item with tickets on TASKS.md (the board holds the plan only).
-export const TICKET_STATUSES = ['todo', 'doing', 'blocked', 'review', 'done'];
+export const TICKET_STATUSES = ['todo', 'doing', 'blocked', 'done'];
 export const TICKET_ROLES = ['developer', 'dba', 'devops'];
 export const LIMITS = { title: 60, titleWords: 8, next: 30, detail: 40, notes: 5, line: 300, specWords: 4000 };
 
@@ -265,20 +265,87 @@ export function checkTickets(text, { key } = {}) {
   return issues;
 }
 
-// Open issue rows a commit subject names by ID (word boundary): fixed by hand, outside the team? The user confirms.
+// ---- deterministic close (hooks): an item set done closes its tickets and issue rows; a commit subject naming an
+// open issue (`fix(cart): … (I3)`, word boundary) sets that row `fixed <hash>`. Reopen = qa sets it back to `open`.
 // IDs are never reused, so a commit naming one comes after the row was made. A commit without the ID is not seen.
-export const HAND_FIX_DAYS = 90;
-export function gitSubjects(repoDir, { now = Date.now(), days = HAND_FIX_DAYS } = {}) {
+export const SCAN_DAYS = 90;
+export const LAST_SCAN = '.last-commit';
+const firstWord = (s) => (String(s || '').toLowerCase().match(/^[a-z-]+/) || [''])[0];
+
+// Rewrite the Status cell of the ISSUES.md rows `pick(row)` names; returns [{id, line}] changed. Writes only on a change.
+function setIssues(teamDir, pick) {
+  const f = join(teamDir, 'ISSUES.md');
+  if (!existsSync(f)) return [];
+  const lines = readFileSync(f, 'utf8').split('\n');
+  const done = [];
+  let head = null;
+  lines.forEach((l, i) => {
+    if (!/^\s*\|/.test(l)) { head = null; return; }
+    const c = rowCells(l);
+    if (!head) { head = c.map((x) => x.toLowerCase()); return; }
+    const si = head.indexOf('status');
+    if (si < 0 || c.every((x) => /^:?-+:?$/.test(x))) return;
+    const r = Object.fromEntries(head.map((k, j) => [k, c[j] ?? '']));
+    if (!/^I\d+$/.test(r.id || '') || ISSUE_CLOSED.includes(firstWord(r.status))) return;
+    const to = pick(r);
+    if (!to) return;
+    const raw = l.trim().replace(/^\||\|$/g, '').split('|');
+    raw[si] = ` ${to} `;
+    lines[i] = `|${raw.join('|')}|`;
+    done.push({ id: r.id, line: i + 1, to });
+  });
+  if (done.length) writeFileSync(f, lines.join('\n'));
+  return done;
+}
+
+// An item set done: every ticket `done` in the item, every open ISSUES.md row whose Item is the slug `fixed`.
+export function closeItem(teamDir, slug) {
+  const out = [];
+  const f = join(teamDir, 'items', `${slug}.json`);
   try {
-    const out = execFileSync('git', ['log', `--since=${new Date(now - days * 86400000).toISOString()}`, '--format=%h%x09%cs%x09%s', '-n', '1000'],
-      { cwd: repoDir, encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] });
-    return out.split('\n').filter(Boolean).map((l) => { const [hash, date, ...s] = l.split('\t'); return { hash, date, subject: s.join('\t') }; });
-  } catch { return []; }
+    const item = JSON.parse(readFileSync(f, 'utf8'));
+    if (Array.isArray(item.tickets) && item.tickets.some((t) => t && t.status !== 'done')) {
+      item.tickets = item.tickets.map((t) => ({ ...t, status: 'done' }));
+      writeFileSync(f, `${JSON.stringify(item, null, 2)}\n`);
+      out.push(`${item.tickets.map((t) => t.id).join(' ')} done`);
+    }
+  } catch { /* unreadable item: nothing to close */ }
+  for (const d of setIssues(teamDir, (r) => ((r.item || '').trim() === slug ? 'fixed' : ''))) out.push(`${d.id} closed by item ${slug}`);
+  return out;
+}
+
+// Commits → open issue rows they name (not rows of an open item: its own close handles them).
+export function closeByCommits(teamDir, commits) {
+  const live = new Set(readItems(teamDir).filter((i) => i.status !== 'done').map((i) => i.slug));
+  return setIssues(teamDir, (r) => {
+    if (live.has((r.item || '').trim())) return '';
+    const hit = commits.find((c) => new RegExp(`\\b${r.id}\\b`).test(c.subject));
+    return hit ? `fixed ${hit.hash}` : '';
+  }).map((d) => `${d.id} closed by ${d.to.split(' ')[1]}`);
+}
+
+// Commits since the last scan (hash kept in .team/.last-commit; first scan: the last SCAN_DAYS days), oldest first.
+export function newCommits(teamDir, { now = Date.now() } = {}) {
+  const git = (args) => execFileSync('git', args, { cwd: dirname(teamDir), encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] });
+  try {
+    const mark = join(teamDir, LAST_SCAN);
+    const last = existsSync(mark) ? readFileSync(mark, 'utf8').trim() : '';
+    const range = last && /^[0-9a-f]{7,40}$/.test(last) ? [`${last}..HEAD`] : [`--since=${new Date(now - SCAN_DAYS * 86400000).toISOString()}`];
+    const commits = git(['log', ...range, '--format=%h%x09%s', '-n', '1000']).split('\n').filter(Boolean)
+      .map((l) => { const [hash, ...s] = l.split('\t'); return { hash, subject: s.join('\t') }; }).reverse();
+    return { commits, head: git(['rev-parse', 'HEAD']).trim() };
+  } catch { return { commits: [], head: '' }; } // not a repo, no HEAD, unknown hash → no opinion
+}
+
+export function scanCommits(teamDir, opts) {
+  const { commits, head } = newCommits(teamDir, opts);
+  const out = commits.length ? closeByCommits(teamDir, commits) : [];
+  if (head) writeFileSync(join(teamDir, LAST_SCAN), `${head}\n`);
+  return out;
 }
 
 // Each problem: { file, line, kind, text, owner, fix }. Read-only; the owners clean up (standup tidy).
-// `commits`: [{hash, date, subject}] for the hand-fix check; default: the repo's git log (none outside a repo).
-export function auditTeam(teamDir, { now = Date.now(), commits } = {}) {
+export function auditTeam(teamDir, { now = Date.now() } = {}) {
   const out = [];
   const add = (file, line, kind, text, owner, fix) => out.push({ file, line, kind, text, owner, fix });
   const items = readItems(teamDir);
@@ -353,7 +420,6 @@ export function auditTeam(teamDir, { now = Date.now(), commits } = {}) {
   }
 
   const links = new Map();
-  const openIssues = [];
   const issuesPath = at('ISSUES.md');
   if (existsSync(issuesPath)) {
     let head = null;
@@ -363,7 +429,7 @@ export function auditTeam(teamDir, { now = Date.now(), commits } = {}) {
       if (!head) { head = c.map((x) => x.toLowerCase()); continue; }
       if (c.every((x) => /^:?-+:?$/.test(x)) || !head.includes('status')) continue;
       const r = Object.fromEntries(head.map((k, i) => [k, c[i] ?? '']));
-      const st = (r.status || '').toLowerCase();
+      const st = firstWord(r.status);
       const it = (r.item || '').trim();
       if (!/^I\d+$/.test(r.id || '')) continue;
       if (ISSUE_CLOSED.includes(st)) add('ISSUES.md', n, 'closed-issue', `${r.id} ${st}`, 'qa', 'remove the row (git keeps it)');
@@ -371,14 +437,6 @@ export function auditTeam(teamDir, { now = Date.now(), commits } = {}) {
         if (st === 'in-progress') add('ISSUES.md', n, 'orphan-issue', `${r.id} in-progress, item ${it} is closed`, 'qa', 'fixed with evidence from git and the code, else open');
         else (links.get(it) || links.set(it, []).get(it)).push([r.id, n]);
       }
-      if (!ISSUE_CLOSED.includes(st) && !(SLUG_RE.test(it) && open.has(it))) openIssues.push([r.id, n]);
-    }
-  }
-  if (openIssues.length) {
-    const log = commits ?? gitSubjects(dirname(teamDir), { now });
-    for (const [id, n] of openIssues) {
-      const hit = log.find((c) => new RegExp(`\\b${id}\\b`).test(c.subject));
-      if (hit) add('ISSUES.md', n, 'hand-fix', `${id} named by commit ${hit.hash} (${hit.date}) "${String(hit.subject).slice(0, 80)}"`, 'user', 'fixed by hand? confirm; on yes qa closes the row (QA mode: close hand fix)');
     }
   }
   for (const [it, ids] of links) add('ISSUES.md', ids[0][1], 'stale-link', `${ids.length} row(s) still name closed item ${it}: ${ids.map((x) => x[0]).join(' ')}`, 'qa', 'Item –');
@@ -404,7 +462,7 @@ const tables = (md) => {
 };
 const cut = (s, n) => String(s || '').replace(/`/g, '').trim().split(/\s+/).filter(Boolean).slice(0, n).join(' ');
 const OLD_BY = { QA: 'qa', CODE_REVIEW: 'code-reviewer', SECURITY: 'security', DBA: 'dba' };
-const OLD_STATUS = { OPEN: 'open', IN_PROGRESS: 'open', FIXED_PENDING_RETEST: 'fixed', VERIFIED: 'verified', REOPENED: 'reopened', DEFERRED: 'deferred', REJECTED: 'rejected' };
+const OLD_STATUS = { OPEN: 'open', IN_PROGRESS: 'open', FIXED_PENDING_RETEST: 'fixed', VERIFIED: 'fixed', REOPENED: 'reopened', DEFERRED: 'deferred', REJECTED: 'rejected' };
 
 export function migrateTeam(teamDir, { write = false } = {}) {
   const statePath = join(teamDir, 'STATE.md');

@@ -15,4 +15,4 @@ Verdict: PASS | FAIL · r<round>
 ## Findings
 | ID | Severity | Where | Class | Test or repro of the attack | Fix direction | Status |
 |---|---|---|---|---|---|---|
-| F1 | blocker / critical / major / minor | `<path:line>` | <injection / authz / secrets …> | <tests/…::name or command> | <direction> | open / fixed / verified |
+| F1 | blocker / critical / major / minor | `<path:line>` | <injection / authz / secrets …> | <tests/…::name or command> | <direction> | open / fixed / reopened |

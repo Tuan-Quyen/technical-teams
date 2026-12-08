@@ -12,7 +12,7 @@ Lifecycle, IDs and challenges: run-kit `qa-loop.md`. Blocking and scope: SKILL.m
   "detail": "Create stays enabled while saving; two POST /api/projects 201. Expected disabled 'Creating…' (design state pending)." }
 ```
 
-The failing test (or a one-line repro) is the evidence; steps, screenshots and logs go in the Handoff, never a `.team/` file. A known finding comes back with its `id` and `result` verified or failing.
+The failing test (or a one-line repro) is the evidence; steps, screenshots and logs go in the Handoff, never a `.team/` file. A known finding comes back with its `id` and `result` fixed or failing.
 
 - One defect per finding; title ≤8 words, verb + object.
 - Reproducible from a known state, with seeded test data, never real data.

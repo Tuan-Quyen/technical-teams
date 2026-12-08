@@ -22,7 +22,7 @@ round + 1 · developer fixes the whole batch (one per ticket) · tests green
 reviewers re-check their findings · qa retests the listed ones + suite ──▶ back to the top
 ```
 
-- **IDs** — `F1`, `F2`… in the item, given once, never reused (next = highest + 1). Outside the item: `CART#F3`. Status: `open → fixed → verified`, or `reopened` (`reopened` +1) when a retest fails; `challenged` (§ Challenges); otherwise `deferred`, `rejected` only on the user's word, recorded with a line in `decisions`.
+- **IDs** — `F1`, `F2`… in the item, given once, never reused (next = highest + 1). Outside the item: `CART#F3`. Status: `open → fixed` (the fixer; the next gate re-checks it and returns it `fixed` or `failing`, no separate verify step), `reopened` (`reopened` +1) when a re-check fails; `challenged` (§ Challenges); otherwise `deferred`, `rejected` only on the user's word, recorded with a line in `decisions`.
 - **One counter** — `round` counts every fix batch, from a review or from qa. Tell the user the count with each round (`Fix round 2 of 3: F1, F3`).
 - **Fix batch** — only blocking findings. Each finding's test is its regression test; the fixer returns each by id `fixed` or `challenged`.
 - **Not run** — a gate that could not run a check returns `PASS (not run: <checks>)`, never a clean PASS. Ask the user once: accept (a line in `decisions`) / they run it by hand / keep the item open. No hard stop before the answer is asked; every stack.

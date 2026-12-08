@@ -29,7 +29,7 @@ Load `technical-team:run-kit` and run this per its §2 *Running a pipeline*.
 | 2 | Notes | `technical-team:team-writer` drafts the CHANGELOG / release notes for the range, breaking changes first, and a **Known issues** list from the open rows of `.team/ISSUES.md` (bugs only, ID and title; none → no section) | version is the orchestrator's: confirm it matches the range's changes or flag a mismatch; do not pick another |
 | 3 | Report | – | **GO** or **NO-GO** with reasons, blocking items, test results and the exact commands the user runs (tag, push, deploy, rollback) |
 
-- Any open item with a blocking finding not verified, deferred or rejected is NO-GO.
+- Any open item with a blocking finding not fixed, deferred or rejected is NO-GO.
 - NO-GO on any open `.team/ISSUES.md` row with severity blocker or critical, or priority P1, that the user has not accepted (their words in the item's `decisions`).
 - Close per orchestrator §6; a gate's blocking finding left open becomes a `new` row too.
 

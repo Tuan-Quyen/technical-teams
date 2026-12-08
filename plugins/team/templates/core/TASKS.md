@@ -1,6 +1,6 @@
 # Task board
 
-> Owner: **team-pm** — the plan: sprints, tickets, estimates, owners, risks, status report. Everyone else reads it. Live ticket status (todo · doing · blocked · review · done) is not here: it lives in `.team/items/<slug>.json` and shows in `STATE.md`.
+> Owner: **team-pm** — the plan: sprints, tickets, estimates, owners, risks, status report. Everyone else reads it. Live ticket status (todo · doing · blocked · done) is not here: it lives in `.team/items/<slug>.json` and shows in `STATE.md`.
 > Item = epic: one `##` section per item. Tickets that run in parallel must have disjoint `Files`. Each save runs the ticket check (ids, owner role, dependencies, cycles, group overlap) and prints what to fix.
 > IDs: `<KEY>-T<n>` ticket · `<KEY>-AC<n>` acceptance criterion; KEY is the item's `key`; the heading starts with the item's label (`[CART] [CHECKOUT]`, see STATE.md) · `S<n>` sprint · `R<n>` risk. Findings (`F1`) live in `.team/items/<slug>.json`, never as tickets. Write an ID with its summary the first time in a line: `CART-T2 (save button)`.
 > `Est (d)` is days of real work for a human engineer (an assumption, 0.5-day steps, ≤ 2d per ticket); `Agent time` only from measured time in a brief (`25m`), `–` until then. Sprint days count `Est (d)`.

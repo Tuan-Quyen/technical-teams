@@ -95,7 +95,7 @@ test('migrate: a 0.32 workspace (STATE.md § QA-Fix state + findings.md) becomes
   assert.equal(fs.existsSync(path.join(team, 'items')), false, 'dry run writes nothing');
   const it = dry.items[0];
   assert.deepEqual([it.key, it.pipeline, it.round, it.status], ['CART', 'feature', 2, 'running']);
-  assert.deepEqual(it.findings.map((f) => [f.id, f.by, f.status, f.blocking]), [['F1', 'code-reviewer', 'verified', true], ['F2', 'qa', 'fixed', true]]);
+  assert.deepEqual(it.findings.map((f) => [f.id, f.by, f.status, f.blocking]), [['F1', 'code-reviewer', 'fixed', true], ['F2', 'qa', 'fixed', true]]);
   assert.equal(it.findings[1].reopened, 1);
   assert.ok(it.findings[1].title.split(' ').length <= 8);
   ts.migrateTeam(team, { write: true });
@@ -233,24 +233,36 @@ test('item tickets: validated, rendered into STATE.md with their open blockers; 
   assert.match(read('templates/core/TASKS.md'), /\| Ticket \| Summary \| Owner \| Files \| Depends on \| Est \(d\) \| Agent time \| Sprint \| ACs \|\n/);
 });
 
-test('audit: an open issue whose ID a commit subject names is flagged as a hand fix; closed, linked or unnamed ones are not', async () => {
+test('close by hook: commits naming an open issue set it fixed <hash>; an item set done closes its tickets and rows', async () => {
   const os = await import('node:os');
-  const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tt-hand-')), '.team');
+  const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tt-close-')), '.team');
   fs.mkdirSync(path.join(dir, 'items'), { recursive: true });
-  fs.writeFileSync(path.join(dir, 'items', 'cart-checkout.json'), JSON.stringify(item({ slug: 'cart-checkout', key: 'CART' })));
-  fs.writeFileSync(path.join(dir, 'ISSUES.md'), [
+  fs.writeFileSync(path.join(dir, 'items', 'cart-checkout.json'), JSON.stringify(item({ slug: 'cart-checkout', key: 'CART', tickets: [{ id: 'CART-T1', status: 'doing' }] })));
+  const rows = [
     'Next ID: I90', '', '| ID | Title | Type | Severity | Priority | Area | Status | Source | Item |', '|---|---|---|---|---|---|---|---|---|',
     '| I3 | Total off | bug | major | P1 | CART | open | user | – |', '| I8 | Slow | debt | minor | P3 | UI | open | user | – |',
-    '| I86 | Socket stale | bug | major | P2 | CHAT | new | user | – |', '| I9 | Busy | bug | major | P2 | CART | in-progress | user | cart-checkout |', '',
-  ].join('\n'));
-  const commits = [
-    { hash: 'a1', date: '2026-12-01', subject: 'fix(chat): drop stale socket (I86)' },
-    { hash: 'b2', date: '2026-12-02', subject: 'fix(cart): rounding I3, I9' },
-    { hash: 'c3', date: '2026-12-03', subject: 'feat: I80 and I30 are other ids, I8x too' },
+    '| I86 | Socket stale | bug | major | P2 | CHAT | new | user | – |', '| I9 | Busy | bug | major | P2 | CART | in-progress | user | cart-checkout |',
+    '| I4 | Typo | bug | trivial | P3 | UI | wontfix | user | – |', '',
   ];
-  const hand = ts.auditTeam(dir, { commits }).filter((p) => p.kind === 'hand-fix');
-  assert.deepEqual(hand.map((p) => p.text.split(' ')[0]).sort(), ['I3', 'I86'], 'word-boundary match; I9 belongs to an open item');
-  assert.match(hand.find((p) => p.text.startsWith('I86')).text, /commit a1 \(2026-12-01\)/);
-  for (const p of hand) assert.equal(p.owner, 'user', 'the user confirms; nobody closes it on the audit alone');
-  assert.deepEqual(ts.auditTeam(dir, { commits: [] }).filter((p) => p.kind === 'hand-fix'), [], 'a commit without the ID is not seen');
+  fs.writeFileSync(path.join(dir, 'ISSUES.md'), rows.join('\n'));
+  const commits = [
+    { hash: 'a1', subject: 'fix(chat): drop stale socket (I86)' },
+    { hash: 'b2', subject: 'fix(cart): rounding I3, I9, I4' },
+    { hash: 'c3', subject: 'feat: I80 and I30 are other ids, I8x too' },
+  ];
+  assert.deepEqual(ts.closeByCommits(dir, commits), ['I3 closed by b2', 'I86 closed by a1'], 'word boundary; I9 belongs to an open item; I4 is already closed');
+  const text = fs.readFileSync(path.join(dir, 'ISSUES.md'), 'utf8');
+  assert.match(text, /\| I3 \|[^\n]*\| fixed b2 \|/);
+  assert.match(text, /\| I8 \|[^\n]*\| open \|/);
+  assert.match(text, /\| I4 \|[^\n]*\| wontfix \|/);
+  assert.deepEqual(ts.closeByCommits(dir, commits), [], 'a second pass changes nothing');
+  assert.deepEqual(ts.closeByCommits(dir, []), [], 'a commit without the ID is not seen');
+  assert.ok(ts.auditTeam(dir).some((p) => p.kind === 'closed-issue' && /^I3 fixed/.test(p.text)), 'the audit reads `fixed <hash>` as closed');
+  // The item set done: its tickets done and its rows fixed.
+  fs.writeFileSync(path.join(dir, 'items', 'cart-checkout.json'), JSON.stringify(item({ slug: 'cart-checkout', key: 'CART', status: 'done', tickets: [{ id: 'CART-T1', status: 'doing' }] })));
+  assert.deepEqual(ts.closeItem(dir, 'cart-checkout'), ['CART-T1 done', 'I9 closed by item cart-checkout']);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'items', 'cart-checkout.json'), 'utf8')).tickets[0].status, 'done');
+  assert.match(fs.readFileSync(path.join(dir, 'ISSUES.md'), 'utf8'), /\| I9 \|[^\n]*\| fixed \| user \| cart-checkout \|/);
+  assert.deepEqual(ts.closeItem(dir, 'cart-checkout'), [], 'idempotent');
+  assert.ok(!ts.TICKET_STATUSES.includes('review'), 'no review step');
 });

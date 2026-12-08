@@ -1,5 +1,5 @@
 ---
-description: "Standup / status report on the task board .team/TASKS.md: the board audit (incl. issues fixed by hand) runs first, pm reads STATE.md, tickets and issues, updates risks and writes the latest status report; `close` ends the sprint with a review and opens the next; `tidy` clears closed work off TASKS.md and ISSUES.md from the board audit; `plan` plans a sprint from a goal or epic (ba → architect → pm) and opens it on your OK"
+description: "Standup / status report on the task board .team/TASKS.md: the board audit runs first, pm reads STATE.md, tickets and issues, updates risks and writes the latest status report; `close` ends the sprint with a review and opens the next; `tidy` clears closed work off TASKS.md and ISSUES.md from the board audit; `plan` plans a sprint from a goal or epic (ba → architect → pm) and opens it on your OK"
 argument-hint: "[close | tidy | plan [<weeks> <capacity days>] [<goal or epic>]]"
 ---
 
@@ -25,10 +25,10 @@ Load `technical-team:run-kit` and run this per its §2 *Running a pipeline*. No 
 
 | # | Step | Agent | Gate / verify |
 |---|---|---|---|
-| 1 | Check | – | run `node ${CLAUDE_PLUGIN_ROOT}/tools/team-state.mjs audit .team` and keep its lines for step 2 (`tidy`: nothing listed → say the board is clean and stop). Each `hand-fix` line (a commit names an open issue) → ask the user "fixed by hand? confirm"; on yes, `technical-team:team-qa` in `QA mode: close hand fix` with the row and the commit; never close it without the user. Read `.team/TASKS.md`; missing or no tickets → say there is nothing planned yet and stop (`plan`: create it from `${CLAUDE_PLUGIN_ROOT}/templates/core/TASKS.md`). Read `.team/STATE.md` for the open items |
+| 1 | Check | – | run `node ${CLAUDE_PLUGIN_ROOT}/tools/team-state.mjs audit .team` and keep its lines for step 2 (`tidy`: nothing listed → say the board is clean and stop). Read `.team/TASKS.md`; missing or no tickets → say there is nothing planned yet and stop (`plan`: create it from `${CLAUDE_PLUGIN_ROOT}/templates/core/TASKS.md`). Read `.team/STATE.md` for the open items |
 | 1b | Plan (`plan` only) | load `technical-team:plan` and run `references/sprint.md` steps 1–5: goal and capacity from the user, the backlog, a new epic through `feature` steps 1–4 at T2 (`technical-team:team-ba`, `technical-team:team-designer`, `technical-team:team-architect`, `technical-team:team-pm`), then stop before its step 5 | ba's questions and the design → the user; the ticket check printed when `TASKS.md` is saved: clean |
 | 2 | Report | `technical-team:team-pm` with Read `.team/STATE.md`, `.team/items/*.json`, `.team/ISSUES.md`, `.team/TASKS.md`, Write `.team/TASKS.md`, today's date and time, the audit lines and one mode line below; `tidy` ∥ `technical-team:team-qa` with Write `.team/ISSUES.md`, the audit's `ISSUES.md` lines and the qa tidy line | the Status report replaced; `tidy`: the audit run again lists nothing the owners did not explain |
-| 3 | Show | – | print the Status report and any new or changed risk; audit lines left → offer `tidy` (runs only on the user's OK); ask nothing else unless pm's Handoff needs a decision. `plan` → show goal, committed tickets, not-fit list, critical path, risks and open questions, and wait for the user's OK; then pm opens the sprint |
+| 3 | Show | – | print the Status report and any new or changed risk; ask nothing unless pm's Handoff needs a decision. `plan` → show goal, committed tickets, not-fit list, critical path, risks and open questions, and wait for the user's OK; then pm opens the sprint |
 
 Mode line by request:
 - empty → `PM mode: standup. Update Risks from the sources; replace the Status report from STATE.md's ticket statuses; ticket status is not yours to write.`
@@ -41,7 +41,7 @@ Under **Constraints** give each ticket's measured agent time you have from this 
 
 ## Done when
 
-- The board's Status report is current and shown; every `hand-fix` audit line was put to the user.
+- The board's Status report is current and shown (report only: closing tickets and issues is the hooks' job).
 - As a step (`close-item`): the board holds no section or open risk of the closed item; one Closed items line names it.
 - `tidy`: a second audit lists nothing, or only lines an owner's handoff explains.
 - `plan`: the sprint is open on the board with the user's OK, per plan § The sprint is ready when; no build started.

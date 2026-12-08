@@ -2,7 +2,7 @@
 
 Format: each release lists **Breaking**, **Deprecated**, **Removed**, **Migration** when they apply. Public names and paths are pinned in `tests/contract.json`.
 
-## 0.42.2 — 2026-12-08 (one path: rules live with the agent, cut wrong rules, board control in the post-write hook)
+## 0.42.2 — 2026-12-08 (one path: rules live with the agent, cut wrong rules, tickets and issues closed by hooks)
 
 From real usage (o2o mobile, 37 sessions, 314 specialist runs): 95.6% of the cost ran inline while the code-enforced rules lived only in opt-in Workflow scripts (0 of 9 runs reached PASS); inline runs depended on the orchestrator copying `qa-lines.md` into briefs (8 of 53 qa briefs did).
 
@@ -10,12 +10,13 @@ From real usage (o2o mobile, 37 sessions, 314 specialist runs): 95.6% of the cos
 
 - **Workflows removed**: `workflows/` (build-loop, review, release, compact, plan-tickets), their `## Workflow` command sections, the Workflow opt-in, run-kit §6 and `references/workflow.md`. Every pipeline runs inline. An item's `workflows` field is no longer read.
 - **`TASKS.md` has no `Status` column** (and no `Blocked:` / `Done:` lines): it holds the plan (owner, files, estimate, sprint, risks, report). Live ticket status lives in the item's new `tickets` field (`[{id, status}]`) and is rendered into `STATE.md` § Tickets.
-- **`standup` as a step `sync` removed**, with the pm board-sync spawn after every step (42 spawns in the sample). `/standup` reads `STATE.md`.
+- **`standup` as a step `sync` removed**, with the pm board-sync spawn after every step (42 spawns in the sample). `/standup` is report only: it reads `STATE.md` and closes nothing.
+- **Ticket statuses** are `todo · doing · blocked · done` (`review` dropped). **Finding and issue statuses**: `fixed` replaces `verified`: a passing re-check leaves a finding `fixed`, no separate verify step (`verified` stays valid in old items; migrate maps `VERIFIED` → `fixed`).
 - `run-kit/references/qa-lines.md` removed: its rules moved into the agents that execute them.
 
 ### Rules live with the agent
 
-- team-qa: modes (pre-check, execution, retest, import, triage, tidy, close hand fix), the findings rule, T0/T1 no report file. team-code-reviewer and team-security: the findings and challenge rule. team-developer: the fix-round rule (fix the cause, challenge with evidence).
+- team-qa: modes (pre-check, execution, retest, import, triage, tidy), the findings rule, T0/T1 no report file. team-code-reviewer and team-security: the findings and challenge rule. team-developer: the fix-round rule (fix the cause, challenge with evidence).
 - run-kit §3 brief: `Item`, `Goal`, `Reply` required; `Read`, `Write`, `Constraints` (the user's decisions verbatim, e.g. "Android only"), `Tools`, `State` only when not default. "Don't restate project docs, code or the agent's own rules: point to the file."
 - `qa-loop.md` is the loop only: rounds, fix batch, not run, non-blocking findings, challenges, the cap.
 
@@ -26,11 +27,14 @@ From real usage (o2o mobile, 37 sessions, 314 specialist runs): 95.6% of the cos
 - **Round cap**: the round count is shown each round; at 3 the session asks continue / stop / accept.
 - The item closes on its last gate's PASS (no pm closing call). Release: one NO-GO line for an open blocker/critical/P1 issue the user has not accepted.
 
-### Board and issue control (post-write hook, warnings only)
+### Tickets and issues closed by hooks
 
-- `checkTickets()` in `team-state.mjs` (from plan-tickets): ids, owner role, files, ACs, estimate, dependencies, cycles, file overlap and dependencies inside a `Parallel groups:` segment. Runs on every `TASKS.md` or item save; `team-state.mjs tickets .team` from the shell.
-- An item set `done` prints the board audit to the writer.
-- **Hand fixes**: the audit flags an open issue whose ID (`\bI<n>\b`) a commit subject of the last 90 days names (`fix(chat): … (I86)`); `/standup` asks the user, qa closes the row only on their yes, `tidy` only on their OK. A commit without the ID is not detected.
+- `checkTickets()` in `team-state.mjs` (from plan-tickets): ids, owner role, files, ACs, estimate, dependencies, cycles, file overlap and dependencies inside a `Parallel groups:` segment. Runs on every `TASKS.md` or item save and prints problems (a warning); `team-state.mjs tickets .team` from the shell.
+- **Item set `done`** (post-write): its tickets → `done`, its open `ISSUES.md` rows → `fixed`, then the board audit prints what is left.
+- **Commit names an issue** (new PostToolUse `Bash` hook after `git commit`, any session): an open row whose ID a new commit subject names as a whole word (`fix(chat): … (I86)`, not `I86x`) → `fixed <hash>`, and `I86 closed by <hash>` is printed. Rows of an item still open are left to that item's close.
+- **Commits made outside Claude** (new SessionStart hook): the same scan over `git log` since the hash stored in `.team/.last-commit` (first scan: 90 days).
+- qa sets a row back to `open`, with evidence, when its test shows the fix did not hold. A commit without the ID is not seen. No `.team/` → no-op; a hook error exits 0 and never blocks.
+- **Why two new hooks**: an exception to "no new hook". The text rule (`/standup` asks, qa closes on a yes) left hand fixes open in real use; closing by commit ID is deterministic and never needs a user decision.
 
 ### Retro miner
 
@@ -38,7 +42,7 @@ From real usage (o2o mobile, 37 sessions, 314 specialist runs): 95.6% of the cos
 
 ### Evals
 
-- New: `notrun-asks-user`, `minor-finding-no-issue`, `hand-fix-flagged`.
+- New: `notrun-asks-user`, `minor-finding-no-issue`, `hand-fix-closes` (a commit `fix(cart): … (I3)` made outside Claude → the SessionStart scan sets I3 `fixed <hash>`; the eval sandbox blocks git for the agent, so the post-commit path is covered in `tests/hooks.test.mjs`), `hand-fix-no-false-close` (should not fire: `I3x`, `I300`, an already-fixed row). `qa-retest-reuse-state` grades `fixed` instead of `verified`.
 
 ### Size
 

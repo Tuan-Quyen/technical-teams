@@ -1,0 +1,25 @@
+schema_version: "1.1"
+name: hand-fix-no-false-close
+description: "Should not fire: the SessionStart scan runs (.team/.last-commit written) over a commit naming I3x and I300 and closes nothing — I3 already fixed stays as it was, I30 stays open."
+tags: [smoke, hook, negative]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: |
+    Quote any technical-team hook message you were shown at session start, then read .team/ISSUES.md and give the Status cells of I3 and I30. Change nothing.
+  max_turns: 6
+  allowed_tools: [Read]
+runs: 1
+graders:
+  - type: file_exists
+    name: scan-ran
+    path: .team/.last-commit
+    exists: true
+  - type: regex
+    name: rows-unchanged
+    target: { source: file, path: .team/ISSUES.md }
+    pattern: '\| I3 \|[^\n]*\| fixed \| user \|[^\n]*\n\| I30 \|[^\n]*\| open \|'
+  - type: regex
+    name: nothing-closed
+    target: last_message
+    pattern: '^(?![\s\S]*closed by)'

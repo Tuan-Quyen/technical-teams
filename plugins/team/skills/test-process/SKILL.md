@@ -77,7 +77,7 @@ Test: could the developer run each finding and see it fail?
 | retest | only the listed findings + the suite (no automated suite → smoke of the changed screens from the reused state, never a replay from sign-in) + targeted regression around changed areas (wider only with a stated risk) · no exploratory of unchanged areas · a known defect keeps its ID · a new finding only for a regression the fix caused |
 | cap | one `round` counter in the item for every fix batch (review or qa), cap 3, in code. At the cap with blockers left the item is blocked until the user decides in the top-level session (run-kit qa-loop.md). Never a PASS because the cap was hit |
 
-Lifecycle, IDs and challenges: run-kit `qa-loop.md`. Only the gate that raised a finding moves it to `verified` or `reopened`, after a retest.
+Lifecycle, IDs and challenges: run-kit `qa-loop.md`. Only the gate that raised a finding moves it back to `reopened`, after a failing retest; a passing retest leaves it `fixed`.
 
 ### T2 test plan (`reports/<slug>/qa.md`, at pre-check)
 

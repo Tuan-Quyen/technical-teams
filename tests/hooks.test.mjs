@@ -87,13 +87,16 @@ const tmpTeam = () => {
   fs.mkdirSync(path.join(dir, '.team', 'items'), { recursive: true });
   return dir;
 };
-const item = (o = {}) => ({ v: 1, slug: 'fix-discount', key: 'CART', title: 'Fix full discount total', pipeline: 'fix', tier: 'T1', step: 'qa', status: 'running', next: 'Retest F1', round: 1, findings: [{ id: 'F1', title: 'Full discount adds one cent', by: 'qa', severity: 'major', blocking: true, status: 'fixed', test: 'test/cart.test.js::100% off', reopened: 0 }], ...o });
+const item = (o = {}) => ({ v: 1, slug: 'fix-discount', key: 'CART', title: 'Fix full discount total', pipeline: 'fix', tier: 'T1', step: 'qa', status: 'running', next: 'Retest F1', round: 1, findings: [{ id: 'F1', title: 'Full discount adds one cent', by: 'qa', severity: 'major', blocking: true, status: 'reopened', test: 'test/cart.test.js::100% off', reopened: 1 }], ...o });
 
-test('hooks.json wires one post-write hook for .team/ writes (STATE.md, ticket check, audit)', () => {
+test('hooks.json wires post-write (STATE.md, ticket check, close, audit), post-bash and session-start (commit close)', () => {
   const h = JSON.parse(fs.readFileSync(path.join(ROOT, 'hooks/hooks.json'), 'utf8')).hooks;
   assert.ok(!h.PreToolUse.some((e) => /pre-write/.test(e.hooks[0].command)), 'no pre-write guard');
   assert.match(h.PostToolUse[0].matcher, /Write\|Edit/);
   assert.match(h.PostToolUse[0].hooks[0].command, /guard\.mjs" post-write$/);
+  assert.equal(h.PostToolUse[1].matcher, '^Bash$');
+  assert.match(h.PostToolUse[1].hooks[0].command, /guard\.mjs" post-bash$/);
+  assert.match(h.SessionStart[0].hooks[0].command, /guard\.mjs" session-start$/);
 });
 
 test('post-write: saving an item JSON regenerates STATE.md; other .team/ files and bad JSON are left alone', () => {
@@ -133,7 +136,35 @@ test('post-write: TASKS.md and item saves run the ticket check, an item set done
   assert.match(fs.readFileSync(path.join(dir, '.team', 'STATE.md'), 'utf8'), /## Tickets\n\n- \[FIX\] \[DISCOUNT\]: CART-T1 doing/, 'STATE.md shows live ticket status');
   fs.writeFileSync(path.join(dir, '.team', 'ISSUES.md'), '| ID | Title | Status | Item |\n|---|---|---|---|\n| I4 | Typo | fixed | – |\n');
   fs.writeFileSync(f, JSON.stringify(item({ status: 'done' })));
-  assert.match(run('post-write', { tool_input: { file_path: f } }).hookSpecificOutput.additionalContext, /ISSUES\.md:3 closed-issue — I4 fixed/, 'item done → leftovers printed');
+  fs.writeFileSync(f, JSON.stringify(item({ status: 'done', tickets: [{ id: 'CART-T1', status: 'doing' }] })));
+  const done = run('post-write', { tool_input: { file_path: f } }).hookSpecificOutput.additionalContext;
+  assert.match(done, /CART-T1 done/, 'item done → its tickets closed');
+  assert.match(done, /ISSUES\.md:3 closed-issue — I4 fixed/, 'item done → leftovers printed');
+  assert.equal(JSON.parse(fs.readFileSync(f, 'utf8')).tickets[0].status, 'done');
+});
+
+test('post-bash after git commit and session-start close the open issue a commit subject names; no .team/ → nothing; never blocks', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-commit-'));
+  made.push(d);
+  gitIn(d, 'init', '-q');
+  fs.writeFileSync(path.join(d, 'a.js'), '1\n');
+  gitIn(d, 'add', '-A'); gitIn(d, 'commit', '-qm', 'init');
+  assert.equal(run('session-start', { cwd: d }), null, 'no .team/ → no-op');
+  fs.mkdirSync(path.join(d, '.team'));
+  fs.writeFileSync(path.join(d, '.team', 'ISSUES.md'), '| ID | Title | Status | Item |\n|---|---|---|---|\n| I3 | Total | open | – |\n| I30 | Other | open | – |\n');
+  assert.equal(run('session-start', { cwd: d }), null, 'no commit names an issue');
+  fs.writeFileSync(path.join(d, 'a.js'), '2\n');
+  gitIn(d, 'commit', '-qam', 'fix(cart): first line (I3)');
+  const hash = gitIn(d, 'rev-parse', '--short', 'HEAD').stdout.trim();
+  assert.equal(run('post-bash', { cwd: d, tool_input: { command: 'git status' } }), null, 'only after git commit');
+  const r = run('post-bash', { cwd: d, tool_input: { command: 'git commit -am x' } });
+  assert.match(r.systemMessage, new RegExp(`I3 closed by ${hash}`));
+  assert.ok(!r.decision && !r.hookSpecificOutput.permissionDecision, 'never blocks');
+  assert.match(fs.readFileSync(path.join(d, '.team', 'ISSUES.md'), 'utf8'), new RegExp(`\\| I3 \\| Total \\| fixed ${hash} \\|[^\\n]*\\n\\| I30 \\| Other \\| open \\|`));
+  fs.writeFileSync(path.join(d, 'a.js'), '3\n');
+  gitIn(d, 'commit', '-qam', 'fix: I30 outside Claude');
+  assert.match(run('session-start', { cwd: d }).systemMessage, /I30 closed by/, 'session start catches commits made elsewhere');
+  assert.equal(run('session-start', { cwd: d }), null, 'scanned once: the last hash is kept in .team/.last-commit');
 });
 
 // ---- leftover temp-patch marker ----

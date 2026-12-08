@@ -1,15 +1,19 @@
 {
-  "description": "technical-team guards: specialists never commit or push, reports carry the Handoff block, no temporary data patch is left in the working tree, and saving .team/TASKS.md or an item JSON runs the ticket check (and the board audit when an item is done) and regenerates .team/STATE.md; warnings only.",
+  "description": "technical-team guards: specialists never commit or push, reports carry the Handoff block, no temporary data patch is left in the working tree; saving .team/TASKS.md or an item JSON runs the ticket check and regenerates .team/STATE.md, an item set done closes its tickets and issue rows and prints the board audit; a commit whose subject names an open issue (I3) closes that ISSUES.md row (after git commit and at session start). Warnings only, never a block.",
   "hooks": {
     "PreToolUse": [
       { "matcher": "Bash|PowerShell", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs\" pre-shell", "timeout": 10 }] },
       { "matcher": "^SubagentHandback$", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs\" pre-handback", "timeout": 10 }] }
     ],
     "PostToolUse": [
-      { "matcher": "Write|Edit|MultiEdit", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs\" post-write", "timeout": 15 }] }
+      { "matcher": "Write|Edit|MultiEdit", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs\" post-write", "timeout": 15 }] },
+      { "matcher": "^Bash$", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs\" post-bash", "timeout": 15 }] }
     ],
     "SubagentStop": [
       { "matcher": "^technical-team:team-", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs\" subagent-stop", "timeout": 10 }] }
+    ],
+    "SessionStart": [
+      { "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs\" session-start", "timeout": 15 }] }
     ]
   }
 }

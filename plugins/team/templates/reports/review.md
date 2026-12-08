@@ -9,7 +9,7 @@ Verdict: PASS | FAIL · r<round>
 ## Findings
 | ID | Severity | Blocking | Where | Test or repro | Fix direction | Status |
 |---|---|---|---|---|---|---|
-| F1 | blocker / critical / major / minor | yes / no | `<path:line>` | <tests/…::name or command> | <direction> | open / fixed / verified |
+| F1 | blocker / critical / major / minor | yes / no | `<path:line>` | <tests/…::name or command> | <direction> | open / fixed / reopened |
 
 ## Checked
 - Diff: <range or "working tree"> · files: <n>

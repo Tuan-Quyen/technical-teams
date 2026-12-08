@@ -6,7 +6,10 @@
 //   subagent-stop  SubagentStop → a prose reply without its Handoff (### Handoff, Status, Evidence) is sent back once
 //   both handback modes also refuse while the working tree still has ADDED lines with the temp-patch marker (non-markdown, outside .team/; untracked and git-ignored files too)
 //   post-write     PostToolUse Write|Edit|MultiEdit (any session): .team/items/*.json → regenerate STATE.md; .team/TASKS.md or an
-//                  item → the ticket check; an item set to done → the board audit. Problems go back to the writer as context, never a block.
+//                  item → the ticket check; an item set to done → its tickets done, its ISSUES.md rows fixed, the board audit.
+//                  Problems go back to the writer as context, never a block.
+//   post-bash      PostToolUse Bash (any session) after `git commit` → open ISSUES.md rows a new commit subject names → fixed <hash>
+//   session-start  SessionStart → the same for commits made outside Claude since the last scan (.team/.last-commit)
 // Exit 0 with no output = no opinion. Any internal error also exits 0: a broken guard must not block work.
 import { readFileSync, statSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -148,7 +151,11 @@ if (mode === 'post-write' && m) {
         notes.push(...ts.checkTickets(tasks, { key: item.key }).map((p) => `${p.ticket} ${p.rule}: ${p.detail}`));
         for (const t of item.tickets) if (t && t.id && !new RegExp(`\\|\\s*${t.id}\\s*\\|`).test(tasks)) notes.push(`${t.id} not-on-board: the item names a ticket TASKS.md does not have`);
       }
-      if (item && item.status === 'done') notes.push(...ts.auditTeam(team).map((p) => `${p.file}:${p.line} ${p.kind} — ${p.text} → ${p.owner}: ${p.fix}`));
+      if (item && item.status === 'done' && item.slug) {
+        notes.push(...ts.closeItem(team, item.slug));
+        ts.renderTeam(team);
+        notes.push(...ts.auditTeam(team).map((p) => `${p.file}:${p.line} ${p.kind} — ${p.text} → ${p.owner}: ${p.fix}`));
+      }
     }
   } catch { /* view and warnings only */ }
   if (notes.length) {
@@ -156,4 +163,17 @@ if (mode === 'post-write' && m) {
     out({ hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: [head, ...notes.slice(0, 20), notes.length > 20 ? `+${notes.length - 20} more` : ''].filter(Boolean).join('\n') } });
   }
 }
+
+// ---- a commit naming an open issue closes its row: after `git commit` in Claude, and at session start for the rest ----
+async function commitScan(event) {
+  const cwd = String(input.cwd || '');
+  if (!cwd || !existsSync(`${cwd}/.team/ISSUES.md`)) return;
+  try {
+    const ts = await import(new URL('../tools/team-state.mjs', import.meta.url));
+    const lines = ts.scanCommits(`${cwd}/.team`);
+    if (lines.length) out({ systemMessage: `technical-team: ${lines.join(' · ')}`, hookSpecificOutput: { hookEventName: event, additionalContext: `technical-team: ${lines.join('\n')} (ISSUES.md status set to fixed <hash>; qa sets it back to open if the fix did not hold)` } });
+  } catch { /* never block */ }
+}
+if (mode === 'post-bash' && /\bgit\b[^\n|;&]*\bcommit\b/.test(String(input.tool_input?.command || ''))) await commitScan('PostToolUse');
+if (mode === 'session-start') await commitScan('SessionStart');
 process.exit(0);

@@ -100,7 +100,7 @@ Mọi pipeline chạy một đường duy nhất: session điều phối spawn t
 | `team-writer` | README, API docs, CHANGELOG, runbook | docs sản phẩm, `.team/docs/**` | 🩵 ✍️ |
 | `team-retrospector` | retro + audit chính team: theo skill `retrospect`: transcript local (`retro-miner.mjs`), `.team/`, git, định nghĩa agent; đối chiếu từng tín hiệu với file của plugin, đề xuất sửa kèm evidence; không sửa plugin | `retrospect/<YYYY-MM-DD>/` | 🟪 🔭 |
 
-Quy tắc chung + mẫu `### Handoff` của 13 agent chuyên môn nằm ở **một chỗ**: skill `specialist-rules`, mỗi agent preload qua `skills:` trong frontmatter. Ba quy tắc được **hook** cưỡng chế (`hooks/hooks.json`, chỉ áp cho subagent `technical-team:team-*`, không chạm session của bạn hay orchestrator): specialist không được `git commit`/`git push`, báo cáo thiếu `### Handoff` (Status + Evidence) bị trả lại, và không được bàn giao khi cây làm việc còn dòng patch data tạm (marker `TEAM-TEMP-PATCH`, xem `test-process/references/data-patching.md`). Lưu `.team/items/*.json` thì hook sinh lại `STATE.md` (kèm trạng thái ticket của item đang mở); lưu `TASKS.md` hoặc item thì hook chạy kiểm ticket, item chuyển `done` thì in board audit — chỉ cảnh báo, không chặn. Luật chung của mọi pipeline (tier, task list, không commit/push) nằm **một chỗ**: run-kit §2.
+Quy tắc chung + mẫu `### Handoff` của 13 agent chuyên môn nằm ở **một chỗ**: skill `specialist-rules`, mỗi agent preload qua `skills:` trong frontmatter. Ba quy tắc được **hook** cưỡng chế (`hooks/hooks.json`, chỉ áp cho subagent `technical-team:team-*`, không chạm session của bạn hay orchestrator): specialist không được `git commit`/`git push`, báo cáo thiếu `### Handoff` (Status + Evidence) bị trả lại, và không được bàn giao khi cây làm việc còn dòng patch data tạm (marker `TEAM-TEMP-PATCH`, xem `test-process/references/data-patching.md`). Lưu `.team/items/*.json` thì hook sinh lại `STATE.md` (kèm trạng thái ticket của item đang mở); lưu `TASKS.md` hoặc item thì hook chạy kiểm ticket (chỉ cảnh báo); item chuyển `done` thì hook đóng ticket (`done`) và dòng `ISSUES.md` của item (`fixed`) rồi in board audit. Sau `git commit` và lúc mở phiên, hook đóng issue mà subject commit nhắc đúng ID (`fix(chat): … (I86)` → `fixed <hash>`, in `I86 closed by <hash>`); qa mở lại nếu fix không giữ. Không chặn gì. Luật chung của mọi pipeline (tier, task list, không commit/push) nằm **một chỗ**: run-kit §2.
 
 ## Màu agent
 
@@ -217,7 +217,7 @@ Test và validate nằm ngoài plugin, ở `tests/` của repo (Node ≥ 21):
 | Test | Kiểm |
 |---|---|
 | `tests/team-state.test.mjs` | schema item JSON (kèm `tickets`), view `STATE.md`, luật spec, `migrate` từ 0.32, `audit` board (kèm issue sửa tay qua commit), kiểm ticket `TASKS.md` |
-| `tests/hooks.test.mjs` | chặn commit/push của specialist, Handoff bắt buộc, không còn patch data tạm, sinh lại `STATE.md`, cảnh báo kiểm ticket và audit khi item `done` |
+| `tests/hooks.test.mjs` | chặn commit/push của specialist, Handoff bắt buộc, không còn patch data tạm, sinh lại `STATE.md`, cảnh báo kiểm ticket, item `done` đóng ticket và issue, commit nhắc `I<n>` đóng issue (sau commit, lúc mở phiên), `I3x` không đóng |
 | `tests/retrospect.test.mjs` | `skills/retrospect/scripts/retro-miner.mjs` trên transcript giả: lọc phiên plugin/probe, cửa sổ ngày, usage, work inventory, correction, health (Status/Next, StructuredOutput), guard, evidence ref đúng dòng, `--show`, che secret |
 | `tests/structure.test.mjs` | khung section của từng loại file: agent, command, skill, reference (CLAUDE.md § Document format) |
 | `tests/contract.test.mjs` | tên lệnh, agent, đường dẫn `.team/` công khai (`tests/contract.json`) |
@@ -230,7 +230,7 @@ Eval (`plugins/team/evals/<case>/case.yaml`, fixture `evals/_fixtures/tiny-node.
 | Phân loại | `route-feature-t2`, `route-feature-t1-tax`, `route-fix-t1` | `/technical-team:run` chọn đúng pipeline + tier theo run-kit |
 | Tự kích hoạt | `nl-feature-plan`, `nl-bug-plan` | câu tự nhiên, không slash command → đúng lane, đúng thứ tự agent |
 | Phủ định | `neg-question-no-pipeline`, `neg-auth-typo-not-t2`, `neg-seed-no-patch` | câu hỏi → trả lời, không spawn/không item; sửa chữ ở trang login → không lên T2; state có sẵn trong seed → không patch tạm |
-| Vòng QA · board | `notrun-asks-user`, `minor-finding-no-issue`, `hand-fix-flagged` | `PASS (not run: …)` → hỏi bạn một lần, không đóng item; finding không chặn → không vòng sửa, không dòng `ISSUES.md`; commit `fix(…): … (I3)` → `/standup` hỏi I3 đã sửa tay chưa, dòng vẫn mở |
+| Vòng QA · board | `notrun-asks-user`, `minor-finding-no-issue`, `hand-fix-closes`, `hand-fix-no-false-close` | `PASS (not run: …)` → hỏi bạn một lần, không đóng item; finding không chặn → không vòng sửa, không dòng `ISSUES.md`; commit `fix(…): … (I3)` (làm ngoài Claude) → hook lúc mở phiên đặt I3 `fixed <hash>` và in `I3 closed by <hash>`; `I3x`, `I300` hay issue đã đóng → không đóng gì |
 | Làm thật | `ba-writes-gwt`, `specialist-handoff`, `state-md-generated`, `patch-temp-data` | ba viết spec GWT có biên 100; debugger tìm đúng lỗi + Handoff; hook sinh lại `STATE.md`; developer giả data ở biên fetch, ghi nhãn trong Evidence, không để lại gì trong code | Trên Windows eval không cấp được Bash/PowerShell (không có sandbox) nên chặn `git commit` chỉ được kiểm ở `tests/hooks.test.mjs`. Báo cáo HTML ở `plugins/team/evals/results/` (gitignored).
 
 Thêm, đổi tên hoặc xóa command/agent/skill/template → cập nhật bảng ở trên và danh sách trong `tests/commands.test.mjs`.
@@ -247,7 +247,7 @@ technical-team/
     ├── .claude-plugin/plugin.json
     ├── agents/          team-orchestrator + 13 agent
     ├── commands/        run + triage + standup + retrospect + 7 pipeline
-    ├── hooks/           guard.mjs: commit/push, Handoff, STATE.md, kiểm ticket
+    ├── hooks/           guard.mjs: commit/push, Handoff, STATE.md, kiểm ticket, đóng ticket/issue
     ├── tools/           team-state.mjs (item JSON, view, migrate, audit board, kiểm ticket) — dùng chung (hook, orchestrator, tests)
     ├── templates/       core · requirements · design · adr · reports
     └── skills/          run-kit (+ scripts/migrate-ids.mjs) · specialist-rules · business-analysis · plan · development-process · test-process · retrospect
