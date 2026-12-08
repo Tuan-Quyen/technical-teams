@@ -21,5 +21,5 @@
 | `unused-*` | a component never used in ≥5 plugin sessions **and** a second signal (overlap, or its work done another way) | its description, the routing table | a pipeline the window simply never needed |
 | `unknown-*` | – | – | a working-copy run naming a piece this version renamed or removed: noise |
 | `compactions`, `api-errors`, `hook-errors` | compactions in ≥2 sessions | the orchestrator's context: run-kit and its references | API limits and network: never a plugin defect |
-| `briefChars` (metric `briefCharsAvg`) | a role's avg brief (spawn `prompt` chars) up vs the last retro, or far above the other roles | run-kit brief format, the command step that writes that brief | a T2 brief carrying a design or a finding list |
+| `briefChars` (metric `briefCharsAvg`) | a role's avg brief (spawn `prompt` chars) up vs the last retro, or far above the other roles | run-kit brief format, the command step that writes that brief | a brief carrying a design or a finding list |
 | metrics `leadContextMax`, `compactions` | up vs the last retro | the orchestrator's context: run-kit, the command, the handoffs it reads | one long `new` run over many milestones |

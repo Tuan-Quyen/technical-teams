@@ -1,6 +1,6 @@
 ---
-description: "Build a feature by tier: T0 developer → code-reviewer · T1 ba → developer → code-reviewer (∥ security) → qa E2E · T2 ba → (designer) → architect → pm → qa pre-check → developer → code-reviewer ∥ security → qa E2E → writer"
-argument-hint: "<feature description or issue ID (I3)> [--small | --tier T0|T1|T2]"
+description: "Build a feature: contract → ba / designer / architect / pm only when triggered → developer, tests first → checks → code-reviewer ∥ the gates the diff calls for (security, dba, qa E2E) → fix rounds → writer / devops if suggested"
+argument-hint: "<feature description or issue ID (I3)> [+<gate>] [-<gate>] (e.g. +security -qa)"
 ---
 
 # /technical-team:feature
@@ -9,47 +9,27 @@ Build this feature with the technical team:
 
 $ARGUMENTS
 
-Load `technical-team:run-kit` and run this per its §2 *Running a pipeline*.
+Load `technical-team:run-kit` and run this per its §2 *Running a pipeline* and § The flow.
 
 ## When to use
 
 - A new capability, or a change to how the product behaves. A bug → `fix`.
 - Empty request → ask what to build, then stop.
-- **Tier** (run-kit §2). **T0** — `--small` is the user's flag only: it applies only when `$ARGUMENTS` contains `--small` (or `--tier T0`); never pick it yourself. A request that looks small (no new screen, contract or migration): you may suggest `--small` in one line before step 1 and wait for the user's yes.
+- `+<gate>` / `-<gate>` in `$ARGUMENTS` → add to the story's `gates` / `skip` (§ The flow 5; never `-code-reviewer`).
 
 ## Steps
 
-| # | Step | Agent → writes | Gate / verify |
+| # | Step | Agent | Gate / verify |
 |---|---|---|---|
-| 1 | Requirements | `technical-team:team-ba` → `.team/requirements/<slug>.md` | questions → the user, answers back verbatim |
-| 2 | Design | `technical-team:team-designer` → `.team/frontend-design/<slug>.md` | every AC has a screen |
-| 3 | System design | `technical-team:team-architect` → `.team/system-design/<slug>.md` (+ `technical-team:team-dba` for schema) | show a summary, wait for the user's OK |
-| 4 | Tickets | `technical-team:team-pm` → `.team/TASKS.md` | the ticket check printed when `TASKS.md` is saved: clean |
-| 5 | QA pre-check | `test` (as a step: pre-check): the ACs only, no test plan | a spec issue stops the build |
-| 6 | Build | `technical-team:team-developer` per ticket (migrations → `technical-team:team-dba`) | build, lint and test evidence in the Handoff |
-| 7 | Review | `review` (as a step: gate): code-reviewer; ∥ security when the diff touches auth, user input, secrets, payments or personal data; ∥ dba when it touches schema or queries | PASS, or blocking findings → `fix` (as a step: findings) |
-| 8 | Test | `test` (as a step: feature): one E2E run once every ticket is built and review passed | PASS, or blocking findings → `fix` (as a step: findings), then 7 and 8 again |
-| 9 | Docs | `technical-team:team-writer` if usage, API or operations changed | – |
-| 10 | Close | orchestrator §6 | the owner's closing call |
-
-### By tier
-
-| Step | T0 | T1 | T2 |
-|---|---|---|---|
-| 1 | 2–5 expected-behaviour bullets in the item's `notes` instead | ✓ — at most 5 ACs and 200 words, no PRODUCT.md edit | ✓ |
-| 2 | — | only a changed screen | user-facing UI |
-| 3 | — | — | ✓ |
-| 4 | no pm: one developer brief | no pm, no TASKS.md: one developer brief from the ACs and the files they touch | ✓ |
-| 5 | — | — | ✓ |
-| 6 | ✓ | ✓ | ✓ |
-| 7 | code-reviewer | ✓ | ✓ |
-| 8 | — (you re-run the test suite yourself) | ✓ | ✓ |
-| 9 | — | if needed | if needed |
-
-- Step 8 runs once, after the last ticket passed review: a ticket of a multi-ticket build gets no qa run of its own.
-- With `--small`: exactly one developer brief, no parallel groups, no ticket split by the orchestrator.
-- Blocking findings from step 7 or 8 → `fix` (as a step: findings) as one batch, then review and retest (run-kit `qa-loop.md`); unclear cause → `fix` (as a step: symptom). At T2 set the item's `tickets` after the build and each round (run-kit `workspace.md` § Item state).
+| 1 | Contract | – (the story: `contract.scope`, `accept`, `out`) | shown to the user in one line; they may correct it |
+| 2 | Before the build | only those § The flow 2 triggers: `technical-team:team-ba` → `.team/requirements/<slug>.md` · `technical-team:team-designer` → `.team/frontend-design/<slug>.md` · `technical-team:team-architect` → `.team/system-design/<slug>.md` · `technical-team:team-pm` → tickets in `.team/stories/<KEY>.json` | one line per agent run saying why; ba's questions → the user; the architect's plan → the user's OK; the plan check printed when the story is saved: clean |
+| 3 | Build | `technical-team:team-developer` per ticket (`technical-team:team-dba` for migrations) | the contract's tests written first and shown failing, then green |
+| 4 | Checks | – (the orchestrator runs build, lint, tests) | green; red → back to the builder with the output |
+| 5 | Gates, in parallel, once all tickets are built | `review` (as a step: gate) ∥ `test` (as a step: feature) when `qa` is in `gates` | each gate's `Verdict:` line |
+| 6 | Fix rounds | `fix` (as a step: findings), then 4 and the gates that must re-run (run-kit `qa-loop.md`) | no open blocking finding, or the user's answer at the cap |
+| 7 | After | the story's `suggest` (`technical-team:team-writer`, `technical-team:team-devops`) | – |
+| 8 | Handoff | orchestrator §6 | the story `done` by the hook; one-screen report |
 
 ## Done when
 
-- Review and qa (the gates the tier runs) PASS with no open blocking finding, and the item is closed per orchestrator §6.
+- Every gate in `gates` PASS at the current `round` with no open blocking finding (the hook closes the story), and orchestrator §6 is done.

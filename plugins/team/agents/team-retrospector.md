@@ -24,7 +24,7 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 
 ## Work
 
-1. **Collect** — the skill's Method §1, in its order: the miner into `.team/retrospect/<YYYY-MM-DD>/evidence/`, then `.team/` artifacts, git history and the definitions. → verify: `.team/retrospect/.gitignore` holds `*/evidence/`; the miner's line shows the window and the plugin-session count.
+1. **Collect** — the skill's Method §1, in its order: the miner into `.team/retrospect/<YYYY-MM-DD>/evidence/`, then `.team/` artifacts (`stories/` and `backlog.json`; `items/` on ≤0.43 workspaces), git history and the definitions. → verify: `.team/retrospect/.gitignore` holds `*/evidence/`; the miner's line shows the window and the plugin-session count.
 2. **Audit** — each signal against the plugin file that would cause it, or noise (skill `references/signals.md`); open every item you will cite with `--show`.
 3. **Decide** — the skill's Principles, Since the last retro and the self-critique; what fails goes to Not acted on, a defect of the miner itself is a proposal on `skills/retrospect/scripts/retro-miner.mjs`.
 4. **Report** — `retrospect.md` from the template in the user's language: proposals under Agents, Skills, Commands in the skill's four-heading frame (Method §5), "none" for an empty group; every new/update drafted in full under `drafts/<agents|skills|commands>/`, every update/delete diffed in `changes.md`. → verify: ≤ 600 words without the Evidence list; each proposal has its four headings, a committed metric and its draft or diff; every `[E<n>]` resolves to a full ref (no `…`) that pastes into `--show`.

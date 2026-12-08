@@ -24,11 +24,8 @@ Node ≥ 21, no dependencies to install.
 | One test file | `node --test tests/hooks.test.mjs` |
 | One test by name | `node --test --test-name-pattern="<regex>" tests/<file>.test.mjs` |
 | Validate manifests only | `npm run validate` |
-| Behaviour eval (real Claude runs `plugins/team/evals/`, 1 run per case; ~$1.3, local only, not CI) | `npm run eval` (`-- --case <name>`) |
-| Full eval before a release (3 runs per case + a no-plugin baseline arm for the score delta) | `npm run eval:full` |
 | Try the working copy of the plugin | `claude --plugin-dir plugins/team`, then `/reload-plugins` after edits |
 | Migrate an old `.team/` workspace | `node plugins/team/tools/team-state.mjs migrate <dir>/.team` (dry run; `--write`) |
-| Migrate old IDs (`T-1`, `AC1`) | `node plugins/team/skills/run-kit/scripts/migrate-ids.mjs <project>` (dry run; `--write`, `--all`) |
 
 CI (`.github/workflows/plugin.yml`) installs a pinned `@anthropic-ai/claude-code` and runs `npm test`.
 
@@ -38,26 +35,27 @@ CI (`.github/workflows/plugin.yml`) installs a pinned `@anthropic-ai/claude-code
 plugins/team/
 ├── agents/      team-orchestrator (orchestrator) + 13 specialists (one role each)
 ├── commands/    run, triage, standup, retrospect + 7 pipelines (feature fix review test infra release new)
-├── skills/      run-kit (orchestrator's reference, + scripts/migrate-ids.mjs) · specialist-rules (shared rules +
+├── skills/      run-kit (orchestrator's reference: roster, the flow, briefs, workspace) · specialist-rules (shared rules +
 │                Handoff, preloaded by every specialist via `skills:`) · method
 │                skills: plan, test-process (qa modes,
 │                test state + data patching),
 │                retrospect (+ scripts/retro-miner.mjs, transcript miner)
 ├── hooks/       hooks.json → guard.mjs (deterministic rule enforcement)
-├── tools/       team-state.mjs (item JSON schema, STATE.md view, migrate, audit, ticket check) —
-│                shared: hook, orchestrator, migrate-ids, tests
+├── tools/       team-state.mjs (story/backlog schema, write rule, state machine, triggers, views, report, drift,
+│                close-sprint, migrate) — shared: hook, orchestrator's shell, retro miner, tests
 └── templates/   files the agents fill in the target project's .team/
 ```
 
 How the pieces connect (each needs several files to see):
 
-- **Orchestrator → pipeline → specialists.** A command (or `team-orchestrator` as main agent) classifies the request, picks a lane by **tier** (T0 `--small`, T1 default, T2 for new flows/contracts/auth/payments/migrations/data deletion) and spawns specialists. Orchestrator must run in the main session — subagents cannot spawn subagents.
-- **State lives in the target project's `.team/items/<slug>.json`.** `STATE.md` is generated from it by `tools/team-state.mjs` (via the post-write hook); nobody hand-writes it. Resume = `/technical-team:run` with no args.
-- **One path.** Every pipeline runs inline: the orchestrating session spawns each specialist (no Workflow-tool scripts). The QA-Fix loop is `skills/run-kit/references/qa-loop.md`: one `round` counter for review + qa, the user asked at the cap (`ROUND_CAP` in `team-state.mjs`).
-- **QA is dev-test.** A fix → smoke of the screen or function it names; a `feature` T1/T2 item or `new` milestone → one E2E run when done; T0 → no qa; `/test` → the item's ACs only. Tier picks who gates, not test depth. Comprehensive testing (exploratory, UX/a11y, test plans, wide regression) belongs to a separate plugin (`tester-teams`, its own `.tester/` workspace): do not add it back here.
-- **A rule lives with the agent that executes it.** How qa, code-reviewer, security and developer find, report and fix is in their own agent files; a brief (run-kit §3) carries only item data and the user's decisions, and points to files instead of restating them.
-- **Hook = only the rules that need code.** `guard.mjs` applies only to `technical-team:team-*` specialists (never the orchestrator or user session): blocks `git commit`/`push` and rejects reports without a `### Handoff` (Status + Evidence); on a `.team/items/*.json` or `.team/TASKS.md` write (any session) it regenerates `STATE.md` (with the open items' live ticket statuses), runs `checkTickets()` and, for an item set `done`, closes its tickets and `ISSUES.md` rows (`closeItem()`) then `auditTeam()`, and prints problems to the writer without blocking. After a `git commit` (PostToolUse Bash) and at SessionStart, any session, it sets open issues a new commit subject names (`\bI<n>\b`) to `fixed <hash>` (`scanCommits()`, `.team/.last-commit`). Those two are a justified exception to "no new hook": the text rule left hand fixes open. A guard error must exit 0 (never block work).
-- **One home per rule.** Rules every pipeline shares (routing table, tiers, ticket status, task list, check-only close, no commit/push) live in run-kit §2 *Running a pipeline*; a command file holds only its own steps. Add a shared rule there, not to each command.
+- **Orchestrator → one flow → specialists.** A command (or `team-orchestrator` as main agent) classifies the request and runs the one flow (run-kit § The flow): a contract (scope, acceptance tests, out of scope) → ba / designer / architect / pm only by trigger → the builder writes tests first → the orchestrator runs build/lint/tests itself → gates once, in parallel on one diff (code-reviewer always; security, dba, qa when `triggersFrom()` in `team-state.mjs` says the diff calls them, plus `.team/team.json` and the user's `+gate`/`-gate`) → one fix batch per round. No tiers or lanes. Orchestrator must run in the main session — subagents cannot spawn subagents.
+- **The board is JSON in the target project.** `.team/stories/<KEY>.json` (a story's run state, tickets, issues) and `.team/backlog.json` are the truth; `TASKS.md` (its Running section is the resume point) and `ISSUES.md` are generated views. Resume = `/technical-team:run` with no args.
+- **Statuses move on events, never by an agent.** Hooks call `team-state.mjs`: builder spawn with `Ticket:` → `doing`; Handoff `blocked`; a builder's diff → gates; a gate's `- Verdict:` line → when every gate passes (code-reviewer at the current round) tickets `done`, issues `fixed`; a commit naming an ID → its hash. A write that changes a status is refused (`checkWrite`).
+- **One path.** Every pipeline runs inline: the orchestrating session spawns each specialist (no Workflow-tool scripts). The QA-Fix loop is `skills/run-kit/references/qa-loop.md`: one `round` counter, the user asked at the cap (`ROUND_CAP` in `team-state.mjs`).
+- **QA is dev-test, and only a gate when the diff calls it.** A fix → smoke of the screen or function it names; a feature or `new` milestone → one E2E run; `/test` → the story's ACs only. Comprehensive testing (exploratory, UX/a11y, test plans, wide regression) belongs to a separate plugin (`tester-teams`, its own `.tester/` workspace): do not add it back here.
+- **A rule lives with the agent that executes it.** How qa, code-reviewer, security and developer find, report and fix is in their own agent files; a brief (run-kit §3) carries only story data and the user's decisions, and points to files instead of restating them.
+- **Hook = only the rules that need code.** `guard.mjs`: for `technical-team:team-*` specialists only, it blocks `git commit`/`push` and rejects reports without a `### Handoff` (Status + Evidence) or with a leftover temp-patch marker. For any session it refuses writes to the generated views, invalid or status-changing board writes (Write/Edit) and shell writes to the board; moves statuses on spawn, SubagentStop and commits; adds gates from a builder's diff; and at SessionStart reports commits made elsewhere, stalled tickets and drift. A guard error must exit 0 (never block work).
+- **One home per rule.** Rules every pipeline shares (routing table, the flow and its triggers, the board, task list, check-only close, no commit/push) live in run-kit §2 *Running a pipeline*; a command file holds only its own steps. Add a shared rule there, not to each command.
 - **Agent colors** live only in agent frontmatter `color:` (mirrored in the run-kit roster, checked by test); no personas.
 - **Agents declare no `tools` allowlist** so they inherit project MCP servers and skills; `disallowedTools` only removes what the role must not do (e.g. debugger has no `Edit`, ba, pm, architect and designer have no `Bash`).
 
@@ -82,7 +80,7 @@ The four working principles (Think before you work · Simplicity first · Surgic
 
   | Change | Image(s) |
   |---|---|
-  | command flow (agents, order, ∥, tier, optional step) | `pipeline.png` (fix), `pipeline-{feature,review-release,new,triage}.png` |
+  | command flow (agents, order, ∥, trigger, optional step) | `pipeline.png` (fix), `pipeline-{feature,review-release,new,triage}.png` |
   | agent added, renamed, removed, or its one-line job | `roster.png` (+ `hero.png`, `social.png` when counts change) |
   | agent / command / skill counts, tagline | `hero.png`, `social.png` |
 
@@ -92,4 +90,4 @@ The four working principles (Think before you work · Simplicity first · Surgic
 - A release bumps `version` in `plugins/team/.claude-plugin/plugin.json` and adds a `CHANGELOG.md` entry (with a Breaking section when it applies).
 - Keep prompts short: orchestrator context size per run is a tracked metric in the CHANGELOG; prefer moving detail into a skill reference loaded on demand over growing an agent or command file.
 - Line endings: tests normalise CRLF, but keep files LF.
-- After a change to an agent, command, skill or hook, run `npm run eval` too. A failing case is a regression unless the transcript shows the plugin behaved correctly. Fix the grader only in that case. One eval case is one behaviour. Grade it deterministically, and use an `llm` grader only for quality a regex cannot judge. A new trigger or routing rule gets a should-not-fire case too.
+- No behaviour evals (removed: low signal for their cost). Code (tools, hooks) is covered by `npm test`; a prompt change is checked by dogfooding the working copy (`claude --plugin-dir plugins/team`) and measured on real sessions with the retro-miner (`/technical-team:retrospect`).

@@ -17,6 +17,7 @@ import { readFileSync, readdirSync, statSync, existsSync, writeFileSync, mkdirSy
 import { join, dirname, relative, sep, resolve } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { driftTeam } from '../../../tools/team-state.mjs';
 
 export const DAYS = { min: 7, max: 30, def: 14 };
 export const MIN_SESSIONS_FOR_UNUSED = 5;
@@ -227,16 +228,74 @@ export function collect(opts = {}) {
     scanned: scannedList.length, copiesMerged: scannedList.length - unique.length, devSessionsExcluded: dev.length, probeSessionsExcluded: probes.length, olderVersionSessionsExcluded: older.length,
     versionSince: new Date(versionSince).toISOString(), versionSinceSource, allVersions: !!opts.allVersions, workSessions: current.length,
     pluginSessions: used.length, duplicatePrompts: dupPrompts, notes: opts.notes || [] };
-  return { meta, inventory: inv, sessions: used, signals: signals(used, inv, P, current), previous: opts.previous || null,
+  const sg = signals(used, inv, P, current);
+  // Board drift now, per project the plugin sessions ran in (a snapshot at mining time, not at each session's end).
+  const board = [];
+  for (const cwd of new Set(used.map((s) => s.cwd).filter(Boolean))) {
+    const team = join(cwd, '.team');
+    if (!existsSync(join(team, 'items')) && !existsSync(join(team, 'TASKS.md'))) continue;
+    try { board.push({ project: cwd.split(/[\\/]/).slice(-2).join('/'), problems: driftTeam(team) }); } catch { /* unreadable: skip */ }
+  }
+  sg.board = board;
+  sg.metrics.boardDrift = board.reduce((x, b) => x + b.problems.length, 0);
+  return { meta, inventory: inv, sessions: used, signals: sg, previous: opts.previous || null,
     excluded: { dev: dev.map((s) => s.ref), probes: probes.map((s) => s.ref), olderVersions: older.map((s) => s.ref) } };
+}
+
+// A write to the team workspace: an item JSON (its last full state, and the turn touched it) or ISSUES.md rows
+// whose Source marks a bug that escaped a closed item (`escaped <slug>`, set by qa).
+// ≤0.43 wrote .team/items/<slug>.json; 0.44 writes one story per file, .team/stories/<KEY>.json (same role here).
+const ITEM_FILE_RE = /\/\.team\/(?:items\/([a-z0-9][a-z0-9-]{0,47})|stories\/([A-Z][A-Z0-9]{1,5}))\.json$/;
+const ESCAPE_ROW_RE = /^\s*\|\s*(I\d+)\s*\|.*\|\s*`?escaped\s+`?([a-z0-9][a-z0-9-]{0,47})\b/gm;
+// The orchestrator also writes items from the shell (a heredoc, a python one-off): the turn touched the item,
+// a heredoc gives its full text, other edits leave its state unknown. Each is counted (bashItemWrites): such a
+// write skips the post-write hook (0.44+ refuses shell writes to the board; a count above 0 there is drift).
+const BASH_ITEM_RE = /\.team\/(?:items\/([a-z0-9][a-z0-9-]{0,47})|stories\/([A-Z][A-Z0-9]{1,5}))\.json/g;
+const HEREDOC_ITEM_RE = /(?:cat|tee)\s*>\s*\S*\.team\/items\/([a-z0-9][a-z0-9-]{0,47})\.json\s*<<-?\s*['"]?(\w+)['"]?\n([\s\S]*?)\n\2\b/g;
+const WRITES_RE = /(>\s*\S*\.team\/(?:items|stories)\/|json\.dump|writeFileSync|sed -i|\bmv\b|\bcp\b)/;
+function bashItemWrite(s, cmd, lt, e) {
+  if (!/\.team\/(items|stories)\//.test(cmd) || !WRITES_RE.test(cmd)) return;
+  for (const m of cmd.matchAll(BASH_ITEM_RE)) lt?.items.add(m[1] || m[2]);
+  s.bashItemWrites.push(e);
+  for (const m of cmd.matchAll(HEREDOC_ITEM_RE)) {
+    s.itemText.set(m[1], m[3]);
+    try { s.itemStates.set(m[1], { ...JSON.parse(m[3]), ts: e.ts }); } catch { /* not JSON */ }
+  }
+}
+
+function teamWrite(s, fp, i, lt, e) {
+  const m0 = fp.match(ITEM_FILE_RE);
+  const m = m0 && [m0[0], m0[1] || m0[2]];
+  if (m) {
+    lt?.items.add(m[1]);
+    // A Write gives the whole item; an Edit is replayed on the last text known for it (no text yet → skipped).
+    let text = typeof i.content === 'string' ? i.content : s.itemText.get(m[1]);
+    if (text != null && typeof i.content !== 'string') {
+      for (const x of i.edits || [i]) {
+        if (typeof x.old_string !== 'string' || !text.includes(x.old_string)) { text = null; break; }
+        text = x.replace_all ? text.split(x.old_string).join(x.new_string ?? '') : text.replace(x.old_string, () => x.new_string ?? '');
+      }
+    }
+    if (text == null) return;
+    s.itemText.set(m[1], text);
+    try { s.itemStates.set(m[1], { ...JSON.parse(text), ts: e.ts }); } catch { /* invalid JSON mid-edit */ }
+    return;
+  }
+  if (/\/\.team\/ISSUES\.md$/.test(fp)) {
+    const text = String(i.content ?? i.new_string ?? (i.edits || []).map((x) => x.new_string).join('\n'));
+    for (const r of text.matchAll(ESCAPE_ROW_RE)) s.escapes.push({ id: r[1], from: r[2], ...e });
+  }
 }
 
 function scanSession({ project, id, file, subs, cutoff, P, re, ev }) {
   const s = { project, id, ref: `${project}/${id}.jsonl`, cwd: null, start: null, end: null, entrypoint: null, ccVersion: null,
     pluginVersions: new Set(), usesPlugin: false, dev: false, probe: false, commands: [], spawns: [], workflows: [], skills: [], leadEdits: [], otherAgents: [],
     bash: [], prompts: [], corrections: [], interrupts: [], compactions: [], apiErrors: [], hookErrors: [], guard: [], leadContextMax: 0, leadCost: 0, agents: [],
-    codeChanged: false, tested: false, reviewed: false };
-  let turn = null; // the current user prompt and the team pieces that ran in its turn
+    codeChanged: false, tested: false, reviewed: false, turns: [], itemStates: new Map(), itemText: new Map(), escapes: [], bashItemWrites: [] };
+  let turn = null;
+  // Per user turn: the orchestrator's cost and time, and the items it touched (tokensPerItem counts the lead too).
+  let lt = { cost: 0, times: [], items: new Set() };
+  const endTurn = () => { if (lt.cost || lt.items.size) s.turns.push({ ...lt, items: [...lt.items] }); lt = { cost: 0, times: [], items: new Set() }; }; // the current user prompt and the team pieces that ran in its turn
   const teamUse = (actor) => { if (turn) { turn.p.withTeam = true; turn.actor = actor; } };
   for (const [n, o, raw] of lines(file)) {
     const ts = o.timestamp;
@@ -247,7 +306,8 @@ function scanSession({ project, id, file, subs, cutoff, P, re, ev }) {
     const c = o.message?.content;
     if (o.type === 'assistant') {
       const u = o.message?.usage;
-      if (u) { s.leadContextMax = Math.max(s.leadContextMax, contextTokens(u)); s.leadCost += costTokens(u); }
+      if (u) { s.leadContextMax = Math.max(s.leadContextMax, contextTokens(u)); s.leadCost += costTokens(u); lt.cost += costTokens(u); }
+      if (ts) lt.times.push(Date.parse(ts));
       if (o.isApiErrorMessage || o.apiError) s.apiErrors.push(ev(file, n, ts, textOf(c)));
       for (const b of Array.isArray(c) ? c : []) {
         if (b.type !== 'tool_use') continue;
@@ -270,6 +330,7 @@ function scanSession({ project, id, file, subs, cutoff, P, re, ev }) {
         } else if (/^(Edit|Write|MultiEdit|NotebookEdit)$/.test(b.name)) {
           const fp = String(i.file_path || i.notebook_path || '').replace(/\\/g, '/');
           if (PLUGIN_SRC_RE.test(fp)) s.editsPlugin = true;
+          teamWrite(s, fp, i, lt, ev(file, n, ts, `${b.name} ${fp}`));
           if (fp && !fp.includes('/.team/') && !fp.includes('/.claude/')) {
             s.leadEdits.push({ file: fp.split('/').slice(-2).join('/'), ...ev(file, n, ts, `${b.name} ${fp}`) });
             if (!/\.(md|txt|json)$/i.test(fp)) s.codeChanged = true;
@@ -277,6 +338,7 @@ function scanSession({ project, id, file, subs, cutoff, P, re, ev }) {
         } else if (/^(Bash|PowerShell)$/.test(b.name)) {
           const k = normBash(i.command); if (k) s.bash.push({ key: k, who: 'orchestrator', ...ev(file, n, ts, i.command) });
           if (TEST_RE.test(String(i.command || ''))) s.tested = true;
+          bashItemWrite(s, String(i.command || ''), lt, ev(file, n, ts, i.command));
         }
       }
     } else if (o.type === 'user') {
@@ -287,13 +349,13 @@ function scanSession({ project, id, file, subs, cutoff, P, re, ev }) {
           const args = t.match(/<command-args>([\s\S]*?)<\/command-args>/)?.[1] || '';
           s.commands.push({ name: cm[1], ...ev(file, n, ts, args || cm[0]) });
           const p = { text: redact(args).slice(0, 500), len: args.length, type: workType(args || cm[1]), withTeam: true, ...ev(file, n, ts, `/${cm[1]} ${args}`) };
-          s.prompts.push(p); turn = { p, actor: `command:${cm[1]}` };
+          s.prompts.push(p); turn = { p, actor: `command:${cm[1]}` }; endTurn();
         } else if (/\[Request interrupted by user/.test(t)) s.interrupts.push(ev(file, n, ts, t));
         else if (!o.isMeta && !o.isCompactSummary && !/^\s*</.test(t) && t.trim()) {
           // A team piece ran in the previous turn and this prompt pushes back → a correction of that piece.
           if (turn?.actor && CORRECTION_RE.test(t.trim())) s.corrections.push({ actor: turn.actor, ...ev(file, n, ts, t) });
           const p = { text: redact(t).slice(0, 500), len: t.length, type: workType(t), withTeam: false, handoffPaste: /###\s*Handoff|^\s*-\s*Status:\s*\w+/im.test(t), ...ev(file, n, ts, t) };
-          s.prompts.push(p); turn = { p, actor: null };
+          s.prompts.push(p); turn = { p, actor: null }; endTurn();
         }
       }
       for (const b of Array.isArray(c) ? c : []) {
@@ -309,6 +371,7 @@ function scanSession({ project, id, file, subs, cutoff, P, re, ev }) {
       for (const e of o.hookErrors || []) s.hookErrors.push(ev(file, n, ts, e));
     }
   }
+  endTurn();
   // An agent run with no entry inside the window (an older run of a resumed session) does not count.
   for (const f of subs) { const a = scanAgent(f, s, { cutoff, P, re, ev }); if (a.ref) s.agents.push(a); }
   s.usesPlugin = s.commands.length + s.spawns.length + s.workflows.length + s.skills.length > 0 || s.agents.some((a) => a.type?.startsWith(P));
@@ -327,7 +390,7 @@ function scanAgent(file, s, { cutoff, P, re, ev }) {
   try { meta = JSON.parse(readFileSync(file.replace(/\.jsonl$/, '.meta.json'), 'utf8')); } catch { /* none */ }
   const wf = file.split(sep).find((p) => p.startsWith('wf_')) || null;
   const a = { type: meta.agentType || null, model: meta.model || null, workflow: wf, description: snip(meta.description || ''), ref: null,
-    start: null, end: null, cost: 0, toolCalls: 0, toolErrors: [], denials: [], setups: [], retest: false, status: null, statusRaw: null, next: null, lastText: '', statusRef: null, structured: null };
+    start: null, end: null, cost: 0, item: null, files: new Set(), toolCalls: 0, toolErrors: [], denials: [], setups: [], retest: false, status: null, statusRaw: null, next: null, lastText: '', statusRef: null, structured: null };
   const names = new Map();
   const times = [];
   // handoff-missing counts once per run: a pre-handback deny, the subagent-stop block after it and stop blocks on
@@ -361,10 +424,16 @@ function scanAgent(file, s, { cutoff, P, re, ev }) {
           const k = normBash(i.command); if (k) s.bash.push({ key: k, who: a.type || 'agent', ...ev(file, n, ts, i.command) });
           if (TEST_RE.test(String(i.command || ''))) s.tested = true;
         }
-        if (/^(Edit|Write|MultiEdit)$/.test(b.name) && !/\.(md|txt|json)$/i.test(String(i.file_path || '')) && !String(i.file_path || '').replace(/\\/g, '/').includes('/.team/')) s.codeChanged = true;
+        if (/^(Edit|Write|MultiEdit)$/.test(b.name) && !/\.(md|txt|json)$/i.test(String(i.file_path || '')) && !String(i.file_path || '').replace(/\\/g, '/').includes('/.team/')) { s.codeChanged = true; a.files.add(String(i.file_path).replace(/\\/g, '/')); }
+        if (/^(Edit|Write|MultiEdit)$/.test(b.name)) teamWrite(s, String(i.file_path || '').replace(/\\/g, '/'), i, null, ev(file, n, ts, `${b.name} ${i.file_path}`));
       }
     } else if (o.type === 'user') {
       if (!a.toolCalls && /QA mode:\s*retest/i.test(textOf(c))) a.retest = true;
+      // The brief's `Item: <slug>` line ties the run to its item.
+      if (!a.item && !a.toolCalls) {
+        const b = textOf(c);
+        a.item = (b.match(/\bItem:\s*`?([a-z0-9][a-z0-9-]{0,47})\b/) || b.match(/\bStory:\s*`?([A-Z][A-Z0-9]{1,5})\b/) || b.match(/\bTicket:\s*`?([A-Z][A-Z0-9]{1,5})-T\d+\b/) || [])[1] || null;
+      }
       if (!o.isMeta && (typeof c === 'string' || (Array.isArray(c) && c.length && c.every((b) => b.type === 'text')))) attempt++;
       for (const b of Array.isArray(c) ? c : []) {
         if (b.type !== 'tool_result') continue;
@@ -391,6 +460,7 @@ function scanAgent(file, s, { cutoff, P, re, ev }) {
   a.next = next && /^[a-z-]+$/.test(next) ? next : null;
   a.statusSnippet = snip(t.slice(-SNIP));
   a.durationS = activeSeconds(times);
+  a.files = [...a.files];
   delete a.lastText;
   return a;
 }
@@ -408,6 +478,69 @@ const group = (arr, key) => { const m = new Map(); for (const x of arr) { const 
 const top = (arr, n = 3) => arr.slice(-n);
 const pct = (a, b) => (b ? Math.round((100 * a) / b) : 0);
 const sessionOf = (ref) => String(ref || '').split(':L')[0].replace(/\/subagents\/.*$/, '').replace(/\.jsonl$/, '');
+
+// Per item (the brief's `Item:` line ties an agent run; a lead turn that wrote items/<slug>.json ties the lead's
+// cost of that turn, split between the items it wrote). Minutes = active lead time + each run's active time
+// (parallel runs add up). Findings come from the last full write of the item JSON in the window.
+export const ESCAPE_DAYS = 14;
+export function itemMetrics(sessions, P) {
+  const items = new Map();
+  const get = (slug, s) => {
+    if (!items.has(slug)) items.set(slug, { slug, sessions: new Set(), versions: new Set(), leadCost: 0, agentCost: 0, seconds: 0, runs: 0, files: new Set(), state: null, end: null });
+    const it = items.get(slug); it.sessions.add(s.ref); for (const v of s.pluginVersions) it.versions.add(v); return it;
+  };
+  const escapes = [];
+  for (const s of sessions) {
+    for (const t of s.turns) {
+      if (!t.items.length) continue;
+      for (const slug of t.items) { const it = get(slug, s); it.leadCost += t.cost / t.items.length; it.seconds += activeSeconds(t.times) / t.items.length; }
+    }
+    for (const a of s.agents) {
+      if (!a.item || !a.type?.startsWith(P)) continue;
+      const it = get(a.item, s);
+      it.agentCost += a.cost; it.seconds += a.durationS; it.runs++;
+      for (const f of a.files) it.files.add(f);
+      if (a.end && (!it.end || a.end > it.end)) it.end = a.end;
+    }
+    for (const [slug, st] of s.itemStates) { const it = get(slug, s); if (!it.state || (st.ts || '') >= (it.state.ts || '')) it.state = st; }
+    escapes.push(...s.escapes);
+  }
+  const list = [...items.values()].map((it) => ({ ...it, sessions: [...it.sessions], versions: [...it.versions].sort(), files: [...it.files],
+    cost: Math.round(it.leadCost + it.agentCost), leadCost: Math.round(it.leadCost), agentCost: Math.round(it.agentCost), minutes: +(it.seconds / 60).toFixed(1),
+    pipeline: it.state?.pipeline || null, tier: it.state?.tier || null, status: it.state?.status || null }));
+  const findings = list.flatMap((it) => it.state?.findings || []);
+  const blockingByGate = {};
+  for (const f of findings.filter((x) => x.blocking)) blockingByGate[f.by] = (blockingByGate[f.by] || 0) + 1;
+  // Hard escapes: ISSUES.md rows qa marked `escaped <slug>` (one per project row ID). Secondary (inference): a fix item
+  // whose files overlap an item that ended ≤14 days before it started.
+  const hard = [...new Map(escapes.map((e) => [`${sessionOf(e.ref).split('/')[0]}|${e.id}`, e])).values()];
+  const byFile = [];
+  for (const fx of list.filter((x) => x.pipeline === 'fix' && x.files.length)) {
+    const start = Math.min(...[fx.state?.ts, fx.end].filter(Boolean).map(Date.parse));
+    for (const o of list) {
+      if (o === fx || !o.end || !o.files.length) continue;
+      const gap = start - Date.parse(o.end);
+      if (gap > 0 && gap <= ESCAPE_DAYS * 864e5 && o.files.some((f) => fx.files.includes(f))) { byFile.push({ fix: fx.slug, from: o.slug }); break; }
+    }
+  }
+  const median = (xs) => { const a = [...xs].sort((x, y) => x - y); return a.length ? (a.length % 2 ? a[(a.length - 1) / 2] : (a[a.length / 2 - 1] + a[a.length / 2]) / 2) : 0; };
+  const byVersion = [...group(list, (x) => x.versions.join(' ') || '?')].map(([version, xs]) => ({ version, items: xs.length,
+    sessions: new Set(xs.flatMap((x) => x.sessions)).size, medianCost: Math.round(median(xs.map((x) => x.cost))), medianMinutes: +median(xs.map((x) => x.minutes)).toFixed(1) }));
+  return {
+    list, byVersion, escapes: hard, escapesByFile: byFile,
+    metrics: {
+      items: list.length,
+      itemsWithState: list.filter((x) => x.state).length,
+      bashItemWrites: sessions.reduce((x, s) => x + s.bashItemWrites.length, 0),
+      tokensPerItem: Math.round(median(list.map((x) => x.cost))),
+      minutesPerItem: +median(list.map((x) => x.minutes)).toFixed(1),
+      blockingQa: blockingByGate.qa || 0, blockingReview: blockingByGate['code-reviewer'] || 0, blockingSecurity: blockingByGate.security || 0, blockingDba: blockingByGate.dba || 0,
+      reopenRatePct: pct(findings.filter((f) => (f.reopened || 0) > 0).length, findings.length),
+      escapedBugs: hard.length,
+      escapedBugsByFile: byFile.length,
+    },
+  };
+}
 
 export function signals(sessions, inv, P, work = sessions) {
   const out = [];
@@ -538,6 +671,7 @@ export function signals(sessions, inv, P, work = sessions) {
   const devRuns = sessions.filter((s) => s.pluginVersions.includes('dev') && !released(s).length);
   const unknownVer = sessions.filter((s) => !s.pluginVersions.length);
 
+  const items = itemMetrics(sessions, P);
   // Adoption since the plugin's first use in the window, and the follow-up metrics (same command, re-measure later).
   const first = sessions.map((s) => s.start).filter(Boolean).sort()[0] || null;
   const since = first ? prompts.filter((p) => p.ts && p.ts >= first) : [];
@@ -556,9 +690,10 @@ export function signals(sessions, inv, P, work = sessions) {
     briefCharsAvg: briefChars.all.avgChars,
     leadContextMax: Math.max(0, ...sessions.map((s) => s.leadContextMax)),
     compactions: comp.length,
+    ...items.metrics,
   };
   const versions = { current: inv.version, released: sessions.length - devRuns.length - unknownVer.length, dev: devRuns.length, unknown: unknownVer.length };
-  return { usage, neverUsed, inventory: inventoryRows.map(({ example, ...r }) => ({ ...r, example: example ? { ref: example.ref, snippet: example.snippet } : null })), health, cost, briefChars, adoption, metrics, versions, list: out };
+  return { items: { list: items.list, byVersion: items.byVersion, escapes: items.escapes, escapesByFile: items.escapesByFile }, usage, neverUsed, inventory: inventoryRows.map(({ example, ...r }) => ({ ...r, example: example ? { ref: example.ref, snippet: example.snippet } : null })), health, cost, briefChars, adoption, metrics, versions, list: out };
 }
 
 export function renderDigest(d) {
@@ -581,6 +716,13 @@ export function renderDigest(d) {
     const was = prev?.metrics?.[k];
     L.push(prev ? `| ${k} | ${was ?? '–'} | ${v} | ${typeof was === 'number' ? +(v - was).toFixed(2) : '–'} |` : `| ${k} | ${v} |`);
   }
+  L.push('', `Items: ${sg.items.list.length} (tokensPerItem and minutesPerItem are medians; cost = orchestrator turns that wrote the item + runs whose brief names it) · escapedBugs = ISSUES.md rows marked \`escaped <slug>\`; escapedBugsByFile is an inference (a fix item touching files of an item closed ≤${ESCAPE_DAYS} days before) · boardDrift = \`team-state.mjs drift\` problems in each project's .team/ at mining time`);
+  if (sg.items.byVersion.length) {
+    L.push('', '| Plugin version(s) | Items | Sessions | Median cost-tokens | Median minutes |', '|---|---|---|---|---|');
+    for (const v of sg.items.byVersion) L.push(`| ${v.version} | ${v.items} | ${v.sessions} | ${v.medianCost} | ${v.medianMinutes} |`);
+  }
+  for (const b of sg.board || []) L.push('', `Board ${b.project}: ${b.problems.length ? b.problems.map((p) => `${p.file}:${p.line} ${p.kind} — ${p.text}`).join('; ') : 'in sync'}`);
+  for (const e of sg.items.escapesByFile) L.push(`- escape (inference): fix ${e.fix} touches files of ${e.from}`);
   L.push('', `Adoption: first use ${sg.adoption.firstUse?.slice(0, 10) || '–'} · ${sg.adoption.withTeam}/${sg.adoption.prompts} prompts in ${sg.adoption.sessions} sessions used the team since then`, '');
 
   L.push('## Work inventory (all work sessions)', '', '| Type | Prompts | With team | Sessions | Example |', '|---|---|---|---|---|');

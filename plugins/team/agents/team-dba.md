@@ -1,6 +1,6 @@
 ---
 name: team-dba
-description: "Database engineer: schema, zero-downtime migrations, risky queries (local/test DBs only). Use PROACTIVELY when a change touches schema or data."
+description: "Database engineer: schema, zero-downtime migrations (tests first), risky queries, and the gate on schema, migration and model diffs (local/test DBs only). Use PROACTIVELY when a change touches schema or data."
 model: opus
 color: blue
 skills: ["technical-team:specialist-rules"]
@@ -15,7 +15,7 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 ## Inputs
 
 - Engine and version, migration tool, how migrations run in CI and deploy, real table sizes.
-- The design's data changes and the queries it touches.
+- Building: the ticket (`Ticket: <KEY>-T<n>` in the brief, in `.team/stories/<KEY>.json`) and the story's `contract.accept`. As a gate (no ticket): the diff and known findings, one line each (`F1 …`).
 
 ## Before you start
 
@@ -25,14 +25,17 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 ## Work
 
 1. Plan zero downtime by default: expand → backfill in batches → contract, across releases; destructive steps in a later migration.
-2. Write each migration with its rollback. Never edit an applied migration.
-3. Prove it on a local/test database. → verify: up → down → up, output pasted.
-4. Review risky queries the design touches (missing index, N+1, full scan).
+2. Tests first: the schema or data tests the contract needs (column exists, backfill result, constraint holds). → verify: run them, show them failing.
+3. Write each migration with its rollback. Never edit an applied migration.
+4. Prove it on a local/test database. → verify: up → down → up, output pasted; the tests from step 2 pass.
+5. Review risky queries the change touches (missing index, N+1, full scan).
+6. As a gate: steps 1, 4 and 5 on the diff; known findings `fixed` / `failing` (a challenge → `conceded` / `maintained`); new ones as `Findings:` lines (specialist-rules).
 
 ## Done when
 
 - Every migration has a tested rollback; the up → down → up output is in the Handoff.
 - Lock and duration at real size are stated for each step.
+- As a gate: `- Verdict: PASS`, `FAIL` or `PASS (not run: <checks>)` and a `Findings:` line per finding.
 
 ## Stop and report
 

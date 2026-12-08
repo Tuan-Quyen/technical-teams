@@ -2,6 +2,77 @@
 
 Format: each release lists **Breaking**, **Deprecated**, **Removed**, **Migration** when they apply. Public names and paths are pinned in `tests/contract.json`.
 
+## 0.45.1 — 2026-12-08 (debugger first for every bug; a way to end a story with nothing to fix)
+
+From the first o2o run (`fix I88`): the developer was asked to reproduce, the bug did not reproduce, and the story was stuck `doing` with no way to close it; the orchestrator also spawned the builder with no contract.
+
+### Breaking
+
+- **Debugger first for every bug** (`fix` step 1): it reproduces, proves the cause and names the owner (developer, dba, devops); the developer no longer reproduces or hunts bugs. A fix round's gate findings still go straight to the builder (they carry their test and cause).
+- **No builder before the contract**: the hook refuses a developer / dba / devops spawn with `Ticket:` while the story has no `contract.accept`.
+- **`contract.accept` of a fix** is the regression test of the symptom the user sees, never of a guessed cause.
+
+### Added
+
+- `team-state.mjs drop <KEY> <not-a-bug|wontfix|duplicate>`, on the user's word: open tickets `dropped` (new ticket status), open issues closed, story done. `from-issue` sets `step` and `next` (the debugger).
+- `migrate`: free-word issue types (`feature/gap` → enhancement, `tech-debt` → debt) and lowercase areas (`auth/guide` → `AUTH-GUIDE`) are mapped instead of lost; `reports/` moves to `archive/v1/`.
+
+## 0.45.0 — 2026-12-08 (one flow: agents by trigger, gates from the diff)
+
+Phases 2 and 3 of the "mercenary" refactor: fast, short, fewest bugs. The tier decided who ran before the work was known; now the diff decides, in code.
+
+### Breaking
+
+- **No tiers or lanes**: T0/T1/T2, `--small` and `--tier` are gone. `feature` and `fix` run one flow (run-kit § The flow): contract (`contract.scope`, `contract.accept` acceptance tests, `contract.out`) → ba / designer / architect (+ your OK) / pm only by trigger → the builder writes the tests first and shows them failing → the orchestrator runs build, lint and tests itself → gates once, in parallel, on one diff → one fix batch per round → handoff.
+- **Gates from the diff, in code**: `team-state.mjs triggersFrom()` — security (auth, input, secrets, payment, uploads), dba (schema, migrations, models), qa (screens, routes, APIs, integrations); code-reviewer always. The hook adds them to the story's `gates` after a builder's Handoff (`git diff` + untracked); devops, writer, designer go to `suggest`. `team-state.mjs triggers <files> | --diff` shows them before a brief.
+- **Forcing**: the user's `+security`, `+qa` add a gate, `-qa` puts it in `skip` (never code-reviewer). A gate leaves `gates` only through `skip`. Project config `.team/team.json` (`gates.always`, `never`, `paths` globs), checked on write.
+- **Re-runs**: after a fix batch code-reviewer re-reviews (its PASS counts only at the current round); another gate re-runs only when its last verdict was FAIL or the reviewer asks.
+- **qa** is a gate only when the diff calls it; no `pre-check` mode (the contract's acceptance tests replace it). **debugger** only when the developer cannot reproduce or find the cause.
+- **Gone**: report files `.team/reports/<slug>/*.md` and `templates/reports/` (findings live in the story and the Handoff); compaction (a spec over budget is rewritten by its owner, `team-state.mjs words` checks it); the challenge arbiter (a maintained finding stays open; a spec disagreement goes to its owner or the user); `skills/run-kit/scripts/migrate-ids.mjs`.
+- **Handoff**: gates write one `- Findings:` line per finding (specialist-rules), the orchestrator records them in the story.
+
+### Size
+
+- Orchestrator + run-kit SKILL (always loaded by the lead): 3,907 → 4,162 words (the flow and its triggers now live there). Commands 5,047 → 4,483. Prompt Markdown under `plugins/team/` 27,557 → 26,614 words.
+
+## 0.44.0 — 2026-12-08 (the board is JSON, statuses move on events)
+
+Phase 1 of the "mercenary" refactor. The 0.43 baseline showed the board drifting: the orchestrator wrote item JSON by shell 153 times in 30 days, so the post-write hook never ran and `STATE.md` went stale. Now agents never write a status: hooks move it from what happens.
+
+### Breaking
+
+- **Board source of truth**: `.team/stories/<KEY>.json` (one story = epic: run state, `tickets[]`, `issues[]`) and `.team/backlog.json` (`nextIssue`, `sprint`, issues with no story, risks as `type: risk`). `.team/items/`, `STATE.md` and the hand-written tables are gone; `TASKS.md` (with a **Running** section, the resume point) and `ISSUES.md` are generated views, and a write to them is refused.
+- **Statuses are the hooks'** (`hooks/guard.mjs` → `tools/team-state.mjs`): a builder spawn with `Ticket: <KEY>-T<n>` → `doing` (its issues `in-progress`); Handoff `Status: blocked` → `blocked`; every gate in the story's `gates` with `- Verdict: PASS` at the current `round` and no open blocking finding → tickets `done`, issues `fixed`, the story compacted; `FAIL` → back to `doing`; a commit naming `CART-T2` / `I3` → its hash, an open issue `fixed`. A Write/Edit that changes a status, verdict, `closed` or `commit` is refused (`checkWrite`); so is a shell write to the board.
+- **Handoff**: gates (code-reviewer, security, dba as reviewer, qa) add `- Verdict: PASS | FAIL | PASS (not run: …)`. `PASS (not run)` is not a PASS: on the user's yes, `team-state.mjs accept <KEY> <gate>`.
+- **Briefs**: `Story: <KEY>` replaces `Item: <slug> · Key:`; a builder's brief carries `Ticket:`.
+- **Every code change has a story and a ticket**, a one-line fix too (a one-ticket story, gate `code-reviewer`).
+- **No estimates**: no `Est (d)`, capacity or burn; sprint progress = tickets done / total.
+- **standup**: `team-state.mjs report` (code); pm only on its signals (blocked, stalled 24 h, sprint ended, open risks). `close` = pm's review, then `close-sprint` (`archive/<S>.jsonl`, or `--delete`). `tidy`, the board audit and the `close-item` step are gone.
+- **Evals removed** (`plugins/team/evals/`, `npm run eval*`): low signal for their cost. Code is covered by `npm test`; prompts by dogfooding and the retro miner on real sessions.
+
+### Tools
+
+- `migrate .team` (dry run), then `--write`: items, TASKS.md tickets and ISSUES.md rows become stories and the backlog; closed issues go to `archive/migrated.jsonl`, old files to `archive/v1/`. SessionStart points a ≤0.43 workspace to it.
+- `team-state.mjs` commands: `render`, `check`, `report`, `drift`, `from-issue I<n>`, `accept <KEY> <gate>`, `close-sprint [--delete]`, `migrate`. SessionStart prints commits made elsewhere, stalled tickets and drift.
+- The retro miner reads `stories/<KEY>.json` writes and `Story:` / `Ticket:` brief lines (still `items/` for older sessions).
+
+## 0.43.1 — 2026-12-08 (measure before cutting: outcome metrics and evals, no pipeline change)
+
+Phase 0 of the "mercenary" refactor: the baseline for 0.43.0 must measure outcomes (bugs that escape, board that lies, cost per item), not only process compliance. No pipeline, tier or agent behaviour changes, except one qa triage rule that marks escaped bugs.
+
+### Board
+
+- **`team-state.mjs drift [<.team dir>] [--json]`** (`driftTeam()`): where the board disagrees with `items/*.json` or git right now — `state-stale`, `tickets-mismatch`, `ticket-done-blocker`, `unclosed-item`, `issue-open-committed`, `issue-unknown-hash`, `orphan-issue`. Read-only; exit 1 on drift. Unlike `audit` (closed work the views still show), it measures a board that is wrong.
+- `ISSUES.md` Source `escaped <slug>`: qa (triage) marks a bug in code a closed item changed, from `git log` and `.team/archive/`.
+
+### Retro miner
+
+- Per item: the brief's `Item:` line ties a run, and an orchestrator turn that wrote `items/<slug>.json` ties that turn's cost (split between the items it wrote). An item's state is its last Write, with later Edits replayed on it, or a shell heredoc. New follow-up metrics: `items`, `itemsWithState` (coverage: an item changed by a python one-off has no known state), `bashItemWrites` (shell writes of an item JSON: they skip the post-write hook, so STATE.md goes stale — 153 in 30 days of o2o), `tokensPerItem` and `minutesPerItem` (medians, orchestrator included), `blockingQa` / `blockingReview` / `blockingSecurity` / `blockingDba`, `reopenRatePct`, `escapedBugs` (rows marked `escaped`; hard), `escapedBugsByFile` (a fix item touching files of an item closed ≤14 days before; inference only), `boardDrift` (`drift` on each project's `.team/` at mining time). The digest adds a table per plugin version with item and session counts.
+
+### Evals
+
+- New tag `outcome`, run with `npm run eval:outcome` (1 run per case, no baseline arm, no judge): `outcome-fix-small` (a one-line bug run end to end: the bug is gone from `src/cart.js`, a regression test sits beside the old one) and `outcome-board-sync` (`fix I1` on a board with another open issue and a paused item: STATE.md shows only the paused item, I1 left the open rows, I2 and `CEXP-T1` untouched, the bug fixed). Plugin eval runs no command after the agent, loads no project hook and takes only `EVAL_*` env from a case, so outcomes are graded with `regex` on the final files (`{source: file}`), not with a hidden test. Cost and duration per run come from the eval result (`costUsd`, `durationSeconds`; it has no token counts).
+
 ## 0.43.0 — 2026-12-08 (qa is dev-test: smoke per fix, one E2E per feature; unused method skills removed)
 
 From real usage (o2o mobile): qa was 34% of specialist cost; fixes were tested like features (every AC, "design tests to find bugs", the area around the fix, UX), and out-of-scope findings opened extra fix rounds. Full-flow E2E did catch screen-transition bugs, so it stays — once, at feature level. Comprehensive testing moves to a separate on-demand plugin (`tester-teams`, its own `.tester/` workspace).

@@ -1,6 +1,6 @@
 ---
 name: plan
-description: "The team's planning method: solution design that fits the real code, ADRs, the implementation plan, ticket breakdown that passes the ticket check (slices, estimates, owners, files, dependencies, parallel groups, milestones), and sprint planning from a goal or epic to a committed sprint (who takes part in each step, priority from ba and qa, capacity fit, critical path, risks, standup, sprint close). architect loads it for a non-trivial design; pm for tickets, a sprint, a standup or a close; the orchestrator for `standup plan`."
+description: "The team's planning method: solution design that fits the real code, ADRs, the implementation plan, ticket breakdown that passes the plan check (slices, owners, files, dependencies, parallel groups, milestones), and sprint planning from a goal or epic to a committed sprint (who takes part in each step, priority from ba and qa, goal fit, critical path, risks, standup signals, sprint close). architect loads it for a non-trivial design; pm for tickets, a sprint, standup signals or a close; the orchestrator for `standup plan`."
 ---
 
 # plan — a design that fits, tickets that run in parallel, a sprint the team can finish
@@ -9,7 +9,7 @@ A plan is good when the developer needs no second design pass, parallel tickets 
 
 ## When to load
 
-architect, for a non-trivial design or an ADR; pm, for a ticket breakdown, a sprint plan, a standup or a sprint close; the orchestrator, for `/technical-team:standup plan` (it runs `references/sprint.md` and spawns the roles).
+architect, for a non-trivial design or an ADR; pm, for a ticket breakdown, a sprint plan, standup signals or a sprint close; the orchestrator, for `/technical-team:standup plan` (it runs `references/sprint.md` and spawns the roles).
 
 ## Principles
 
@@ -34,7 +34,7 @@ Test: is there a smaller option, and does the design say why it lost?
 
 **architect owns the design; pm owns the tickets.**
 
-- architect: `.team/system-design/<slug>.md`, ADRs, `ARCHITECTURE.md` (links ADRs, never copies them). pm: `.team/TASKS.md`.
+- architect: `.team/system-design/<slug>.md`, ADRs, `ARCHITECTURE.md` (links ADRs, never copies them). pm: the tickets in `.team/stories/<KEY>.json`, the sprint and risks in `.team/backlog.json`.
 - Neither changes the other's file, nor the requirements: a conflict goes back to its owner.
 - Parallel tickets touch disjoint files; shared touch points go in one early ticket.
 
@@ -44,27 +44,27 @@ Test: could two tickets of one group ever write the same file?
 
 **A plan is ready when its rules pass, not when it reads well.**
 
-- Each plan step and ticket names its files and ACs; the ticket rules below are checked in code each time `TASKS.md` is saved.
-- pm marks a ticket `done` only with its gate evidence, never because a brief says so.
+- Each plan step and ticket names its files and ACs; the plan rules below are checked in code each time a story is saved (`team-state.mjs check`).
+- Statuses move on events (the hooks): pm never writes one.
 
-Test: would the ticket check print nothing?
+Test: would the plan check print nothing?
 
 ### 5. The user commits the sprint
 
 **pm proposes a sprint; it opens only on the user's OK, and nothing builds from it.**
 
-- Show goal, dates, capacity, committed tickets, what did not fit, critical path, risks and open questions; then wait. Each committed item then runs its own pipeline.
+- Show goal, dates, committed tickets, what did not fit, critical path, risks and open questions; then wait. Each committed story then runs its own pipeline.
 
 Test: is the user's OK on the committed scope recorded before the sprint opened?
 
-### 6. Priority from its owner, capacity in real days
+### 6. Priority from its owner, scope from the goal
 
-**pm orders by priority, never sets it; summed `Est (d)` ≤ capacity, never shrink an estimate to fit.**
+**pm orders by priority, never sets it; the sprint holds what its goal needs, no estimates.**
 
-- Stories: ba's Must / Should / Could (the user decides). Issues: P1 / P2 / P3 set by pm in triage, from qa's severity and ba's impact. No priority → ask its owner.
-- Fill Must, then Should, then Could, in dependency order; cuts listed by ID. Must alone over capacity → the user cuts or raises capacity.
+- Requirements: ba's Must / Should / Could (the user decides). Issues: P1 / P2 / P3 set by pm in triage, from qa's severity and ba's impact. No priority → ask its owner.
+- Fill Must, then Should, then Could, in dependency order; cuts listed by ID. Must alone more than the sprint can carry (the last sprint's done count, or the user's word) → the user cuts or lengthens it.
 
-Test: does committed ≤ capacity hold with every estimate unchanged, and does each rank trace to a requirement or issue row?
+Test: does every committed ticket serve the goal, and does each rank trace to a requirement or issue?
 
 ## Method
 
@@ -72,19 +72,19 @@ Test: does committed ≤ capacity hold with every estimate unchanged, and does e
 requirements (ba) + frontend design (designer)
    │
    ▼
-architect: read code → drivers → options → design + contracts → implementation plan (→ ADR)
+architect: read code → drivers → options → design + contracts → implementation plan (→ ADR) → user OK
    │                                        └─ schema/data change → dba writes "Data and migrations"
    ▼
-pm: one ticket per plan step → groups by dependency and files → TASKS.md (code-checked on save)
+pm (3+ tickets or a sprint): one ticket per plan step → groups by dependency and files → stories/<KEY>.json (code-checked on save)
    │
    ▼
-pm: sprint — priority (ba, qa) + capacity → committed scope → user OK → board
+pm: sprint — priority (ba, qa) + goal → committed scope → user OK → backlog.json
    │
    ▼
-qa pre-check reviews the ACs (T2) → developer builds
+developer: acceptance tests first, shown failing → code
 ```
 
-Design steps and ADRs: `references/solution-design.md`. Tickets: `references/tickets.md`. Sprint steps, who takes part, the board, standup and close: `references/sprint.md`.
+Design steps and ADRs: `references/solution-design.md`. Tickets: `references/tickets.md`. Sprint steps, who takes part, risks, standup signals and close: `references/sprint.md`.
 
 ## Done when
 
@@ -96,24 +96,23 @@ Design steps and ADRs: `references/solution-design.md`. Tickets: `references/tic
 - The chosen option names its trade-off; at least one rejected alternative says why not.
 - Risks have a mitigation or an owner; anything you could not verify is marked `unverified`.
 - A schema or data change has dba's "Data and migrations" rows (expand → backfill → contract, rollback).
-- It fits the template Budget (≤ 200 lines; a big item → one file per milestone).
+- It fits the template Budget (≤ 200 lines; a big story → one file per milestone).
 
-### The tickets are ready when (the ticket check on `TASKS.md` checks the first six in code)
+### The tickets are ready when (schema and plan check on save check the first five in code)
 
 | Rule | Code check |
 |---|---|
-| IDs `<KEY>-T<n>` with the item key of the section heading, unique | `id-format`, `unique-id` |
-| owner is `developer`, `dba` or `devops` | `role` |
-| every ticket has files and ACs | `files`, `acs` |
-| every ticket has an estimate in days of real work above 0 and at most 2, in 0.5-day steps | `estimate`, `estimate-split` |
-| dependencies exist, are not the ticket itself, sit in the same or an earlier milestone, and form no cycle | `unknown-dependency`, `self-dependency`, `dependency-order`, `cycle` |
-| tickets on one `Parallel groups:` segment (`A ∥ B`) have disjoint files (case-insensitive; a directory contains everything under it) and do not depend on each other | `file-overlap`, `dependency-order`, `unknown-ticket` |
-| one ticket ≈ one plan step; summary ≤ 12 words a user can read | pm's judgment |
+| IDs `<KEY>-T<n>` with the story key, unique; new tickets `todo`; title ≤ 8 words | schema (write refused) |
+| owner is `developer`, `dba` or `devops` | schema (write refused) |
+| every open ticket has files | `files` |
+| dependencies exist, are not the ticket itself, and form no cycle | `unknown-dependency`, `self-dependency`, `cycle` |
+| tickets with one `group` have disjoint files (case-insensitive; a directory contains everything under it) and do not depend on each other | `file-overlap`, `dependency-order` |
+| every ticket has ACs; one ticket ≈ one plan step; a title a user can read; dependencies in the same or an earlier milestone | pm's judgment |
 
 ### The sprint is ready when
 
-- Goal, start and end dates, capacity, committed and done days are on the board; committed ≤ capacity.
-- Every Must is in, or the user was told why not; cuts listed by ID; every committed ticket has an owner role, an estimate, its ACs and its priority source.
+- `sprint` in `backlog.json` has id, goal, start and end; every committed ticket has `sprint: S<n>`.
+- Every Must is in, or the user was told why not; cuts listed by ID; every committed ticket has an owner role, its ACs and its priority source.
 - Critical path and risks (each with a source) were shown; the user's OK is recorded.
 
 ## References
@@ -123,5 +122,5 @@ Under `${CLAUDE_PLUGIN_ROOT}/skills/plan/references/`:
 | File | Read when |
 |---|---|
 | `solution-design.md` | architect: drivers, options and trade-off, contracts, data and migrations, risks, the implementation plan; when a decision needs an ADR, writing and superseding one |
-| `tickets.md` | pm: plan steps → tickets, slicing and estimating, dependencies, groups, milestones, the ticket check |
-| `sprint.md` | orchestrator and pm: the sprint steps and who takes part, capacity fit, critical path; pm: sprint fields, risks and blockers, status updates, the standup report, closing a sprint |
+| `tickets.md` | pm: plan steps → tickets, slicing, dependencies, groups, milestones, the plan check |
+| `sprint.md` | orchestrator and pm: the sprint steps and who takes part, goal fit, critical path; pm: sprint fields, risks and blockers, standup signals, closing a sprint |

@@ -2,7 +2,7 @@
 
 Status: draft | confirmed
 
-> **Budget:** ≤ 150 lines per item. ACs with concrete values; answered questions become ACs or facts and leave **Open questions**. Change → rewrite the section.
+> **Budget:** ≤ 150 lines per story. ACs with concrete values; answered questions become ACs or facts and leave **Open questions**. Change → rewrite the section.
 
 ## Goal
 <whose problem; what improves>

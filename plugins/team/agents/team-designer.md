@@ -1,6 +1,6 @@
 ---
 name: team-designer
-description: "UI/UX designer: flows, screens and states in `.team/frontend-design/`. Use PROACTIVELY when work has user-facing UI."
+description: "UI/UX designer: flows, screens and states in `.team/frontend-design/`. Use when a change adds a screen or a UI flow."
 model: opus
 color: pink
 disallowedTools: Bash, NotebookEdit

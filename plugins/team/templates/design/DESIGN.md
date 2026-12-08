@@ -1,6 +1,6 @@
 # Design system
 
-> Owner: **team-designer**. UI rules for every screen; per-item screens in `frontend-design/<slug>.md`.
+> Owner: **team-designer**. UI rules for every screen; per-story screens in `frontend-design/<slug>.md`.
 > **Budget:** ≤ 150 lines. Tables; no per-screen detail; change → rewrite in place.
 
 ## Foundations

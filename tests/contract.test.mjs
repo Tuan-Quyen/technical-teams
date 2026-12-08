@@ -23,8 +23,8 @@ const allDocs = ['agents', 'commands', 'skills', 'templates'].flatMap(docs).join
 const V031_ENTRY = ['feature', 'fix', 'infra', 'new', 'release', 'review', 'run', 'test'];
 const V031_AGENTS = ['architect', 'ba', 'code-reviewer', 'dba', 'debugger', 'designer', 'developer', 'devops',
   'orchestrator', 'pm', 'qa', 'security', 'writer'].map((a) => `team-${a}`);
-const V031_WORKSPACE = ['.team/STATE.md', '.team/TASKS.md', '.team/PRODUCT.md', '.team/ARCHITECTURE.md',
-  '.team/requirements/', '.team/system-design/', '.team/frontend-design/', '.team/adr/', '.team/reports/', '.team/archive/'];
+const V031_WORKSPACE = ['.team/TASKS.md', '.team/PRODUCT.md', '.team/ARCHITECTURE.md',
+  '.team/requirements/', '.team/system-design/', '.team/frontend-design/', '.team/adr/', '.team/archive/'];
 
 function checkSection(name, frozen, section, resolves) {
   for (const id of frozen) {
@@ -61,10 +61,11 @@ test('contract: every 0.31.0 agent name resolves', () => {
   checkSection('agent', V031_AGENTS, contract.agents, (id) => exists(`agents/${id}.md`));
 });
 
-test('contract: every 0.31.0 .team/ path is still documented, and STATE.md stays the resume point', () => {
+test('contract: every 0.31.0 .team/ path is still documented, and TASKS.md is the resume point', () => {
   checkSection('workspace path', V031_WORKSPACE, contract.workspace, (p) => allDocs.includes(p));
   const run = exists('commands/run.md') ? read(path.join(ROOT, 'commands/run.md')) : read(path.join(ROOT, 'skills/run/SKILL.md'));
-  assert.match(run + allDocs, /\.team\/STATE\.md/, 'the resume entry point is documented');
+  assert.match(run, /TASKS\.md/, 'run resumes from TASKS.md');
+  for (const p of ['.team/stories/', '.team/backlog.json']) assert.ok(allDocs.includes(p), `${p} is documented`);
 });
 
 test('contract: handoff keeps its Status values and Evidence field', () => {

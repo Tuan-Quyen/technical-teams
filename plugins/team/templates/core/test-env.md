@@ -33,7 +33,7 @@ Data other sessions rely on: change or reset it only after checking here, and no
 
 | Fixture | Must stay | Held by | Since |
 |---|---|---|---|
-| <record id> | <status or values it must keep> | <item or session> | <YYYY-MM-DD> |
+| <record id> | <status or values it must keep> | <story KEY or session> | <YYYY-MM-DD> |
 
 ## Seeds (local/test database only)
 

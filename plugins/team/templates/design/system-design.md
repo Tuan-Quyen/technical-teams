@@ -2,7 +2,7 @@
 
 Status: draft | approved
 
-> **Budget:** ≤ 200 lines per item. Contracts, not code walk-throughs — cite `file:symbol`, never copy constants. Big work → one file per milestone (`<slug>-m2.md`). Change → rewrite the section.
+> **Budget:** ≤ 200 lines per story. Contracts, not code walk-throughs — cite `file:symbol`, never copy constants. Big work → one file per milestone (`<slug>-m2.md`). Change → rewrite the section.
 
 ## Approach
 <how the change fits the system, in a few sentences>

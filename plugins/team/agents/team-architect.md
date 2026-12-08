@@ -1,6 +1,6 @@
 ---
 name: team-architect
-description: "Software architect: system design, ADRs, `ARCHITECTURE.md`. Use PROACTIVELY for feature design, stack choice and design decisions."
+description: "Software architect: system design and implementation plan the user approves, ADRs, `ARCHITECTURE.md`. Use when a change adds a contract or module or changes the structure, and for stack choice and ADRs."
 model: opus
 color: blue
 disallowedTools: Bash, NotebookEdit
@@ -15,7 +15,7 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 
 ## Inputs
 
-- The requirements, the frontend design, `ARCHITECTURE.md`, `.team/adr/`.
+- The story's `contract`, the requirements and frontend design if any, `ARCHITECTURE.md`, `.team/adr/`.
 - The code the change touches — the real code, not your guess of it.
 
 ## Before you start
@@ -33,7 +33,7 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 
 ## Done when
 
-- Every AC maps to a component and a plan step.
+- Every AC (each `contract.accept` test) maps to a component and a plan step.
 - Contracts are written out; the chosen option names its trade-off.
 - Anything you could not verify is marked `unverified`.
 
@@ -41,6 +41,7 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 
 - A requirement is missing or contradicts the code → `needs-input`, for ba.
 - A choice only the user can make (stack, cost, lock-in) → `needs-input` with options and your recommendation.
+- Plan done → `Next: user` — approve it; nothing is built before.
 
 ## Writes
 

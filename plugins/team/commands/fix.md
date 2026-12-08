@@ -1,6 +1,6 @@
 ---
-description: "Fix a bug by tier: debugger → developer → review → qa smoke (T2 adds security and reports); a bug in a board ticket tracks that ticket's status"
-argument-hint: "<bug, error message, failing test, issue ID (I3) or ticket ID (CART-T3)> [--tier T1|T2]"
+description: "Fix a bug: debugger reproduces and proves the cause → contract (the regression test of the symptom) → the owner (developer, dba, devops) fixes, test first → checks → code-reviewer ∥ the gates the diff calls for (qa smoke, security, dba) → fix rounds; every fix is a ticket on the board"
+argument-hint: "<bug, error message, failing test, issue ID (I3) or ticket ID (CART-T3)> [+<gate>] [-<gate>]"
 ---
 
 # /technical-team:fix
@@ -9,34 +9,35 @@ Fix this bug with the technical team:
 
 $ARGUMENTS
 
-Load `technical-team:run-kit` and run this per its §2 *Running a pipeline*.
+Load `technical-team:run-kit` and run this per its §2 *Running a pipeline* and § The flow.
 
 ## When to use
 
 - A bug, an error, a failing test, wrong behaviour. Empty request → ask for the bug or symptom, then stop.
-- **Tier**: T1 or T2 (run-kit §2). Below T2 no gate writes a report file: the debugger's brief says `Write: –` and its reproduction and root cause stay in its handoff; pass them to the next briefs verbatim.
-- **Board ticket** — the request names a ticket (`CART-T3`), or step 1's root cause lies in the `Files` of a ticket on `.team/TASKS.md` → set the item's `ticket` to its ID: it is the fix's ticket in step 3, and the item's `tickets` tracks it (a `done` ticket goes back to `doing` until this fix passes). The bug is in an open item's ticket → no new item: it is that item's finding, fixed by its own loop.
+- **Story** — `I<n>` → run-kit §2 *Issue ID*. The bug lies in a ticket of an open story (named, `CART-T3`, or the cause found in its `files`) → no new story: it is that story's finding, fixed by its own loop. Otherwise a one-ticket story (`<KEY>-T1`); its owner is the one the debugger names (developer, dba for data, devops for infra).
+- `+<gate>` / `-<gate>` in `$ARGUMENTS` → the story's `gates` / `skip` (§ The flow 5; never `-code-reviewer`).
 
 ## As a step
 
 | Mode | Parent step | Runs | Hands back |
 |---|---|---|---|
-| `findings` | the review/test loop of `feature`, `new`, `infra` and this command | step 3 only, for the parent item's open blocking findings as one batch (run-kit `qa-loop.md`): one developer (devops for infra) per owner ticket, each finding's test is its regression test, the finding lines; no debugger, no step 2 | `round` + 1, each finding `fixed` or `challenged`; the parent's next `review` and `test` gates re-check them |
-| `symptom` | a parent step meets a failure with an unclear cause, or a `stalled` finding the user sent to the debugger | steps 1–3 for that symptom in the parent item | as `findings` |
+| `findings` | the fix rounds of `feature`, `new`, `infra` and this command | step 3 only, for the parent story's open blocking findings as one batch (run-kit `qa-loop.md`): a finding already has its test and cause, so no debugger; one developer (devops for infra) per owner ticket, the finding lines | `round` + 1 after the batch, each finding `fixed` or `challenged`; the parent re-runs its checks and gates |
+| `symptom` | a parent step meets a failure with an unclear cause, or a `stalled` finding the user sent to the debugger | steps 1–3 for that symptom in the parent story | as `findings` |
 
 ## Steps
 
 | # | Step | Agent | Gate / verify |
 |---|---|---|---|
-| 1 | Root cause | `technical-team:team-debugger` with the full symptom (error text, stack trace, failing command, environment) | a reproduction and a root cause with `file:line`. The user only asked for the cause → stop here and report |
-| 2 | Confirm | – | several fix options, or risk to shared code, data or security → show the user and wait |
-| 3 | Fix | `technical-team:team-developer` with the root cause (`technical-team:team-dba` for data fixes) | first the regression test, failing; then the fix; Evidence shows it failing before and passing after |
-| 4 | Review | `review` (as a step: gate); ∥ security if the bug is security-related or T2 | PASS, or blocking findings → `fix` (as a step: findings) |
-| 5 | Verify | `test` (as a step: smoke): the screen or function the bug names, its regression test, the related suite | PASS, or blocking findings → `fix` (as a step: findings), then 4 and 5 again |
-| 6 | Close | orchestrator §6 | the report gives the root cause in one paragraph |
+| 1 | Reproduce and root cause | `technical-team:team-debugger` with the full symptom (error text, stack trace, failing command, environment) | smallest repro, the cause at `file:line`, the owner. No bug (cannot reproduce, the premise is wrong) → ask the user: drop (`team-state.mjs drop <KEY> not-a-bug`), keep open, or more information. The user only asked for the cause → report and stop |
+| 2 | Contract | – (`contract.accept` = the regression test of the symptom the user sees, from the debugger's repro; `scope`, `out`) | shown to the user in one line |
+| 3 | Fix | the owner the debugger named: `technical-team:team-developer`, `team-dba` (data), `team-devops` (infra), with the root cause | Evidence shows the regression test failing before and passing after. Several fix options, or risk to shared code, data or security → the user decides |
+| 4 | Checks | – (the orchestrator runs build, lint, tests) | green; red → back to the owner with the output |
+| 5 | Gates, in parallel | `review` (as a step: gate) ∥ `test` (as a step: smoke) when `qa` is in `gates` | each gate's `Verdict:` line |
+| 6 | Fix rounds | `fix` (as a step: findings), then 4 and the gates that must re-run | no open blocking finding, or the user's answer at the cap |
+| 7 | Handoff | the story's `suggest`, then orchestrator §6 | the report gives the root cause in one paragraph |
 
 ## Done when
 
-- The regression test fails on the unfixed code and passes after; review and qa PASS; the item is closed per orchestrator §6.
-- With a ticket: the item's `tickets` shows it `done` after PASS.
-- As a step: the batch's findings are `fixed` or `challenged` in the parent item.
+- The regression test fails on the unfixed code and passes after; every gate in `gates` PASS (the hook closes the ticket, its issue and the story); orchestrator §6 is done.
+- Or the debugger found no bug and the user dropped the story (`team-state.mjs drop`).
+- As a step: the batch's findings are `fixed` or `challenged` in the parent story.

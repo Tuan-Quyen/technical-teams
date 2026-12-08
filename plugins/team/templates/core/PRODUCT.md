@@ -1,6 +1,6 @@
 # Product
 
-> Owner: **team-ba**. The product's current truth: a closed item's requirements merge here; delete rows no longer true.
+> Owner: **team-ba**. The product's current truth: a closed story's requirements merge here; delete rows no longer true.
 > Basis: **C** confirmed by the user · **E** evidenced (file:line, doc) · **A** assumption.
 > **Budget:** ≤ 150 lines. One row per rule; no history.
 

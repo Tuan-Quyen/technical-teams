@@ -1,44 +1,40 @@
-# Sprint planning and the task board
+# Sprint planning and risks
 
-> Used by: orchestrator, pm · Read when: `standup plan`, a sprint plan, standup or sprint close
+> Used by: orchestrator, pm · Read when: `standup plan`, a sprint plan, standup signals or sprint close
 
-Output: the Sprints, Risks and Status report sections of `.team/TASKS.md` from `templates/core/TASKS.md`.
+Output: `backlog.json` `sprint` and risks, the tickets' `sprint` (run-kit `workspace.md` § Sprint). `TASKS.md` and `ISSUES.md` are generated from them.
 
 ## Steps and who takes part
 
 | # | Step | Who | Input → output | Gate |
 |---|---|---|---|---|
-| 1 | Goal | user (orchestrator asks) | goal or epic, length, capacity → one-line goal; else the board's settings, default 1 week · 5d | goal stated |
-| 2 | Backlog | orchestrator | open items (`STATE.md`), `todo` tickets on the board, `ISSUES.md` P1/P2 rows not in an item → candidate list | – |
-| 3 | Spec the new epic | ba (+ designer for UI) | a goal or epic with no requirements → open its item and run `feature` steps 1–2 at T2: stories with Must / Should / Could and ACs | ba's questions → the user |
-| 4 | Unknowns | architect (+ dba for schema) | new contract, data or stack → `feature` step 3: design and plan steps; an unknown too big to plan → a spike ticket (≤ 1d) and a risk | user OK on the design |
-| 5 | Breakdown | pm (`tickets.md`) | `feature` step 4: plan steps → tickets with owner, files, deps, `Est (d)`, ACs; a candidate with no plan (T1 item, issue) → one ticket | the ticket check printed on save: clean |
-| 6 | Fit | pm | tickets + priority + capacity → committed scope, not-fit list, critical path, risks | SKILL.md Principle 6 |
-| 7 | Commit | user | the plan shown → OK: sprint opens on the board; items wait at step 5 of their pipeline | SKILL.md Principle 5 |
+| 1 | Goal | user (orchestrator asks) | goal or epic, length → one-line goal; default 1 week | goal stated |
+| 2 | Backlog | orchestrator | `team-state.mjs report` (open stories, `todo` tickets), open P1/P2 issues in `backlog.json` → candidate list | – |
+| 3 | Spec the new epic | ba (+ designer for UI) | a goal or epic with no requirements → open its story with a contract, run ba (+ designer) of the flow (run-kit § The flow 2): stories with Must / Should / Could and ACs | ba's questions → the user |
+| 4 | Unknowns | architect (+ dba for schema) | new contract, data or stack → the flow's architect step: design and plan steps; an unknown too big to plan → a spike ticket and a risk | user OK on the design |
+| 5 | Breakdown | pm (`tickets.md`) | plan steps → tickets with owner, files, depends, ACs | the plan check printed on save: clean |
+| 6 | Fit | pm | tickets + priority + goal → committed scope, not-fit list, critical path, risks | SKILL.md Principle 6 |
+| 7 | Commit | user | the plan shown → OK: committed backlog issues become stories (`from-issue`), pm writes the sprint; stories wait before their build (run-kit § The flow 3) | SKILL.md Principle 5 |
 
-- **Who does the work** — ticket owners are `developer`, `dba` or `devops` only (`tickets.md`). Requirements, design, review, security, qa and docs are pipeline steps of the item, not tickets: their roles join when the item runs.
-- **Critical path** — the longest chain of `Depends on` in summed days; it sets the earliest finish. Longer than the sprint → a risk.
-- **Issues** — a P1/P2 row enters the sprint as its item (`fix I<n>` or `feature I<n>`) with one ticket estimate; qa keeps the row, pm its priority.
-- After the OK, `/technical-team:run` or the item's command builds; a sprint never holds back a pipeline step.
+- **Who does the work** — ticket owners are `developer`, `dba` or `devops` only (`tickets.md`). Requirements, design, review, security, qa and docs are pipeline steps of the story, not tickets: their roles join when the story runs.
+- **Critical path** — the longest chain of `depends` in tickets; longer than the sprint can carry → a risk.
+- **Issues** — a P1/P2 issue enters the sprint as its story (`from-issue I<n>` → ticket `I<n>-T1`); qa keeps the issue, pm its priority.
+- After the OK, `/technical-team:run` or the story's command builds; a sprint never holds back a pipeline step.
 
 ## Sprints
 
-- Time-boxed: a start and end date, a goal (one line) and capacity in days of real work. Length and capacity come from the brief, else the board, else 1 week · 5d; dates from the brief's date, never guessed.
-- Planning: SKILL.md Principle 6 (priority, then dependency order, while summed `Est (d)` ≤ capacity); the rest go into the next sprint. A sprint never holds back a pipeline step: work that runs early moves into the sprint it ran in.
-- Close: committed vs done days, unfinished tickets carried over by ID, one line under `Closed:`; then open the next sprint.
+- `sprint.current` / `sprint.next`: `{id: S<n>, goal, start, end}`; dates from the brief's date, never guessed. A committed ticket has `sprint: S<n>`.
+- Progress = tickets done / tickets in the sprint (`report`); no estimates.
+- Planning: SKILL.md Principle 6; the rest go into the next sprint. Work that runs early moves into the sprint it ran in.
+- Close: pm's review (committed vs done tickets, carry-over by ID; unfinished tickets get the next sprint), then `team-state.mjs close-sprint .team` archives the done stories and closed issues and makes `next` current.
 
 ## Risks and blockers
 
-- A risk is a thing that may happen and hurt the plan (a contract not pinned, a migration on a big table, an unknown API, a ticket over its estimate, a critical path longer than the sprint); each has likelihood, impact, an owner role, a mitigation and its source. No source → not a risk.
-- A blocker is a ticket that cannot move now: `blocked` with the reason and who unblocks it. A risk that happens becomes a blocker or an issue.
-- Open findings, `waiting-for-user` items and `.team/ISSUES.md` rows of severity blocker/critical are sources; cite them, never copy their detail.
+- A risk is a thing that may happen and hurt the plan (a contract not pinned, a migration on a big table, an unknown API, a critical path longer than the sprint): an issue `type: risk` in `backlog.json`, `severity` for its impact, `desc` with likelihood, owner role and mitigation, `source`. No source → not a risk. New ID from `nextIssue`, raised in the same write.
+- A blocker is a ticket the hooks set `blocked` (its builder's Handoff); pm names the reason and who unblocks it. A risk that happens becomes a blocker or a bug for qa.
+- Open findings, open questions and blocker/critical issues are sources; cite them, never copy their detail.
 
-## Status updates
+## Signals (standup)
 
-- Live ticket status lives in the items (`STATE.md` § Tickets), derived from their findings; `TASKS.md` never holds it. Read it for the report and the burn; never write it.
-- `Agent time` from measured time a brief gives, else `–`.
-
-## Status report (standup)
-
-- On a standup brief only. Read `STATE.md`, `items/*.json`, `ISSUES.md` and the board; replace the Status report section; every line cites a ticket, item, issue or risk ID.
-- Burn = summed `Est (d)` of done tickets of committed days in the current sprint; on track or at risk with the reason.
+- pm runs only on the `report` signals: blocked, stalled, sprint ended, open risks. Each gets an action or owner in pm's handoff; no status report is written anywhere.
+- Statuses are the hooks'; pm reads them, never writes one.
