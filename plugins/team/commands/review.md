@@ -18,7 +18,7 @@ Load `technical-team:run-kit` and run this per its §2 *Running a pipeline*. Slu
 
 | Mode | Parent step | Runs | Hands back |
 |---|---|---|---|
-| `gate` | `feature` 7, `fix` 5, `infra` 3 | step 2 on the parent item's diff; each brief carries the item's tier and its known findings of that reviewer; security and dba as the parent step says; no skeptics, no step 3–4 | the verdict (`verdicts.review`) and findings in the parent item; FAIL → the parent's `fix` (findings) |
+| `gate` | `feature` 7, `fix` 4, `infra` 3 | step 2 on the parent item's diff; each brief carries the item's tier and its known findings of that reviewer; security and dba as the parent step says; no skeptics, no step 3–4 | the verdict (`verdicts.review`) and findings in the parent item; FAIL → the parent's `fix` (findings) |
 
 ## Steps
 

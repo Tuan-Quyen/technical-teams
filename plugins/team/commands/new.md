@@ -1,5 +1,5 @@
 ---
-description: "New project from an idea or PRD: ba → architect ∥ designer → pm milestones → each milestone like a feature (qa pre-check first) → release check"
+description: "New project from an idea or PRD: ba → architect ∥ designer → pm milestones → each milestone like a feature (qa pre-check first, one E2E run when done) → release check"
 argument-hint: "<idea | path/to/PRD> (empty = resume)"
 ---
 
@@ -23,7 +23,7 @@ Load `technical-team:run-kit` and run this per its §2 *Running a pipeline*.
 | 1 | Requirements | `technical-team:team-ba` → `.team/PRODUCT.md` and the MVP `.team/requirements/<slug>.md` | show its questions to the user and wait |
 | 2 | Stack + design | in parallel: `technical-team:team-architect` proposes 2–3 options with one recommended for each stack choice the user left open (a stack the user named is a decision: record it in an ADR), writes `ARCHITECTURE.md` and the ADRs (numbers from the orchestrator); `technical-team:team-designer` (if there is UI) writes `frontend-design/DESIGN.md` and the MVP screen spec `frontend-design/<slug>.md` | show the user and wait for the stack choice |
 | 3 | Plan | `technical-team:team-architect` → `.team/system-design/<slug>.md`; `technical-team:team-pm` → tickets in `TASKS.md` grouped by milestone (`<KEY>-M1` = walking skeleton: build, lint, test runner, one end-to-end slice) | the ticket check printed when `TASKS.md` is saved: clean; show the milestones and wait for OK |
-| 4 | Build, per milestone | steps 5–8 of `${CLAUDE_PLUGIN_ROOT}/commands/feature.md`: `test` (as a step: pre-check) → build (`technical-team:team-developer`) → [`review` (as a step: gate) → `test` (as a step: gate) → `fix` (as a step: findings)]* | review and test PASS; show what works and how to run it; wait for OK |
+| 4 | Build, per milestone | steps 5–8 of `${CLAUDE_PLUGIN_ROOT}/commands/feature.md`: `test` (as a step: pre-check) → build (`technical-team:team-developer`) → [`review` (as a step: gate) → `test` (as a step: feature) → `fix` (as a step: findings)]* | review and test PASS; show what works and how to run it; wait for OK |
 | 5 | Ship | `infra` (as a step: ship) adds CI and run/deploy files; `technical-team:team-writer` writes the README; then `release` (as a step: gate) with version `0.1.0` | release GO / NO-GO |
 | 6 | Close | orchestrator §6 | the owner's closing call |
 

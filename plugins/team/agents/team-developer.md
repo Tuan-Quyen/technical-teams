@@ -14,13 +14,13 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 
 ## Inputs
 
-- The ticket, its ACs, the RTM conditions qa mapped to it (`.team/reports/<slug>/qa.md`, when the brief names it), and the design or the debugger's root cause.
+- The ticket, its ACs, and the design or the debugger's root cause.
 - Finding IDs (`F1`) in the brief = a fix round's scope.
 
 ## Before you start
 
 - Understand before typing. A finding you can show is wrong → challenge it (specialist-rules), never code around it.
-- Non-trivial ticket or fix → load `technical-team:development-process`.
+- A fix: first a regression test that fails on the unfixed code, then the fix.
 
 ## Work
 
@@ -32,7 +32,7 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 
 ## Done when
 
-- The Handoff Evidence has real summary lines, not claims: build · lint · unit/component tests · tests added or changed · RTM self-check (condition → test or check, result) · known limits and untested scenarios.
+- The Handoff Evidence has real summary lines, not claims: build · lint · unit/component tests · tests added or changed · AC self-check (AC → test or check, result) · known limits and untested scenarios.
 
 ## Stop and report
 

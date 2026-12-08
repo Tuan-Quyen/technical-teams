@@ -40,8 +40,8 @@ plugins/team/
 ├── commands/    run, triage, standup, retrospect + 7 pipelines (feature fix review test infra release new)
 ├── skills/      run-kit (orchestrator's reference, + scripts/migrate-ids.mjs) · specialist-rules (shared rules +
 │                Handoff, preloaded by every specialist via `skills:`) · method
-│                skills: business-analysis, plan,
-│                development-process, test-process,
+│                skills: plan, test-process (qa modes,
+│                test state + data patching),
 │                retrospect (+ scripts/retro-miner.mjs, transcript miner)
 ├── hooks/       hooks.json → guard.mjs (deterministic rule enforcement)
 ├── tools/       team-state.mjs (item JSON schema, STATE.md view, migrate, audit, ticket check) —
@@ -54,6 +54,7 @@ How the pieces connect (each needs several files to see):
 - **Orchestrator → pipeline → specialists.** A command (or `team-orchestrator` as main agent) classifies the request, picks a lane by **tier** (T0 `--small`, T1 default, T2 for new flows/contracts/auth/payments/migrations/data deletion) and spawns specialists. Orchestrator must run in the main session — subagents cannot spawn subagents.
 - **State lives in the target project's `.team/items/<slug>.json`.** `STATE.md` is generated from it by `tools/team-state.mjs` (via the post-write hook); nobody hand-writes it. Resume = `/technical-team:run` with no args.
 - **One path.** Every pipeline runs inline: the orchestrating session spawns each specialist (no Workflow-tool scripts). The QA-Fix loop is `skills/run-kit/references/qa-loop.md`: one `round` counter for review + qa, the user asked at the cap (`ROUND_CAP` in `team-state.mjs`).
+- **QA is dev-test.** A fix → smoke of the screen or function it names; a `feature` T1/T2 item or `new` milestone → one E2E run when done; T0 → no qa; `/test` → the item's ACs only. Tier picks who gates, not test depth. Comprehensive testing (exploratory, UX/a11y, test plans, wide regression) belongs to a separate plugin (`tester-teams`, its own `.tester/` workspace): do not add it back here.
 - **A rule lives with the agent that executes it.** How qa, code-reviewer, security and developer find, report and fix is in their own agent files; a brief (run-kit §3) carries only item data and the user's decisions, and points to files instead of restating them.
 - **Hook = only the rules that need code.** `guard.mjs` applies only to `technical-team:team-*` specialists (never the orchestrator or user session): blocks `git commit`/`push` and rejects reports without a `### Handoff` (Status + Evidence); on a `.team/items/*.json` or `.team/TASKS.md` write (any session) it regenerates `STATE.md` (with the open items' live ticket statuses), runs `checkTickets()` and, for an item set `done`, closes its tickets and `ISSUES.md` rows (`closeItem()`) then `auditTeam()`, and prints problems to the writer without blocking. After a `git commit` (PostToolUse Bash) and at SessionStart, any session, it sets open issues a new commit subject names (`\bI<n>\b`) to `fixed <hash>` (`scanCommits()`, `.team/.last-commit`). Those two are a justified exception to "no new hook": the text rule left hand fixes open. A guard error must exit 0 (never block work).
 - **One home per rule.** Rules every pipeline shares (routing table, tiers, ticket status, task list, check-only close, no commit/push) live in run-kit §2 *Running a pipeline*; a command file holds only its own steps. Add a shared rule there, not to each command.

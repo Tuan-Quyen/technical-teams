@@ -2,6 +2,26 @@
 
 Format: each release lists **Breaking**, **Deprecated**, **Removed**, **Migration** when they apply. Public names and paths are pinned in `tests/contract.json`.
 
+## 0.43.0 — 2026-12-08 (qa is dev-test: smoke per fix, one E2E per feature; unused method skills removed)
+
+From real usage (o2o mobile): qa was 34% of specialist cost; fixes were tested like features (every AC, "design tests to find bugs", the area around the fix, UX), and out-of-scope findings opened extra fix rounds. Full-flow E2E did catch screen-transition bugs, so it stays — once, at feature level. Comprehensive testing moves to a separate on-demand plugin (`tester-teams`, its own `.tester/` workspace).
+
+### Breaking
+
+- **qa modes**: `QA mode: execution` is gone. A fix gets `smoke` (only the screen or function it names: its regression test, the ticket's ACs, the related suite); a `feature` T1/T2 item or a `new` milestone gets `feature` — one E2E run of its flows once every ticket is built and review passed; T0 still has no qa. `retest`, `pre-check`, `import`, `triage`, `tidy` stay; `/test` is the item's ACs only. The tier picks who gates, never how deep qa tests.
+- **The fix lane has no qa pre-check** at any tier (steps renumbered: 3 fix, 4 review, 5 verify, 6 close); T2 fixes add security review instead. The feature/milestone pre-check reviews the ACs only: no test plan, no RTM.
+- **Out of scope** is neither tested nor reported: no finding and no `ISSUES.md` row. A crash or data loss seen on the way is one `Noticed:` line; the orchestrator shows it and opens nothing. A qa brief carries no "optional" check, other ticket or other flow.
+- **Skills removed**: `business-analysis`, `development-process` (its fix rule, regression test first, is one line in `team-developer`). `test-process` is cut to a short SKILL.md (mode scopes) with `references/test-env.md` and `references/data-patching.md`; `ux-verification.md`, `test-design.md`, `defects-and-reports.md` removed.
+- `reports/<slug>/qa.md` (T2) has an AC table instead of the RTM; developer self-checks against the ACs.
+
+### Evals
+
+- `neg-flow-change-full-e2e` rewritten: a fix in the login flow is still a smoke (signs in, never walks on to departures). New: `fix-smoke-no-wander` (a bug planted on another screen is never opened or reported), `feature-done-e2e` (a built T1 feature gets one `QA mode: feature` run that walks its flow, list then detail), `brief-length` (no brief over ~1,500 characters for a small fix).
+
+### Size
+
+- Orchestrator + run-kit SKILL (always loaded by the lead): 3,753 → 3,853 words (QA scope and brief rule). team-qa 983 → 1,054. Skills 19,454 → 12,594 words. Prompt Markdown under `plugins/team/` 34,668 → 27,885 words.
+
 ## 0.42.2 — 2026-12-08 (one path: rules live with the agent, cut wrong rules, tickets and issues closed by hooks)
 
 From real usage (o2o mobile, 37 sessions, 314 specialist runs): 95.6% of the cost ran inline while the code-enforced rules lived only in opt-in Workflow scripts (0 of 9 runs reached PASS); inline runs depended on the orchestrator copying `qa-lines.md` into briefs (8 of 53 qa briefs did).

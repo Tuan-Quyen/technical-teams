@@ -66,6 +66,7 @@ Spawn it by its bare `name`; brief it per run-kit §3 *Briefing a project specia
 - Route each handoff by its Status (run-kit §5). Findings, rounds and the cap: run-kit `qa-loop.md`. Each fix round, tell the user its count (`Fix round 2 of 3`); at the cap ask continue / stop / accept; `PASS (not run: …)` → ask once: accept / run by hand / keep open.
 - A developer handoff without build, lint and test evidence → back to the developer, not review.
 - A gate FAIL with no blocking finding that has a test → back to that gate for the test or a PASS.
+- A qa `Noticed:` line → show it to the user in the report; never open an item, ticket or `ISSUES.md` row for it yourself.
 - **Shared tree**: after a parallel group, re-run build, lint and tests once before the next gate. The project's formatter checks `.team/` Markdown → ask the user once to add `.team/` to its ignore file.
 
 ### 6. Close an item

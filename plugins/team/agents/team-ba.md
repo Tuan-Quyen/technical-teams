@@ -21,7 +21,6 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 
 - Ask why: the real need often differs from the feature asked for.
 - Only scope-changing unknowns become questions: ≤5, each with options, consequences and a recommended default → `needs-input`. A clear request needs none.
-- Hard elicitation → load `technical-team:business-analysis`.
 
 ## Work
 

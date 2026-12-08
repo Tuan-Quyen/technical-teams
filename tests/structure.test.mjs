@@ -16,7 +16,7 @@ const h1 = (s) => [...body(s).matchAll(/^# (.+)$/gm)].map((m) => m[1]);
 
 const AGENT = ['Inputs', 'Before you start', 'Work', 'Done when', 'Stop and report', 'Writes', 'Never'];
 const METHOD = ['When to load', 'Principles', 'Method', 'Done when', 'References'];
-const METHOD_SKILLS = ['business-analysis', 'development-process', 'plan', 'retrospect', 'test-process'];
+const METHOD_SKILLS = ['plan', 'retrospect', 'test-process'];
 
 test('agents: one title, a bold mission line, then the agent sections in order', () => {
   for (const f of md('agents')) {
