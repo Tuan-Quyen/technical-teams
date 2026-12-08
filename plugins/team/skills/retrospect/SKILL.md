@@ -90,7 +90,7 @@ For every proposal: ≥2 independent examples, opened with `--show`? Would a des
 
 ### 5. Write each proposal
 
-Group by the file it changes: `agents/` → Agents, `skills/` (references and scripts too) → Skills, `commands/` → Commands; a hook, workflow or template change goes with the agent, skill or command that owns it. Each proposal is `### <A|S|C><n> · <new | update | delete> <path> · signal <id> · confidence <level>`, then four headings, each ≤ 3 lines:
+Group by the file it changes: `agents/` → Agents, `skills/` (references and scripts too) → Skills, `commands/` → Commands; a hook, tool or template change goes with the agent, skill or command that owns it. Each proposal is `### <A|S|C><n> · <new | update | delete> <path> · signal <id> · confidence <level>`, then four headings, each ≤ 3 lines:
 
 | Heading | Holds |
 |---|---|

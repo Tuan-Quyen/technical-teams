@@ -5,9 +5,10 @@
 //   pre-handback   PreToolUse SubagentHandback → a report without its Handoff (### Handoff, Status, Evidence) is refused
 //   subagent-stop  SubagentStop → a prose reply without its Handoff (### Handoff, Status, Evidence) is sent back once
 //   both handback modes also refuse while the working tree still has ADDED lines with the temp-patch marker (non-markdown, outside .team/; untracked and git-ignored files too)
-//   post-write     PostToolUse Write|Edit|MultiEdit on .team/items/*.json (any session) → regenerate STATE.md
+//   post-write     PostToolUse Write|Edit|MultiEdit (any session): .team/items/*.json → regenerate STATE.md; .team/TASKS.md or an
+//                  item → the ticket check; an item set to done → the board audit. Problems go back to the writer as context, never a block.
 // Exit 0 with no output = no opinion. Any internal error also exits 0: a broken guard must not block work.
-import { readFileSync, statSync } from 'node:fs';
+import { readFileSync, statSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
 const mode = process.argv[2];
@@ -116,7 +117,7 @@ if (mode === 'pre-handback' && isSpecialist) {
 
 if (mode === 'subagent-stop' && isSpecialist && !input.stop_hook_active) {
   const msg = lastAssistantText();
-  // Workflow runs return structured output (no prose): only check prose replies.
+  // Structured output (no prose): only check prose replies.
   const prose = msg.trim() && !/^\s*[{[]/.test(msg);
   if (prose && !hasHandoffBlock(msg)) {
     out({
@@ -128,13 +129,31 @@ if (mode === 'subagent-stop' && isSpecialist && !input.stop_hook_active) {
   if (why) out({ decision: 'block', reason: why });
 }
 
-// ---- .team/items/*.json → regenerate the STATE.md view ----
+// ---- .team/items/*.json → regenerate the STATE.md view; TASKS.md or an item → ticket check; item done → board audit ----
 const filePath = String(input.tool_input?.file_path || '').replace(/\\/g, '/');
-const m = filePath.match(/^(.*\/\.team)\/items\/[^/]+\.json$/);
+const m = filePath.match(/^(.*\/\.team)\/(items\/[^/]+\.json|TASKS\.md)$/);
 if (mode === 'post-write' && m) {
+  const notes = [];
   try {
     const ts = await import(new URL('../tools/team-state.mjs', import.meta.url));
-    ts.renderTeam(m[1]);
-  } catch { /* view only */ }
+    const team = m[1];
+    const tasks = existsSync(`${team}/TASKS.md`) ? readFileSync(`${team}/TASKS.md`, 'utf8') : '';
+    if (m[2] === 'TASKS.md') {
+      notes.push(...ts.checkTickets(tasks).map((p) => `${p.ticket} ${p.rule}: ${p.detail}`));
+    } else {
+      ts.renderTeam(team);
+      let item = null;
+      try { item = JSON.parse(readFileSync(filePath, 'utf8')); } catch { /* invalid item: `team-state.mjs check` reports it */ }
+      if (item && Array.isArray(item.tickets) && item.tickets.length) {
+        notes.push(...ts.checkTickets(tasks, { key: item.key }).map((p) => `${p.ticket} ${p.rule}: ${p.detail}`));
+        for (const t of item.tickets) if (t && t.id && !new RegExp(`\\|\\s*${t.id}\\s*\\|`).test(tasks)) notes.push(`${t.id} not-on-board: the item names a ticket TASKS.md does not have`);
+      }
+      if (item && item.status === 'done') notes.push(...ts.auditTeam(team).map((p) => `${p.file}:${p.line} ${p.kind} — ${p.text} → ${p.owner}: ${p.fix}`));
+    }
+  } catch { /* view and warnings only */ }
+  if (notes.length) {
+    const head = m[2] === 'TASKS.md' ? 'technical-team ticket check (fix these in TASKS.md):' : 'technical-team: ticket check and board audit for this item:';
+    out({ hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: [head, ...notes.slice(0, 20), notes.length > 20 ? `+${notes.length - 20} more` : ''].filter(Boolean).join('\n') } });
+  }
 }
 process.exit(0);

@@ -29,12 +29,9 @@ Load `technical-team:run-kit` and run this per its §2 *Running a pipeline*.
 | 2 | Notes | `technical-team:team-writer` drafts the CHANGELOG / release notes for the range, breaking changes first, and a **Known issues** list from the open rows of `.team/ISSUES.md` (bugs only, ID and title; none → no section) | version is the orchestrator's: confirm it matches the range's changes or flag a mismatch; do not pick another |
 | 3 | Report | – | **GO** or **NO-GO** with reasons, blocking items, test results and the exact commands the user runs (tag, push, deploy, rollback) |
 
-- Inline, any open item with a blocking finding not verified, deferred or rejected is NO-GO. An open `.team/ISSUES.md` row with severity blocker or critical, or priority P1, is NO-GO unless the user accepts it (their words in the item's `decisions`).
+- Any open item with a blocking finding not verified, deferred or rejected is NO-GO.
+- NO-GO on any open `.team/ISSUES.md` row with severity blocker or critical, or priority P1, that the user has not accepted (their words in the item's `decisions`).
 - Close per orchestrator §6; a gate's blocking finding left open becomes a `new` row too.
-
-## Workflow
-
-**Step 1** — **Workflow** (run-kit §2 opt-in; the inline steps are the gates above; step `1 (workflow)`; briefs for the four gates plus `writer` for step 2, which carries the same Known issues line): call Workflow with `name: 'technical-team:team-release'` (`${CLAUDE_PLUGIN_ROOT}/workflows/release.js`) and `args` = `{slug, briefs: {"qa": "…", "security": "…", "devops": "…", "dba": "<only with migrations>", "writer": "…"}, items, issues, context}` — `items` (required): every `.team/items/*.json` object, i.e. all open items (`[]` when none); `issues` (required): the open `.team/ISSUES.md` rows with severity blocker or critical, or priority P1, as `{id, title, severity, priority, accepted}` (`accepted: true` only when the user accepted it, their words in `decisions`; `[]` when none). It runs the gates in parallel, then the writer with their verdicts, and returns `{gates, notes, needsUser, goNoGo, items, issues}`: any item not `clear` (blocked, open blockers) or issue not accepted makes it NO-GO whatever the gates say. Route the result per run-kit §6, then go to step 3 (skip step 2).
 
 ## Done when
 

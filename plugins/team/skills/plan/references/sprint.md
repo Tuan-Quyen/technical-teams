@@ -1,8 +1,8 @@
 # Sprint planning and the task board
 
-> Used by: orchestrator, pm · Read when: `standup plan`, a sprint plan, status brief, standup or sprint close
+> Used by: orchestrator, pm · Read when: `standup plan`, a sprint plan, standup or sprint close
 
-Output: the Sprints, Risks and Status report sections of `.team/TASKS.md` from `templates/core/TASKS.md`, and ticket statuses in the items' sections.
+Output: the Sprints, Risks and Status report sections of `.team/TASKS.md` from `templates/core/TASKS.md`.
 
 ## Steps and who takes part
 
@@ -12,7 +12,7 @@ Output: the Sprints, Risks and Status report sections of `.team/TASKS.md` from `
 | 2 | Backlog | orchestrator | open items (`STATE.md`), `todo` tickets on the board, `ISSUES.md` P1/P2 rows not in an item → candidate list | – |
 | 3 | Spec the new epic | ba (+ designer for UI) | a goal or epic with no requirements → open its item and run `feature` steps 1–2 at T2: stories with Must / Should / Could and ACs | ba's questions → the user |
 | 4 | Unknowns | architect (+ dba for schema) | new contract, data or stack → `feature` step 3: design and plan steps; an unknown too big to plan → a spike ticket (≤ 1d) and a risk | user OK on the design |
-| 5 | Breakdown | pm (`tickets.md`) | `feature` step 4: plan steps → tickets with owner, files, deps, `Est (d)`, ACs; a candidate with no plan (T1 item, issue) → one ticket | the plan-tickets code check |
+| 5 | Breakdown | pm (`tickets.md`) | `feature` step 4: plan steps → tickets with owner, files, deps, `Est (d)`, ACs; a candidate with no plan (T1 item, issue) → one ticket | the ticket check printed on save: clean |
 | 6 | Fit | pm | tickets + priority + capacity → committed scope, not-fit list, critical path, risks | SKILL.md Principle 6 |
 | 7 | Commit | user | the plan shown → OK: sprint opens on the board; items wait at step 5 of their pipeline | SKILL.md Principle 5 |
 
@@ -35,9 +35,8 @@ Output: the Sprints, Risks and Status report sections of `.team/TASKS.md` from `
 
 ## Status updates
 
-- A board-sync brief carries statuses derived from the item: apply them as its mode line says, nothing more. A standup that finds `TASKS.md` behind an item follows the item.
-- A status brief carries handoffs and gate verdicts, not statuses: you decide each ticket's status. `done` only when its evidence holds (developer handoff, review PASS, qa PASS as the pipeline requires); `review` while a gate is open; `Agent time` from the measured time it gives, else `–`.
-- `blocked` with a reason ≤ 15 words; done tickets collapse into the `Done:` line (ID ranges), per the template Budget.
+- Live ticket status lives in the items (`STATE.md` § Tickets), derived from their findings; `TASKS.md` never holds it. Read it for the report and the burn; never write it.
+- `Agent time` from measured time a brief gives, else `–`.
 
 ## Status report (standup)
 

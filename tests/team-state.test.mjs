@@ -73,21 +73,6 @@ test('spec rules ignore fenced code, catch revision headings and long lines', ()
   assert.match(ts.specProblems(`${'x'.repeat(301)}\n`)[0], /301 chars/);
 });
 
-test('workflows embed the same cap, statuses and limits as team-state.mjs', () => {
-  const arr = (xs) => `[${xs.map((x) => `'${x}'`).join(', ')}]`;
-  const bl = read('workflows/build-loop.js');
-  assert.ok(bl.includes(`\nconst ROUND_CAP = ${ts.ROUND_CAP}\n`));
-  assert.ok(bl.includes(`\nconst SEVERITIES = ${arr(ts.SEVERITIES)}\n`), 'severities');
-  assert.ok(bl.includes(`\nconst CLOSED = ${arr(ts.CLOSED)}\n`), 'closed statuses');
-  for (const w of ['review.js', 'release.js']) {
-    const s = read(`workflows/${w}`);
-    assert.ok(s.includes(`\nconst ROUND_CAP = ${ts.ROUND_CAP}\n`), `${w}: cap`);
-    assert.ok(s.includes(`\nconst CLOSED = ${arr(ts.CLOSED)}\n`), `${w}: closed statuses`);
-  }
-  const c = read('workflows/compact.js');
-  assert.ok(c.includes(`\nconst MAX_LINE = ${ts.LIMITS.line}\n`) && c.includes(`\nconst MAX_WORDS = ${ts.LIMITS.specWords}\n`), 'compact limits');
-});
-
 test('migrate: a 0.32 workspace (STATE.md § QA-Fix state + findings.md) becomes valid items, dry run first', async () => {
   const os = await import('node:os');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tt-mig-'));
@@ -109,7 +94,7 @@ test('migrate: a 0.32 workspace (STATE.md § QA-Fix state + findings.md) becomes
   assert.equal(dry.items.length, 1);
   assert.equal(fs.existsSync(path.join(team, 'items')), false, 'dry run writes nothing');
   const it = dry.items[0];
-  assert.deepEqual([it.key, it.pipeline, it.round, it.workflows, it.status], ['CART', 'feature', 2, true, 'running']);
+  assert.deepEqual([it.key, it.pipeline, it.round, it.status], ['CART', 'feature', 2, 'running']);
   assert.deepEqual(it.findings.map((f) => [f.id, f.by, f.status, f.blocking]), [['F1', 'code-reviewer', 'verified', true], ['F2', 'qa', 'fixed', true]]);
   assert.equal(it.findings[1].reopened, 1);
   assert.ok(it.findings[1].title.split(' ').length <= 8);
@@ -119,21 +104,6 @@ test('migrate: a 0.32 workspace (STATE.md § QA-Fix state + findings.md) becomes
   assert.ok(fs.existsSync(path.join(team, 'archive', 'STATE-0.32.md')), 'old STATE.md kept in the archive');
   assert.match(fs.readFileSync(path.join(team, 'STATE.md'), 'utf8'), /Generated from[\s\S]*\| \[CART\] \[CHECKOUT\] \| CART \| cart-checkout \| feature · T1 \|/);
   fs.rmSync(dir, { recursive: true, force: true });
-});
-
-test('compact: a file still over the word budget after a cut is not done; a split under budget is', async () => {
-  const body = read('workflows/compact.js').replace(/^export const meta/m, 'const meta');
-  const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
-  const runCompact = (verdict) => {
-    const agent = async (_p, o) => (o.label.startsWith('rewrite:') ? { status: 'done', files: ['.team/spec.md'], handoff: 'h' } : verdict);
-    const fn = new AsyncFunction('agent', 'parallel', 'pipeline', 'phase', 'log', 'args', body);
-    return fn(agent, (fs) => Promise.all(fs.map((f) => f())), null, () => {}, () => {}, { files: [{ path: '.team/spec.md', owner: 'ba' }] });
-  };
-  const v = (o) => ({ wordsBefore: 5000, wordsAfter: 4500, maxFileWords: 4500, maxLine: 80, revisionHeadings: 0, lost: [], ...o });
-  const over = await runCompact(v());
-  assert.equal(over.status, 'stopped');
-  assert.match(over.results[0].problems.join(' '), /a file of 4500 words \(max 4000\)/);
-  assert.equal((await runCompact(v({ maxFileWords: 3000 }))).status, 'done', 'split parts may total more than the budget');
 });
 
 test('migrate: derived keys never collide, still read as the slug, and are never invented', async () => {
@@ -215,4 +185,72 @@ test('audit after a tidy: a Closed items line keeps the item closed; an annotate
   const long = ts.auditTeam(dir).filter((p) => p.kind === 'long-line');
   assert.equal(long.length, 1, 'a board row over the spec line limit is reported; template guidance (>) is not');
   assert.equal(long[0].owner, 'pm');
+});
+
+// TASKS.md text for the ticket check: rows [id, owner, files, deps, est, acs], a Parallel groups line, optional milestones.
+const board = (rows, groups = '', { key = 'CART', ms = null } = {}) => [
+  '# Task board', '', '## Sprints', '', 'Current: **S1**', '', `## [CART] [CHECKOUT] cart-checkout · ${key} — Checkout`, '',
+  ...(ms ? [] : ['| Ticket | Summary | Owner | Files | Depends on | Est (d) | Agent time | Sprint | ACs |', '|---|---|---|---|---|---|---|---|---|']),
+  ...rows.flatMap((r) => (typeof r === 'string' ? ['', r, '', '| Ticket | Summary | Owner | Files | Depends on | Est (d) | Agent time | Sprint | ACs |', '|---|---|---|---|---|---|---|---|---|']
+    : [`| ${r[0]} | x | ${r[1] ?? 'developer'} | ${r[2] ?? 'src/a.js'} | ${r[3] ?? '–'} | ${r[4] ?? 1} | – | S1 | ${r[5] ?? 'CART-AC1'} |`])),
+  '', ...(groups ? [`Parallel groups: ${groups}`] : []), '', '## Risks', '', '| Risk | Summary | Owner | Source | Status |', '|---|---|---|---|---|', '| R1 | x | pm | CART-T9 | open |', '',
+].join('\n');
+const rules = (text, o) => ts.checkTickets(text, o).map((i) => i.rule).sort();
+
+test('ticket check: ids, owner role, files, ACs, estimates, dependencies, cycles, parallel-group overlap', () => {
+  assert.deepEqual(rules(board([['CART-T1', 'developer', 'src/a.js'], ['CART-T2', 'dba', 'db/m1.sql'], ['CART-T3', 'devops', 'ci.yml', 'CART-T1, CART-T2', 0.5]], 'CART-T1 ∥ CART-T2; CART-T3')), [], 'clean board');
+  assert.deepEqual(rules(board([['CART-T1', 'developer', 'src/a.js'], ['CART-T2', 'developer', './src/A.js']], 'CART-T1 ∥ CART-T2').replace('./src', 'src')), ['file-overlap'], 'same file in one group, any case');
+  assert.deepEqual(rules(board([['CART-T1', 'developer', 'src/a'], ['CART-T2', 'developer', 'src/a/b.js']], 'CART-T1 ∥ CART-T2')), ['file-overlap'], 'a directory contains its files');
+  assert.deepEqual(rules(board([['CART-T1', 'developer', 'src/ab.js'], ['CART-T2', 'developer', 'src/a/b.js']], 'CART-T1 ∥ CART-T2')), [], 'a name prefix is not a directory');
+  assert.deepEqual(rules(board([['CART-T1', 'developer', 'src/a.js'], ['CART-T2', 'developer', 'src/a.js']], 'CART-T1; CART-T2')), [], 'same file in different groups');
+  assert.deepEqual(rules(board([['CART-T1'], ['CART-T2', 'developer', 'b.js', 'CART-T1']], 'CART-T1 ∥ CART-T2')), ['dependency-order'], 'a dependency in the same group');
+  assert.ok(rules(board([['CART-T1', 'developer', 'a.js', 'CART-T2'], ['CART-T2', 'developer', 'b.js', 'CART-T1']])).includes('cycle'), 'cycle');
+  assert.deepEqual(rules(board([['CART-T1', 'developer', 'a.js', 'CART-T9']])), ['unknown-dependency'], 'unknown dependency');
+  assert.deepEqual(rules(board([['CART-T1', 'developer', 'a.js', 'CART-T1']])), ['self-dependency'], 'self dependency');
+  assert.deepEqual(rules(board([['T-1'], ['USER-T2'], ['CART-T0']])), ['id-format', 'id-format', 'id-format'], 'old, foreign and zero IDs');
+  assert.deepEqual(rules(board([['CART-T1'], ['CART-T1', 'developer', 'b.js']])), ['unique-id'], 'duplicate id');
+  assert.deepEqual(rules(board([['CART-T1', 'qa']])), ['role'], 'owner is not a builder role');
+  assert.deepEqual(rules(board([['CART-T1', 'developer', '–']])), ['files'], 'no files');
+  assert.deepEqual(rules(board([['CART-T1', 'developer', 'a.js', '–', 1, '–']])), ['acs'], 'no ACs');
+  assert.deepEqual(rules(board([['CART-T1', 'developer', 'a.js', '–', 0]])), ['estimate'], 'zero estimate');
+  assert.deepEqual(rules(board([['CART-T1', 'developer', 'a.js', '–', 1.3]])), ['estimate'], 'not in 0.5-day steps');
+  assert.deepEqual(rules(board([['CART-T1', 'developer', 'a.js', '–', 3]])), ['estimate-split'], 'over 2d is split');
+  assert.deepEqual(rules(board([['CART-T1']], 'CART-T1 ∥ CART-T7')), ['unknown-ticket'], 'a group names a ticket the table lacks');
+  assert.deepEqual(rules(board(['### CART-M1 — skeleton', ['CART-T1', 'developer', 'a.js', 'CART-T2'], '### CART-M2 — more', ['CART-T2', 'developer', 'b.js']], '', { ms: true })), ['dependency-order'], 'a dependency in a later milestone');
+  assert.deepEqual(rules(board([['CART-T1', 'qa']]), { key: 'USER' }), [], 'key limits the check to one section');
+  assert.deepEqual(rules('# Task board\n\n## Risks\n\n| Risk | Status |\n|---|---|\n| R1 | open |\n'), [], 'a board without item sections');
+});
+
+test('item tickets: validated, rendered into STATE.md with their open blockers; TASKS.md has no Status column', () => {
+  const it = item({ tier: 'T2', tickets: [{ id: 'CART-T1', status: 'done' }, { id: 'CART-T2', status: 'doing' }], findings: [f1({ blocking: true, test: 't.js::x', owner: 'CART-T2' })] });
+  assert.deepEqual(ts.validateItem(it), []);
+  assert.ok(ts.validateItem(item({ tickets: [{ id: 'USER-T1', status: 'done' }] }))[0].startsWith('tickets[0]: id'), 'foreign key');
+  assert.ok(ts.validateItem(item({ tickets: [{ id: 'CART-T1', status: 'shipped' }] }))[0].startsWith('tickets[0]: status'), 'unknown status');
+  const view = ts.renderState([it]);
+  assert.match(view, /## Tickets\n\n- \[ADD\] \[FORMAT\]: CART-T1 done · CART-T2 doing \(F1\)/);
+  assert.doesNotMatch(ts.renderState([item()]), /## Tickets/, 'no tickets, no section');
+  assert.doesNotMatch(read('templates/core/TASKS.md'), /\| Status \|\n\|---\|---\|---\|---\|---\|---\|---\|---\|---\|---\|/, 'the ticket table has no Status column');
+  assert.match(read('templates/core/TASKS.md'), /\| Ticket \| Summary \| Owner \| Files \| Depends on \| Est \(d\) \| Agent time \| Sprint \| ACs \|\n/);
+});
+
+test('audit: an open issue whose ID a commit subject names is flagged as a hand fix; closed, linked or unnamed ones are not', async () => {
+  const os = await import('node:os');
+  const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tt-hand-')), '.team');
+  fs.mkdirSync(path.join(dir, 'items'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'items', 'cart-checkout.json'), JSON.stringify(item({ slug: 'cart-checkout', key: 'CART' })));
+  fs.writeFileSync(path.join(dir, 'ISSUES.md'), [
+    'Next ID: I90', '', '| ID | Title | Type | Severity | Priority | Area | Status | Source | Item |', '|---|---|---|---|---|---|---|---|---|',
+    '| I3 | Total off | bug | major | P1 | CART | open | user | – |', '| I8 | Slow | debt | minor | P3 | UI | open | user | – |',
+    '| I86 | Socket stale | bug | major | P2 | CHAT | new | user | – |', '| I9 | Busy | bug | major | P2 | CART | in-progress | user | cart-checkout |', '',
+  ].join('\n'));
+  const commits = [
+    { hash: 'a1', date: '2026-12-01', subject: 'fix(chat): drop stale socket (I86)' },
+    { hash: 'b2', date: '2026-12-02', subject: 'fix(cart): rounding I3, I9' },
+    { hash: 'c3', date: '2026-12-03', subject: 'feat: I80 and I30 are other ids, I8x too' },
+  ];
+  const hand = ts.auditTeam(dir, { commits }).filter((p) => p.kind === 'hand-fix');
+  assert.deepEqual(hand.map((p) => p.text.split(' ')[0]).sort(), ['I3', 'I86'], 'word-boundary match; I9 belongs to an open item');
+  assert.match(hand.find((p) => p.text.startsWith('I86')).text, /commit a1 \(2026-12-01\)/);
+  for (const p of hand) assert.equal(p.owner, 'user', 'the user confirms; nobody closes it on the audit alone');
+  assert.deepEqual(ts.auditTeam(dir, { commits: [] }).filter((p) => p.kind === 'hand-fix'), [], 'a commit without the ID is not seen');
 });

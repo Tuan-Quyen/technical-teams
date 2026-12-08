@@ -234,3 +234,52 @@ test('qa setup per run: a retest that signs in twice is a signal; reading login.
   assert.equal(s.total, 2, 'two setups, the file read is not one');
   assert.equal(d.signals.metrics.qaSetupsPerRun, 2);
 });
+
+test('briefChars per role, the follow-up metrics, and one handoff-missing per run', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'retro-brief-'));
+  const t = at(2);
+  const big = { input_tokens: 10, cache_creation_input_tokens: 5000, cache_read_input_tokens: 200000, output_tokens: 20 };
+  write(path.join(root, 'projH', 'h.jsonl'), [user('<command-name>/technical-team:fix</command-name>\n<command-args>crash</command-args>', t, { uuid: 'h-1' }),
+    tool('Agent', { subagent_type: 'technical-team:team-developer', description: 'fix', prompt: 'x'.repeat(100) }, t, 'd1'),
+    tool('Agent', { subagent_type: 'technical-team:team-developer', description: 'fix again', prompt: 'x'.repeat(300) }, t, 'd2'),
+    tool('Agent', { subagent_type: 'technical-team:team-qa', description: 'test', prompt: 'x'.repeat(600) }, t, 'q1'),
+    { type: 'assistant', timestamp: t, message: { role: 'assistant', usage: big, content: [{ type: 'text', text: 'ok' }] } },
+    { type: 'system', subtype: 'compact_boundary', timestamp: t },
+    { type: 'system', subtype: 'compact_boundary', timestamp: t }]);
+  const sub = path.join(root, 'projH', 'h', 'subagents');
+  const stop = { type: 'attachment', timestamp: t, attachment: { type: 'hook_blocking_error', hookEvent: 'SubagentStop', blockingError: { blockingError: HINT } } };
+  // One run: a pre-handback deny, then a stop block on its prose reply → one miss. Resumed by a new message → a second miss.
+  write(path.join(sub, 'agent-d1.jsonl'), [user('fix the crash', t),
+    tool('SubagentHandback', { message: 'done' }, t, 'hb1'),
+    result('hb1', `PreToolUse:SubagentHandback hook error: ${HINT}`, t, true),
+    say('Fixed it.', t), stop,
+    user('also fix the toast', t),
+    say('Fixed the toast.', t), stop]);
+  fs.writeFileSync(path.join(sub, 'agent-d1.meta.json'), JSON.stringify({ agentType: 'technical-team:team-developer' }));
+  const d = collect({ root, now: NOW, days: 14, since: SINCE, project: 'projH', allVersions: true });
+  const g = d.signals.list.find((x) => x.id === 'guard-handoff-missing-team-developer');
+  assert.equal(g.total, 2, 'deny + stop block in one run count once; the resumed run counts again');
+  const b = d.signals.briefChars;
+  assert.deepEqual(b.all, { briefs: 3, avgChars: 333, maxChars: 600 });
+  assert.deepEqual(b.byRole.find((r) => r.type === 'team-developer'), { type: 'team-developer', briefs: 2, avgChars: 200, maxChars: 300 });
+  assert.equal(d.signals.metrics.briefCharsAvg, 333);
+  assert.equal(d.signals.metrics.leadContextMax, 205010);
+  assert.equal(d.signals.metrics.compactions, 2);
+  const md = renderDigest({ ...d, previous: { date: '2026-11-01', version: '0.42.1', metrics: { briefCharsAvg: 400, leadContextMax: 300000, compactions: 5 } } });
+  assert.match(md, /\| briefCharsAvg \| 400 \| 333 \| -67 \|/);
+  assert.match(md, /\| leadContextMax \| 300000 \| 205010 \| -94990 \|/);
+  assert.match(md, /\| compactions \| 5 \| 2 \| -3 \|/);
+  assert.match(md, /\| team-qa \| 1 \| 600 \| 600 \|/);
+});
+
+test('inventory tolerates a plugin without workflows/', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'retro-inv-'));
+  fs.mkdirSync(path.join(root, 'agents'));
+  fs.writeFileSync(path.join(root, 'agents', 'team-qa.md'), '---\ndescription: qa\n---\n# QA\n');
+  fs.mkdirSync(path.join(root, 'commands'));
+  fs.writeFileSync(path.join(root, 'commands', 'fix.md'), '# fix\n');
+  const inv = inventory(root);
+  assert.deepEqual(inv.workflows, []);
+  assert.ok(!inv.definitions.some((x) => x.kind === 'workflow'));
+  assert.deepEqual(inv.agents, ['team-qa']);
+});

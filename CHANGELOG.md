@@ -2,6 +2,48 @@
 
 Format: each release lists **Breaking**, **Deprecated**, **Removed**, **Migration** when they apply. Public names and paths are pinned in `tests/contract.json`.
 
+## 0.42.2 — 2026-12-08 (one path: rules live with the agent, cut wrong rules, board control in the post-write hook)
+
+From real usage (o2o mobile, 37 sessions, 314 specialist runs): 95.6% of the cost ran inline while the code-enforced rules lived only in opt-in Workflow scripts (0 of 9 runs reached PASS); inline runs depended on the orchestrator copying `qa-lines.md` into briefs (8 of 53 qa briefs did).
+
+### Breaking
+
+- **Workflows removed**: `workflows/` (build-loop, review, release, compact, plan-tickets), their `## Workflow` command sections, the Workflow opt-in, run-kit §6 and `references/workflow.md`. Every pipeline runs inline. An item's `workflows` field is no longer read.
+- **`TASKS.md` has no `Status` column** (and no `Blocked:` / `Done:` lines): it holds the plan (owner, files, estimate, sprint, risks, report). Live ticket status lives in the item's new `tickets` field (`[{id, status}]`) and is rendered into `STATE.md` § Tickets.
+- **`standup` as a step `sync` removed**, with the pm board-sync spawn after every step (42 spawns in the sample). `/standup` reads `STATE.md`.
+- `run-kit/references/qa-lines.md` removed: its rules moved into the agents that execute them.
+
+### Rules live with the agent
+
+- team-qa: modes (pre-check, execution, retest, import, triage, tidy, close hand fix), the findings rule, T0/T1 no report file. team-code-reviewer and team-security: the findings and challenge rule. team-developer: the fix-round rule (fix the cause, challenge with evidence).
+- run-kit §3 brief: `Item`, `Goal`, `Reply` required; `Read`, `Write`, `Constraints` (the user's decisions verbatim, e.g. "Android only"), `Tools`, `State` only when not default. "Don't restate project docs, code or the agent's own rules: point to the file."
+- `qa-loop.md` is the loop only: rounds, fix batch, not run, non-blocking findings, challenges, the cap.
+
+### Wrong or too-heavy rules cut
+
+- **Not run**: the verdict is `PASS (not run: <checks>)`, never a clean PASS; the session asks the user once (accept / run by hand / keep open) instead of a hard stop.
+- **Non-blocking findings**: no fix round and no `ISSUES.md` row by default; listed once at the close, the user picks which become issues (`QA mode: import`).
+- **Round cap**: the round count is shown each round; at 3 the session asks continue / stop / accept.
+- The item closes on its last gate's PASS (no pm closing call). Release: one NO-GO line for an open blocker/critical/P1 issue the user has not accepted.
+
+### Board and issue control (post-write hook, warnings only)
+
+- `checkTickets()` in `team-state.mjs` (from plan-tickets): ids, owner role, files, ACs, estimate, dependencies, cycles, file overlap and dependencies inside a `Parallel groups:` segment. Runs on every `TASKS.md` or item save; `team-state.mjs tickets .team` from the shell.
+- An item set `done` prints the board audit to the writer.
+- **Hand fixes**: the audit flags an open issue whose ID (`\bI<n>\b`) a commit subject of the last 90 days names (`fix(chat): … (I86)`); `/standup` asks the user, qa closes the row only on their yes, `tidy` only on their OK. A commit without the ID is not detected.
+
+### Retro miner
+
+- `briefChars` avg/max per role and `briefCharsAvg`, `leadContextMax`, `compactions` as follow-up metrics; a pre-handback deny and a subagent-stop block in the same agent run count as one `handoff-missing`.
+
+### Evals
+
+- New: `notrun-asks-user`, `minor-finding-no-issue`, `hand-fix-flagged`.
+
+### Size
+
+- Orchestrator + run-kit SKILL (always loaded by the lead): 3,977 → 3,749 words. run-kit references 3,861 → 2,147. Agents 6,301 → 6,682 (rules moved in). Commands 6,193 → 5,230. 951 lines of workflow JS removed.
+
 ## 0.42.1 — 2026-12-07 (trim 0.42.0 prompts, no behaviour change)
 
 - Each 0.42.0 rule keeps one home. Text added to always-loaded files drops from +397 to +226 words.

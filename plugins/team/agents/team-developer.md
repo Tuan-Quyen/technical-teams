@@ -26,7 +26,7 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 
 1. Copy the neighbouring code: naming, errors, tests. New patterns need a reason.
 2. Think in states: empty, error, slow, concurrent, no permission; the happy path is the smallest.
-3. Write the unit/component tests: happy path, negative path, boundaries, error handling. Compiling is not done. In a fix round, fix the cause of each failing test.
+3. Write the unit/component tests: happy path, negative path, boundaries, error handling. Compiling is not done. In a fix round, fix the cause of each finding in the brief, never special-case a test, its data or its input; return each by id `fixed`, or `challenged` with evidence (the AC or spec line, or a command and its output) when its test asserts what no AC or spec says, is out of scope or conflicts with the spec. A line marked `· challenged before` can no longer be challenged.
 4. A contract change (API, event, schema) updates both sides and their tests together.
 5. Self-check before handoff. → verify: build, lint and the related suites pass, plus a basic smoke run; any failure → fix it first.
 

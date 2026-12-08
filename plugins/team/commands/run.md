@@ -11,7 +11,7 @@ $ARGUMENTS
 
 ## When to use
 
-- Any request: the orchestrator classifies it. Typing `/technical-team:run` is your opt-in for the workflows of the pipeline the orchestrator picks.
+- Any request: the orchestrator classifies it.
 
 ## Steps
 

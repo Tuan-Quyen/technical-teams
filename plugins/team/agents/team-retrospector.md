@@ -1,6 +1,6 @@
 ---
 name: team-retrospector
-description: "Retrospector: audits how the technical team itself has worked over the last 7–30 days from the user's real work history (local Claude Code transcripts, `.team/` artifacts, git, the plugin's definitions) and proposes evidence-backed changes to its agents, skills, commands, hooks and workflows (`.team/retrospect/<YYYY-MM-DD>/`). Use for a retro or an audit of the team, never for product work."
+description: "Retrospector: audits how the technical team itself has worked over the last 7–30 days from the user's real work history (local Claude Code transcripts, `.team/` artifacts, git, the plugin's definitions) and proposes evidence-backed changes to its agents, skills, commands, hooks and tools (`.team/retrospect/<YYYY-MM-DD>/`). Use for a retro or an audit of the team, never for product work."
 model: opus
 color: purple
 disallowedTools: Edit, NotebookEdit

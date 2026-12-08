@@ -18,10 +18,10 @@ Load `technical-team:run-kit` and run this per its §2 *Running a pipeline*.
 
 | Mode | Parent step | Runs | Hands back |
 |---|---|---|---|
-| `pre-check` | `feature` 5 (T2), `fix` 3 (T2), `new` 4 | step 2 before any code, with the qa-lines pre-check line | checks and the regression test; a spec issue stops the parent for its owner |
-| `gate` | `feature` 8, `fix` 6, `new` 4 | step 2 on the parent item: the qa-lines execution line the first time, then the retest line with the known findings; the run whose PASS closes the item adds the leftovers line | the verdict (`verdicts.qa`, with not-run), findings and leftovers in the parent item; FAIL → the parent's `fix` (findings) |
+| `pre-check` | `feature` 5 (T2), `fix` 3 (T2), `new` 4 | step 2 before any code, `QA mode: pre-check` | checks and the regression test; a spec issue stops the parent for its owner |
+| `gate` | `feature` 8, `fix` 6, `new` 4 | step 2 on the parent item: `QA mode: execution` the first time, then `retest` with the known findings; the run whose PASS closes the item names the `ISSUES.md` row it came from | the verdict (`verdicts.qa`, with not-run), findings and non-blocking findings in the parent item; FAIL → the parent's `fix` (findings) |
 
-Steps 3–4 do not run as a step; no `ISSUES.md` rows except the leftovers line's.
+Steps 3–4 do not run as a step; no `ISSUES.md` rows except the item's source row.
 
 ## Steps
 

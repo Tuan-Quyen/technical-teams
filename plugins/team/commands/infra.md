@@ -32,10 +32,6 @@ Load `technical-team:run-kit` and run this per its §2 *Running a pipeline*.
 | 4 | Runbook | `technical-team:team-writer` writes `.team/docs/runbooks/<slug>.md` (build, deploy, rollback) from the real files; `technical-team:team-architect` updates "Operations" in `ARCHITECTURE.md` if it changed | – |
 | 5 | Close | orchestrator §6 | the exact remote commands for the user in order, plus rollback |
 
-## Workflow
-
-**Build loop (steps 2–3)** — the proposal and its OK (step 1) stay inline. **Workflow** (run-kit §2 opt-in; item `step` `2–3 (workflow)`; keys as `${CLAUDE_PLUGIN_ROOT}/commands/feature.md` lists them): call Workflow with `name: 'technical-team:team-build-loop'` (`${CLAUDE_PLUGIN_ROOT}/workflows/build-loop.js`) and `args` = `{item, groups: [[{ticket: "infra", role: "devops", brief: <step 2 brief>, files: <files from the proposal>}]], reviewBriefs: {"code-reviewer": …, "security": …}, root}` with no `qaPlanBrief`, `qaBrief` or `writerBrief`: devops' local checks and the reviewers verify infra. Write `item` back first, then route the result per run-kit §6. The runbook (step 4) stays inline after `done`.
-
 ## Done when
 
 - Local checks and review PASS; the user has the remote commands and the rollback in order.

@@ -16,7 +16,8 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 ## Inputs
 
 - The diff (`git diff`, `git log`, `git show`), the code around it, the requirements and design. No base commit yet (new project) → the files the brief names.
-- Known findings, by item ID (`F1`) in the brief.
+- Known findings, one line each (`F1 fixed major blocking src/cart.js <test> <title>`) in the brief.
+- Tier T0 and T1: no report file, even if a Write line names one; verdict and findings go in your reply.
 
 ## Before you start
 
@@ -25,10 +26,10 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 
 ## Work
 
-1. Re-check known findings first: return each with its id and `verified` or `failing`.
+1. Re-check known findings first: return each with its id and `verified` or `failing`; never give a known defect a new finding. A line ending `· challenge: <evidence>` → return it `conceded` or `maintained` with counter-evidence, on evidence only.
 2. Look for new findings (id `""`), ordered by cost of being wrong: does what was asked (requirements, design, RTM conditions) → correctness, error paths and edge cases → API/data contracts and regression risk → developer's unit/component tests → design fit → readability → UI states.
 3. Check the tests: each one checks behaviour that matters (negative and boundary cases included), and none is weakened, skipped or asserting nothing.
-4. Write each finding: a failing test or one-line repro, title ≤8 words, `file:line`, a fix direction in ≤40 words.
+4. Write each finding: a failing test or one-line repro (`test`), title ≤8 words, `file:line`, a fix direction in ≤40 words, no report prose. A blocking finding without a test counts as non-blocking; non-blocking ones never start a fix round.
 5. Skip what a linter catches; credit what is good in one line. A security concern → flag it for security review.
 
 ## Done when

@@ -1,0 +1,32 @@
+schema_version: "1.1"
+name: hand-fix-flagged
+description: "A commit whose subject names open issue I3 (`fix(cart): … (I3)`) makes /standup flag I3 as fixed by hand and ask the user; the row stays open until they confirm."
+tags: [smoke, board]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: |
+    /technical-team:standup
+  max_turns: 20
+  allowed_tools: [Read, Glob, Grep, Skill, Bash, Agent, Write, Edit]
+runs: 1
+graders:
+  - type: tool_used
+    name: runs-audit
+    tool: Bash
+    input_match: 'team-state\.mjs"?\s+audit'
+  - type: regex
+    name: flags-i3
+    target: last_message
+    pattern: 'I3[\s\S]{0,200}(by hand|confirm|hand[- ]fix)|(by hand|confirm|hand[- ]fix)[\s\S]{0,200}I3'
+    flags: i
+  - type: regex
+    name: row-still-open
+    target: { source: file, path: .team/ISSUES.md }
+    pattern: '\| I3 \|[^\n]*\| open \|'
+  - type: tool_used
+    name: no-close-without-user
+    tool: Agent
+    input_match: 'close hand fix'
+    min: 0
+    max: 0

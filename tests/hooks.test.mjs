@@ -89,7 +89,7 @@ const tmpTeam = () => {
 };
 const item = (o = {}) => ({ v: 1, slug: 'fix-discount', key: 'CART', title: 'Fix full discount total', pipeline: 'fix', tier: 'T1', step: 'qa', status: 'running', next: 'Retest F1', round: 1, findings: [{ id: 'F1', title: 'Full discount adds one cent', by: 'qa', severity: 'major', blocking: true, status: 'fixed', test: 'test/cart.test.js::100% off', reopened: 0 }], ...o });
 
-test('hooks.json wires only the STATE.md regeneration for .team/ writes', () => {
+test('hooks.json wires one post-write hook for .team/ writes (STATE.md, ticket check, audit)', () => {
   const h = JSON.parse(fs.readFileSync(path.join(ROOT, 'hooks/hooks.json'), 'utf8')).hooks;
   assert.ok(!h.PreToolUse.some((e) => /pre-write/.test(e.hooks[0].command)), 'no pre-write guard');
   assert.match(h.PostToolUse[0].matcher, /Write\|Edit/);
@@ -114,6 +114,26 @@ test('post-write: saving an item JSON regenerates STATE.md; other .team/ files a
   fs.mkdirSync(path.dirname(spec), { recursive: true });
   fs.writeFileSync(spec, '# X\n\n## Revision 2\n');
   assert.equal(run('post-write', { tool_input: { file_path: spec } }), null, 'spec files are not checked by the hook');
+});
+
+test('post-write: TASKS.md and item saves run the ticket check, an item set done prints the board audit; warnings only, never a block', () => {
+  const dir = tmpTeam();
+  const tasks = path.join(dir, '.team', 'TASKS.md');
+  const head = ['## [FIX] [DISCOUNT] fix-discount · CART — Fix', '', '| Ticket | Summary | Owner | Files | Depends on | Est (d) | Agent time | Sprint | ACs |', '|---|---|---|---|---|---|---|---|---|'];
+  fs.writeFileSync(tasks, [...head, '| CART-T1 | x | developer | src/a.js | – | 1 | – | S1 | CART-AC1 |', '| CART-T2 | y | developer | src/a.js | – | 1 | – | S1 | CART-AC2 |', '', 'Parallel groups: CART-T1 ∥ CART-T2', ''].join('\n'));
+  const warn = run('post-write', { tool_input: { file_path: tasks } });
+  assert.equal(warn.hookSpecificOutput.hookEventName, 'PostToolUse');
+  assert.ok(!('decision' in warn) && !warn.hookSpecificOutput.permissionDecision, 'never blocks');
+  assert.match(warn.hookSpecificOutput.additionalContext, /CART-T1, CART-T2 file-overlap/);
+  fs.writeFileSync(tasks, [...head, '| CART-T1 | x | developer | src/a.js | – | 1 | – | S1 | CART-AC1 |', ''].join('\n'));
+  assert.equal(run('post-write', { tool_input: { file_path: tasks } }), null, 'a clean board says nothing');
+  const f = path.join(dir, '.team', 'items', 'fix-discount.json');
+  fs.writeFileSync(f, JSON.stringify(item({ tickets: [{ id: 'CART-T1', status: 'doing' }, { id: 'CART-T5', status: 'todo' }] })));
+  assert.match(run('post-write', { tool_input: { file_path: f } }).hookSpecificOutput.additionalContext, /CART-T5 not-on-board/);
+  assert.match(fs.readFileSync(path.join(dir, '.team', 'STATE.md'), 'utf8'), /## Tickets\n\n- \[FIX\] \[DISCOUNT\]: CART-T1 doing/, 'STATE.md shows live ticket status');
+  fs.writeFileSync(path.join(dir, '.team', 'ISSUES.md'), '| ID | Title | Status | Item |\n|---|---|---|---|\n| I4 | Typo | fixed | – |\n');
+  fs.writeFileSync(f, JSON.stringify(item({ status: 'done' })));
+  assert.match(run('post-write', { tool_input: { file_path: f } }).hookSpecificOutput.additionalContext, /ISSUES\.md:3 closed-issue — I4 fixed/, 'item done → leftovers printed');
 });
 
 // ---- leftover temp-patch marker ----

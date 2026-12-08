@@ -65,7 +65,7 @@ Test: could the developer run each finding and see it fail?
 
 - **Scoped execution** (every tier): start from the state just before the changed screen or behaviour, reached from the reused setup (`references/test-env.md`), then test it and what it touches; never replay sign-in and navigation to reach it.
 - **Full-flow E2E** (sign-in → navigate → act), once per item: at T2, and at T1 only when the change is in that flow. Run it after the per-AC checks pass, as the last check before PASS; earlier runs and retests check per AC from the reused state, and a retest re-runs the flow only when the fix touched it.
-- Only T2 writes a report file; below T2 the verdict, findings and `notRun` go in the structured output only.
+- Only T2 writes a report file; below T2 the verdict (with `not run: …`) and findings go in the reply only.
 - UI in scope at T1/T2 → `references/ux-verification.md` for the changed screens only.
 
 ### Runs

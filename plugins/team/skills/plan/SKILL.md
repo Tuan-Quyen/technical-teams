@@ -1,6 +1,6 @@
 ---
 name: plan
-description: "The team's planning method: solution design that fits the real code, ADRs, the implementation plan, ticket breakdown that passes the plan-tickets check (slices, estimates, owners, files, dependencies, parallel groups, milestones), and sprint planning from a goal or epic to a committed sprint (who takes part in each step, priority from ba and qa, capacity fit, critical path, risks, standup, sprint close). architect loads it for a non-trivial design; pm for tickets, a sprint, a standup or a close; the orchestrator for `standup plan`."
+description: "The team's planning method: solution design that fits the real code, ADRs, the implementation plan, ticket breakdown that passes the ticket check (slices, estimates, owners, files, dependencies, parallel groups, milestones), and sprint planning from a goal or epic to a committed sprint (who takes part in each step, priority from ba and qa, capacity fit, critical path, risks, standup, sprint close). architect loads it for a non-trivial design; pm for tickets, a sprint, a standup or a close; the orchestrator for `standup plan`."
 ---
 
 # plan — a design that fits, tickets that run in parallel, a sprint the team can finish
@@ -44,10 +44,10 @@ Test: could two tickets of one group ever write the same file?
 
 **A plan is ready when its rules pass, not when it reads well.**
 
-- Each plan step and ticket names its files and ACs; the ticket rules below are checked in code by `plan-tickets`.
+- Each plan step and ticket names its files and ACs; the ticket rules below are checked in code each time `TASKS.md` is saved.
 - pm marks a ticket `done` only with its gate evidence, never because a brief says so.
 
-Test: would plan-tickets return no issues?
+Test: would the ticket check print nothing?
 
 ### 5. The user commits the sprint
 
@@ -75,7 +75,7 @@ requirements (ba) + frontend design (designer)
 architect: read code → drivers → options → design + contracts → implementation plan (→ ADR)
    │                                        └─ schema/data change → dba writes "Data and migrations"
    ▼
-pm: one ticket per plan step → groups by dependency and files → TASKS.md (code-checked by plan-tickets)
+pm: one ticket per plan step → groups by dependency and files → TASKS.md (code-checked on save)
    │
    ▼
 pm: sprint — priority (ba, qa) + capacity → committed scope → user OK → board
@@ -98,18 +98,16 @@ Design steps and ADRs: `references/solution-design.md`. Tickets: `references/tic
 - A schema or data change has dba's "Data and migrations" rows (expand → backfill → contract, rollback).
 - It fits the template Budget (≤ 200 lines; a big item → one file per milestone).
 
-### The tickets are ready when (plan-tickets checks the first eight in code)
+### The tickets are ready when (the ticket check on `TASKS.md` checks the first six in code)
 
 | Rule | Code check |
 |---|---|
-| at least one ticket | `no-tickets` |
-| IDs `<KEY>-T<n>` with the item key from the brief, unique | `id-format`, `unique-id` |
+| IDs `<KEY>-T<n>` with the item key of the section heading, unique | `id-format`, `unique-id` |
 | owner is `developer`, `dba` or `devops` | `role` |
-| every ticket has files (repo-relative, not under `.git`/`.claude`) and ACs | `files`, `unsafe-path`, `acs` |
-| every ticket has an estimate in days of real work above 0 and at most 2 | `estimate`, `estimate-split` |
-| groups are whole numbers from 1 with no gap; milestones whole numbers from 1 | `group`, `group-gap`, `milestone` |
-| dependencies exist, are not the ticket itself, sit in an earlier milestone or in an earlier group of the same milestone, and form no cycle | `unknown-dependency`, `self-dependency`, `dependency-order`, `cycle` |
-| tickets in the same group and milestone have disjoint files (case-insensitive; a directory contains everything under it) | `file-overlap` |
+| every ticket has files and ACs | `files`, `acs` |
+| every ticket has an estimate in days of real work above 0 and at most 2, in 0.5-day steps | `estimate`, `estimate-split` |
+| dependencies exist, are not the ticket itself, sit in the same or an earlier milestone, and form no cycle | `unknown-dependency`, `self-dependency`, `dependency-order`, `cycle` |
+| tickets on one `Parallel groups:` segment (`A ∥ B`) have disjoint files (case-insensitive; a directory contains everything under it) and do not depend on each other | `file-overlap`, `dependency-order`, `unknown-ticket` |
 | one ticket ≈ one plan step; summary ≤ 12 words a user can read | pm's judgment |
 
 ### The sprint is ready when
@@ -125,5 +123,5 @@ Under `${CLAUDE_PLUGIN_ROOT}/skills/plan/references/`:
 | File | Read when |
 |---|---|
 | `solution-design.md` | architect: drivers, options and trade-off, contracts, data and migrations, risks, the implementation plan; when a decision needs an ADR, writing and superseding one |
-| `tickets.md` | pm: plan steps → tickets, slicing and estimating, dependencies, groups, milestones, the code check's rules |
+| `tickets.md` | pm: plan steps → tickets, slicing and estimating, dependencies, groups, milestones, the ticket check |
 | `sprint.md` | orchestrator and pm: the sprint steps and who takes part, capacity fit, critical path; pm: sprint fields, risks and blockers, status updates, the standup report, closing a sprint |

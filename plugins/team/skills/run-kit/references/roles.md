@@ -21,9 +21,9 @@ The orchestrator routes and records; each call below is its owner's, and the orc
 
 | Decision | Owner |
 |---|---|
-| ticket status during a build loop | the board-sync table (`qa-loop.md` § Board sync), from the item; pm writes it |
-| ticket `done` / `blocked` outside a build loop, re-plan, a finding's owner ticket | pm (from the handoffs and gate verdicts in its brief) |
-| item closes | pm for an item with tickets; else its last gate (qa; code-reviewer for T0, infra) |
+| live ticket status | derived from the item's findings (`workspace.md` § Item state); the orchestrator writes it into the item |
+| re-plan, a finding's owner ticket | pm |
+| item closes | its last gate's PASS (qa; code-reviewer for T0, infra) |
 | a finding's severity, blocking, `verified` / `reopened` | its finder (qa, code-reviewer, security, dba) |
 | challenge outcome | finder, else the arbiter (`qa-loop.md`) |
 | retest and regression scope | qa |
@@ -31,5 +31,5 @@ The orchestrator routes and records; each call below is its owner's, and the orc
 | `ISSUES.md` priority and order | pm (from qa's severity and ba's, architect's, security's advice) |
 | what goes into `PRODUCT.md` | ba |
 | design, ADR content | architect; an ADR is accepted by the user |
-| defer / reject a finding, accept a not-run check, a round past the cap | the user |
+| defer / reject a finding, accept a not-run check, a round past the cap, which non-blocking findings become issues, an issue fixed by hand | the user |
 | pipeline, tier (ba or architect may raise it), who runs next | orchestrator |
