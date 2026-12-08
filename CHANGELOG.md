@@ -11,7 +11,8 @@ From real usage (o2o mobile, 37 sessions, 314 specialist runs): 95.6% of the cos
 - **Workflows removed**: `workflows/` (build-loop, review, release, compact, plan-tickets), their `## Workflow` command sections, the Workflow opt-in, run-kit §6 and `references/workflow.md`. Every pipeline runs inline. An item's `workflows` field is no longer read.
 - **`TASKS.md` has no `Status` column** (and no `Blocked:` / `Done:` lines): it holds the plan (owner, files, estimate, sprint, risks, report). Live ticket status lives in the item's new `tickets` field (`[{id, status}]`) and is rendered into `STATE.md` § Tickets.
 - **`standup` as a step `sync` removed**, with the pm board-sync spawn after every step (42 spawns in the sample). `/standup` is report only: it reads `STATE.md` and closes nothing.
-- **Ticket statuses** are `todo · doing · blocked · done` (`review` dropped). **Finding and issue statuses**: `fixed` replaces `verified`: a passing re-check leaves a finding `fixed`, no separate verify step (`verified` stays valid in old items; migrate maps `VERIFIED` → `fixed`).
+- **Ticket statuses** are `todo · doing · blocked · done` (`review` dropped). **Finding and issue statuses**: `fixed` replaces `verified`: a passing re-check leaves a finding `fixed`, no separate verify step.
+- Existing `.team/`: run `node plugins/team/tools/team-state.mjs migrate <dir>/.team --write` (finding `verified` → `fixed`; the schema no longer accepts `verified`).
 - `run-kit/references/qa-lines.md` removed: its rules moved into the agents that execute them.
 
 ### Rules live with the agent

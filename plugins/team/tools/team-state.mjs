@@ -24,11 +24,11 @@ export const TIERS = ['T0', 'T1', 'T2'];
 export const ITEM_STATUSES = ['running', 'waiting-for-user', 'blocked', 'paused', 'done'];
 export const SEVERITIES = ['blocker', 'critical', 'major', 'minor'];
 export const BY = ['qa', 'code-reviewer', 'security', 'dba'];
-// open → fixed → verified, or fixed → reopened → fixed …; open → challenged (the fixer's evidence, once) → rejected
+// open → fixed, or fixed → reopened → fixed …; open → challenged (the fixer's evidence, once) → rejected
 // (the finder concedes or the arbiter refutes) or back to open (upheld); deferred / rejected otherwise only by the orchestrator.
-export const FINDING_STATUSES = ['open', 'fixed', 'verified', 'reopened', 'challenged', 'deferred', 'rejected'];
-// `fixed` is closed: the next gate re-checks it and returns it `failing` → `reopened` (`verified`: items before 0.42.2).
-export const CLOSED = ['fixed', 'verified', 'deferred', 'rejected'];
+export const FINDING_STATUSES = ['open', 'fixed', 'reopened', 'challenged', 'deferred', 'rejected'];
+// `fixed` is closed: the next gate re-checks it and returns it `failing` → `reopened`.
+export const CLOSED = ['fixed', 'deferred', 'rejected'];
 // Live ticket status of an item with tickets on TASKS.md (the board holds the plan only).
 export const TICKET_STATUSES = ['todo', 'doing', 'blocked', 'done'];
 export const TICKET_ROLES = ['developer', 'dba', 'devops'];
@@ -464,16 +464,34 @@ const cut = (s, n) => String(s || '').replace(/`/g, '').trim().split(/\s+/).filt
 const OLD_BY = { QA: 'qa', CODE_REVIEW: 'code-reviewer', SECURITY: 'security', DBA: 'dba' };
 const OLD_STATUS = { OPEN: 'open', IN_PROGRESS: 'open', FIXED_PENDING_RETEST: 'fixed', VERIFIED: 'fixed', REOPENED: 'reopened', DEFERRED: 'deferred', REJECTED: 'rejected' };
 
+// Items written before 0.42.2: a finding `verified` is now `fixed` (a passing re-check leaves it fixed).
+function upgradeItems(teamDir, write) {
+  const dir = join(teamDir, 'items');
+  const notes = [];
+  if (!existsSync(dir)) return notes;
+  for (const f of readdirSync(dir).filter((n) => n.endsWith('.json'))) {
+    let item;
+    try { item = JSON.parse(readFileSync(join(dir, f), 'utf8')); } catch { continue; }
+    const ids = (item.findings || []).filter((x) => x.status === 'verified').map((x) => { x.status = 'fixed'; return x.id; });
+    if (!ids.length) continue;
+    notes.push(`${item.slug || f}: ${ids.join(', ')} verified → fixed`);
+    if (write) writeFileSync(join(dir, f), `${JSON.stringify(item, null, 2)}\n`);
+  }
+  return notes;
+}
+
 export function migrateTeam(teamDir, { write = false } = {}) {
+  const upgraded = upgradeItems(teamDir, write);
+  if (write && upgraded.length) renderTeam(teamDir);
   const statePath = join(teamDir, 'STATE.md');
-  if (!existsSync(statePath)) return { items: [], notes: ['no STATE.md'] };
+  if (!existsSync(statePath)) return { items: [], notes: upgraded.length ? upgraded : ['no STATE.md'] };
   const md = readFileSync(statePath, 'utf8');
   const ts = tables(md);
   const active = ts.find((t) => t.head.includes('slug') && t.head.includes('next step'));
   const qafix = ts.find((t) => t.head.includes('slug') && t.head.includes('fix rounds'));
   const slugs = [...new Set([...(active?.rows || []), ...(qafix?.rows || [])].map((r) => r.slug).filter((s) => SLUG_RE.test(s || '')))];
   const items = [];
-  const notes = [];
+  const notes = [...upgraded];
   // Keys must not collide: explicit ones are reserved first, then deriveKey. None free → no key is invented: the item
   // is skipped with a note to add a Key column.
   const used = new Set([...(active?.rows || []), ...(qafix?.rows || [])].map((r) => r.key).filter((k) => KEY_RE.test(k || '')));

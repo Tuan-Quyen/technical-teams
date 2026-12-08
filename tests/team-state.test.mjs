@@ -106,6 +106,25 @@ test('migrate: a 0.32 workspace (STATE.md § QA-Fix state + findings.md) becomes
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('migrate: an item finding `verified` (before 0.42.2) becomes `fixed`; the schema rejects `verified`', async () => {
+  const os = await import('node:os');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ts-verified-'));
+  const team = path.join(dir, '.team');
+  fs.mkdirSync(path.join(team, 'items'), { recursive: true });
+  const file = path.join(team, 'items', 'add-format.json');
+  fs.writeFileSync(file, JSON.stringify(item({ findings: [f1({ status: 'verified' })] })));
+  assert.ok(ts.validateItem(JSON.parse(fs.readFileSync(file, 'utf8'))).some((e) => e.includes('status one of')), 'verified rejected');
+  assert.ok(!ts.CLOSED.includes('verified'));
+  assert.deepEqual(ts.migrateTeam(team).notes, ['add-format: F1 verified → fixed']);
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).findings[0].status, 'verified', 'dry run writes nothing');
+  ts.migrateTeam(team, { write: true });
+  const after = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.equal(after.findings[0].status, 'fixed');
+  assert.deepEqual(ts.validateItem(after, file), []);
+  assert.ok(fs.existsSync(path.join(team, 'STATE.md')), 'STATE.md re-rendered');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('migrate: derived keys never collide, still read as the slug, and are never invented', async () => {
   const os = await import('node:os');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tt-key-'));
