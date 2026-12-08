@@ -149,6 +149,7 @@ test('from-issue makes a one-ticket story; close-sprint archives done work (or d
   const lines = fs.readFileSync(path.join(team, 'archive', 'S1.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   assert.deepEqual(lines.map((l) => l.id), ['CART-T1', 'I1', 'I4']);
   assert.equal(lines[0].commit, 'abc1234');
+  assert.equal(lines[0].status, 'done', 'a ticket line keeps its status (done or dropped)');
   assert.ok(!fs.existsSync(ts.storyPath(team, 'CART')) && fs.existsSync(ts.storyPath(team, 'I3')), 'done story gone, open story kept');
   const b = JSON.parse(fs.readFileSync(ts.backlogPath(team), 'utf8'));
   assert.deepEqual([b.sprint.current.id, b.sprint.next, b.issues.length], ['S2', null, 0]);

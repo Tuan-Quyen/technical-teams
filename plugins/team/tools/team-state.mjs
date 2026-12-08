@@ -284,8 +284,9 @@ export function triggersFrom(files, config = {}, { newFiles = null } = {}) {
 export function changedFiles(cwd) {
   const git = (args) => execFileSync('git', args, { cwd, encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }).split('\n').filter(Boolean);
   try {
-    const changed = git(['diff', '--name-only', 'HEAD']);
-    const added = git(['diff', '--name-only', '--diff-filter=A', 'HEAD']);
+    // --relative: paths from cwd and only its subtree (a project inside a monorepo sees its own diff).
+    const changed = git(['diff', '--name-only', '--relative', 'HEAD']);
+    const added = git(['diff', '--name-only', '--relative', '--diff-filter=A', 'HEAD']);
     const untracked = git(['ls-files', '--others', '--exclude-standard']);
     return { files: [...new Set([...changed, ...untracked])], added: new Set([...added, ...untracked]) };
   } catch { return { files: [], added: new Set() }; }
@@ -412,7 +413,10 @@ export function dropStory(team, key, as, now = Date.now()) {
 export function spawnBlock(team, ticket) {
   const key = storyKeyOf(ticket);
   const s = key && loadStory(team, key);
-  if (!s || storyStatus(s) === 'done') return null;
+  if (!s) return null;
+  const t = arr(s.tickets).find((x) => x.id === ticket);
+  if (t?.status === 'dropped') return `${ticket} was dropped by the user: open a new issue (and story) for new work`;
+  if (storyStatus(s) === 'done') return null;
   if (!arr(s.contract?.accept).length) return `.team/stories/${key}.json has no contract.accept: write the contract (scope; accept = the behaviour the user sees, checked by a test; out) before a builder's spawn`;
   return null;
 }
@@ -426,6 +430,7 @@ export function onSpawn(team, { agent, ticket }) {
   const t = s && arr(s.tickets).find((x) => x.id === ticket);
   if (!t) return [`${ticket}: not a ticket of .team/stories/${key}.json — create it there (status todo) before the spawn`];
   const out = [];
+  if (t.status === 'dropped') return [];
   if (t.status !== 'doing') { out.push(`${t.id} ${t.status} → doing`); t.status = 'doing'; delete t.closed; }
   t.built = false;
   for (const i of arr(s.issues)) if (i.ticket === t.id && ['new', 'open', 'needs-info'].includes(i.status)) { i.status = 'in-progress'; out.push(`${i.id} → in-progress`); }
@@ -609,7 +614,7 @@ export function closeSprint(team, { remove = false, now = Date.now() } = {}) {
   for (const x of board.stories) {
     const s = x.data;
     if (!s || storyStatus(s) !== 'done') continue;
-    for (const t of arr(s.tickets)) lines.push({ id: t.id, story: s.key, title: t.title, priority: t.priority, closed: t.closed, commit: t.commit });
+    for (const t of arr(s.tickets)) lines.push({ id: t.id, story: s.key, title: t.title, status: t.status, priority: t.priority, closed: t.closed, commit: t.commit });
     for (const i of arr(s.issues)) lines.push({ id: i.id, story: s.key, title: i.title, type: i.type, priority: i.priority, status: i.status, closed: i.closed, commit: i.commit });
     unlinkSync(x.file);
   }

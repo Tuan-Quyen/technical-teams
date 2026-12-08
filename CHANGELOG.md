@@ -28,7 +28,7 @@ Phases 2 and 3 of the "mercenary" refactor: fast, short, fewest bugs. The tier d
 - **Forcing**: the user's `+security`, `+qa` add a gate, `-qa` puts it in `skip` (never code-reviewer). A gate leaves `gates` only through `skip`. Project config `.team/team.json` (`gates.always`, `never`, `paths` globs), checked on write.
 - **Re-runs**: after a fix batch code-reviewer re-reviews (its PASS counts only at the current round); another gate re-runs only when its last verdict was FAIL or the reviewer asks.
 - **qa** is a gate only when the diff calls it; no `pre-check` mode (the contract's acceptance tests replace it). **debugger** only when the developer cannot reproduce or find the cause.
-- **Removed**: report files `.team/reports/<slug>/*.md` and `templates/reports/` (findings live in the story and the Handoff); compaction (a spec over budget is rewritten by its owner, `team-state.mjs words` checks it); the challenge arbiter (a maintained finding stays open; a spec disagreement goes to its owner or the user); `skills/run-kit/scripts/migrate-ids.mjs`.
+- **Gone**: report files `.team/reports/<slug>/*.md` and `templates/reports/` (findings live in the story and the Handoff); compaction (a spec over budget is rewritten by its owner, `team-state.mjs words` checks it); the challenge arbiter (a maintained finding stays open; a spec disagreement goes to its owner or the user); `skills/run-kit/scripts/migrate-ids.mjs`.
 - **Handoff**: gates write one `- Findings:` line per finding (specialist-rules), the orchestrator records them in the story.
 
 ### Size

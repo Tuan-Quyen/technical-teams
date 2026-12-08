@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'plugins/team');
+const tsMod = await import(path.join(ROOT, 'tools', 'team-state.mjs'));
 const GUARD = path.join(ROOT, 'hooks/guard.mjs');
 const run = (mode, input) => {
   const r = spawnSync(process.execPath, [GUARD, mode], { input: typeof input === 'string' ? input : JSON.stringify(input), encoding: 'utf8' });
@@ -129,9 +130,11 @@ test('pre-write: the views are refused; a story write that breaks the schema or 
 test('pre-shell: a shell write to the board is refused for any session; reads and the plugin CLI are not', () => {
   const sh = (command) => decision(run('pre-shell', { tool_input: { command } }));
   for (const c of ['cat > .team/stories/CART.json <<EOF\n{}\nEOF', 'echo x >> .team/TASKS.md', "sed -i '' 's/todo/done/' .team/backlog.json",
-    'python3 -c "open(\'.team/stories/A.json\',\'w\').write(1)"', 'rm .team/stories/CART.json']) assert.equal(sh(c), 'deny', c);
+    'python3 -c "open(\'.team/stories/A.json\',\'w\').write(1)"', 'rm .team/stories/CART.json', 'cp /tmp/x.json .team/stories/CART.json',
+    'mv /tmp/b.json .team/backlog.json', 'node -e "fs.writeFileSync(\'.team/backlog.json\',x)"']) assert.equal(sh(c), 'deny', c);
   for (const c of ['cat .team/TASKS.md', 'grep -n CART .team/stories/CART.json', 'cat .team/TASKS.md > /tmp/x',
-    'node plugins/team/tools/team-state.mjs close-sprint', 'npm test']) assert.equal(sh(c), undefined, c);
+    'node plugins/team/tools/team-state.mjs close-sprint', 'npm test', 'python3 -c "import json;print(json.load(open(\'.team/stories/CART.json\'))[\'next\'])"',
+    'cp .team/backlog.json /tmp/b.json', 'node -e "console.log(require(\'./.team/backlog.json\').nextIssue)"']) assert.equal(sh(c), undefined, c);
 });
 
 test('pre-agent: a builder spawned with a Ticket line moves it doing and its issue in-progress; other spawns do nothing', () => {
@@ -186,6 +189,52 @@ test('subagent-stop: builder blocked / done, then the gate verdict closes the ti
   assert.deepEqual([s.tickets[0].status, s.issues[0].status, s.status], ['done', 'fixed', 'done']);
   assert.ok(s.closed && !('findings' in s) && !('round' in s), 'a done story is compacted');
   assert.match(fs.readFileSync(path.join(d, '.team', 'ISSUES.md'), 'utf8'), /\| I1 \|[^\n]*\| fixed \| CART \|/);
+});
+
+test('subagent-stop: the stop after a block (stop_hook_active) still records the verdict', () => {
+  const d = tmpTeam();
+  putStory(d, story());
+  const tr = (brief, handoff) => {
+    const p = path.join(d, `t${Math.random()}.jsonl`);
+    fs.writeFileSync(p, [{ type: 'user', message: { content: brief } }, { type: 'assistant', message: { content: [{ type: 'text', text: handoff } ] } }].map((e) => JSON.stringify(e)).join('\n'));
+    return p;
+  };
+  const brief = 'Story: CART · Ticket: CART-T1\nGoal: x';
+  run('pre-agent', { cwd: d, tool_input: { subagent_type: dev, prompt: brief } });
+  run('subagent-stop', { agent_type: dev, cwd: d, agent_transcript_path: tr(brief, '### Handoff\n- Status: done\n- Evidence: npm test 5/5') });
+  const cr = 'technical-team:team-code-reviewer';
+  assert.equal(decision(run('subagent-stop', { agent_type: cr, cwd: d, agent_transcript_path: tr('Story: CART', 'Looks fine.') })), undefined);
+  const r = run('subagent-stop', { agent_type: cr, cwd: d, stop_hook_active: true, agent_transcript_path: tr('Story: CART', '### Handoff\n- Status: done\n- Verdict: PASS\n- Evidence: clean') });
+  assert.equal(r, null, 'no block the second time');
+  assert.deepEqual([readStory(d).verdicts?.['code-reviewer']?.v, readStory(d).tickets[0].status], [undefined, 'done'], 'the PASS closed the ticket (verdicts compacted)');
+});
+
+test('pre-agent: a builder spawn for a dropped ticket is denied; the board stays closed', () => {
+  const d = tmpTeam();
+  putStory(d, story({ status: 'done', closed: '2026-12-08', tickets: [{ id: 'CART-T1', title: 'Round the discount', owner: 'developer', status: 'dropped', files: [], closed: '2026-12-08' }],
+    issues: [{ id: 'I1', title: 'Full discount adds a cent', type: 'bug', status: 'not-a-bug', ticket: 'CART-T1', closed: '2026-12-08' }] }));
+  const r = run('pre-agent', { cwd: d, tool_name: 'Agent', tool_input: { subagent_type: dev, prompt: 'Story: CART · Ticket: CART-T1' } });
+  assert.equal(decision(r), 'deny');
+  assert.match(r.hookSpecificOutput.permissionDecisionReason, /dropped by the user/);
+  assert.deepEqual([readStory(d).tickets[0].status, readStory(d).status], ['dropped', 'done']);
+});
+
+test('changedFiles: a project inside a monorepo sees only its own diff, with paths from the project', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-mono-'));
+  made.push(d);
+  fs.mkdirSync(path.join(d, 'mobile', 'lib'), { recursive: true });
+  fs.mkdirSync(path.join(d, 'backend', 'migrations'), { recursive: true });
+  fs.writeFileSync(path.join(d, 'mobile', 'lib', 'a.dart'), '1\n');
+  fs.writeFileSync(path.join(d, 'backend', 'migrations', '001.sql'), '1\n');
+  gitIn(d, 'init', '-q'); gitIn(d, 'add', '-A'); gitIn(d, 'commit', '-qm', 'init');
+  fs.writeFileSync(path.join(d, 'mobile', 'lib', 'a.dart'), '2\n');
+  fs.writeFileSync(path.join(d, 'backend', 'migrations', '001.sql'), '2\n');
+  fs.mkdirSync(path.join(d, 'mobile', 'lib', 'auth'));
+  fs.writeFileSync(path.join(d, 'mobile', 'lib', 'auth', 'login.dart'), '1\n');
+  const ts = tsMod;
+  const r = ts.changedFiles(path.join(d, 'mobile'));
+  assert.deepEqual(r.files.sort(), ['lib/a.dart', 'lib/auth/login.dart']);
+  assert.deepEqual(ts.triggersFrom(r.files, { gates: { paths: { dba: ['lib/a.dart'] } } }).gates, ['code-reviewer', 'security', 'dba'], 'project-relative globs match; the backend migration adds nothing');
 });
 
 test('subagent-stop: a builder\'s diff adds the gates it calls (git), and team.json is checked on write', () => {
