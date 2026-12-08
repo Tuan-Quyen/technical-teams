@@ -12,7 +12,7 @@ Plugin Claude Code gồm một team kỹ thuật gọn nhẹ:
 - **`run-kit`**: tài liệu tra cứu khi chạy team — roster, các lệnh pipeline, cách viết brief, workspace `.team/`, handoff. Orchestrator nạp khi cần; không tự spawn ai.
 - **3 skill** nạp khi cần: `plan` (thiết kế + ticket + lập sprint: ai tham gia bước nào, xếp theo priority, vừa mục tiêu sprint), `test-process` (dev-test của qa: phạm vi từng mode, dựng và dùng lại trạng thái test), `retrospect` (playbook audit team: nguồn, ngưỡng tín hiệu, luật evidence, report, tự phản biện; kèm script `retro-miner.mjs` đọc transcript).
 
-<img src=".github/assets/pipeline.png" alt="/technical-team:fix, sửa bug: developer viết regression test fail trước rồi sửa (debugger chỉ khi không tái hiện được); orchestrator tự chạy build, lint, test; code-reviewer song song với các gate mà diff gọi (security, dba, qa smoke); FAIL thì sửa một lô, tối đa 3 vòng; mọi gate PASS thì hook đóng story.">
+<img src=".github/assets/pipeline.png" alt="/technical-team:fix, sửa bug: debugger tái hiện và tìm nguyên nhân rồi chuyển cho người sửa (không có bug thì bạn đóng story); hợp đồng là regression test theo triệu chứng; developer viết test fail trước rồi sửa; orchestrator tự chạy build, lint, test; code-reviewer song song với các gate mà diff gọi (security, dba, qa smoke); FAIL thì sửa một lô, tối đa 3 vòng; mọi gate PASS thì hook đóng story.">
 
 Plugin không gắn với ngôn ngữ hay framework nào: agent tự đọc stack, convention và lệnh build/test của repo.
 
@@ -47,7 +47,7 @@ Orchestrator phải chạy ở session chính: subagent không spawn được su
 |---|---|
 | `/technical-team:run` | bất kỳ; orchestrator tự phân loại (trống = resume) |
 | `/technical-team:feature` | làm tính năng: hợp đồng + test chấp nhận viết trước, gate theo diff (`+security`, `+qa`, `-qa` để ép) |
-| `/technical-team:fix` | sửa bug: regression test fail trước rồi sửa; `fix I3` sửa issue trên board, trạng thái do hook cập nhật |
+| `/technical-team:fix` | sửa bug: debugger tìm nguyên nhân trước, regression test fail trước rồi sửa; `fix I3` sửa issue trên board, trạng thái do hook cập nhật |
 | `/technical-team:review` | review diff, không sửa code; finding còn mở khi kết thúc → qa nhập thành issue (P3 tới khi `triage`), không mất |
 | `/technical-team:test` | bổ sung và chạy test cho AC của story (không exploratory) |
 | `/technical-team:infra` | CI/CD, Docker, deploy |
@@ -84,7 +84,7 @@ hợp đồng ──▶ [ba? designer? architect (+ bạn OK)? pm?] ──▶ de
 | architect | contract hoặc module mới, đổi cấu trúc → bạn duyệt plan |
 | ba | yêu cầu chưa có tiêu chí xong kiểm được |
 | pm | từ 3 ticket, hoặc sprint |
-| debugger | developer không tái hiện được bug |
+| debugger | luôn chạy đầu tiên với bug: tái hiện, tìm nguyên nhân, chỉ người sửa |
 
 Ép tay: `+security`, `+qa`, `-qa` (không tắt được code-reviewer). Dự án đặt gate luôn chạy / không chạy / theo path trong `.team/team.json`.
 
@@ -106,7 +106,7 @@ Mọi pipeline chạy một đường duy nhất: session điều phối spawn t
 | `team-architect` | thiết kế + kế hoạch triển khai, ADR | `system-design/<slug>.md`, `ARCHITECTURE.md`, `adr/` | 🟦 📐 |
 | `team-pm` | PM / Scrum Master: chia story (epic) thành ticket, phụ thuộc, người phụ trách; sprint, rủi ro; vào khi có tín hiệu | ticket trong `stories/<KEY>.json`, sprint + rủi ro trong `backlog.json` | 🟨 📋 |
 | `team-developer` | test chấp nhận viết trước, rồi code + unit test; nộp output thật | code, unit/component test | 🟩 🛠️ |
-| `team-debugger` | tìm root cause khi developer không tái hiện được, không sửa code | handoff | 🟧 🐞 |
+| `team-debugger` | tái hiện bug, tìm root cause, chỉ người sửa; không sửa code | handoff | 🟧 🐞 |
 | `team-code-reviewer` | review diff của mọi story, có thể yêu cầu thêm gate | finding trong handoff | 🟥 👓 |
 | `team-qa` | dev-test khi diff chạm flow: smoke cho bug fix, E2E một lần cho feature; PASS/FAIL; issue | integration/E2E test, issue, `test-env.md` | 🟨 🧪 |
 | `team-security` | audit bảo mật khi diff chạm auth, input, secret, thanh toán | finding trong handoff | 🟥 🛡️ |

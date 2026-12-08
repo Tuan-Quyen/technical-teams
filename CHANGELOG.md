@@ -2,6 +2,21 @@
 
 Format: each release lists **Breaking**, **Deprecated**, **Removed**, **Migration** when they apply. Public names and paths are pinned in `tests/contract.json`.
 
+## 0.45.1 — 2026-12-08 (debugger first for every bug; a way to end a story with nothing to fix)
+
+From the first o2o run (`fix I88`): the developer was asked to reproduce, the bug did not reproduce, and the story was stuck `doing` with no way to close it; the orchestrator also spawned the builder with no contract.
+
+### Breaking
+
+- **Debugger first for every bug** (`fix` step 1): it reproduces, proves the cause and names the owner (developer, dba, devops); the developer no longer reproduces or hunts bugs. A fix round's gate findings still go straight to the builder (they carry their test and cause).
+- **No builder before the contract**: the hook refuses a developer / dba / devops spawn with `Ticket:` while the story has no `contract.accept`.
+- **`contract.accept` of a fix** is the regression test of the symptom the user sees, never of a guessed cause.
+
+### Added
+
+- `team-state.mjs drop <KEY> <not-a-bug|wontfix|duplicate>`, on the user's word: open tickets `dropped` (new ticket status), open issues closed, story done. `from-issue` sets `step` and `next` (the debugger).
+- `migrate`: free-word issue types (`feature/gap` → enhancement, `tech-debt` → debt) and lowercase areas (`auth/guide` → `AUTH-GUIDE`) are mapped instead of lost; `reports/` moves to `archive/v1/`.
+
 ## 0.45.0 — 2026-12-08 (one flow: agents by trigger, gates from the diff)
 
 Phases 2 and 3 of the "mercenary" refactor: fast, short, fewest bugs. The tier decided who ran before the work was known; now the diff decides, in code.

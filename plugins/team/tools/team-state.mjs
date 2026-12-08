@@ -14,6 +14,7 @@
 //   node tools/team-state.mjs from-issue <I<n>> [<.team>]  → a one-ticket story for an issue with no story
 //   node tools/team-state.mjs close-sprint [<.team>] [--delete] → archive (or delete) closed work, next sprint current
 //   node tools/team-state.mjs accept <KEY> <gate> [<.team>] → the user accepts a gate's `PASS (not run: …)` as PASS
+//   node tools/team-state.mjs drop <KEY> <not-a-bug|wontfix|duplicate> [<.team>] → the user ends a story with nothing to fix
 //   node tools/team-state.mjs migrate [<.team>] [--write] → items/ + TASKS.md + ISSUES.md (≤0.43) to stories/ + backlog
 //   node tools/team-state.mjs triggers [--diff] [<file...>] [--team <.team>] → which gates and agents the files call for
 //   node tools/team-state.mjs words <file...>             → word count, longest line, revision headings
@@ -27,7 +28,9 @@ export const KEY_RE = /^[A-Z][A-Z0-9]{1,5}$/;
 export const AREA_RE = /^[A-Z][A-Z0-9-]{0,23}$/;
 export const FINDING_ID_RE = /^F[1-9][0-9]*$/;
 export const ISSUE_ID_RE = /^I[1-9][0-9]*$/;
-export const TICKET_STATUSES = ['todo', 'doing', 'blocked', 'done'];
+export const TICKET_STATUSES = ['todo', 'doing', 'blocked', 'done', 'dropped'];
+// A story ends without a fix (no bug, won't fix, a duplicate) only on the user's word: `team-state.mjs drop`.
+export const DROP_AS = ['not-a-bug', 'wontfix', 'duplicate'];
 // in-progress and fixed are the hooks' (a ticket starts, is done, or a commit names the issue); the rest are qa's triage calls.
 export const ISSUE_STATUSES = ['new', 'open', 'needs-info', 'in-progress', 'fixed', 'duplicate', 'not-a-bug', 'wontfix'];
 export const ISSUE_AGENT_STATUSES = ['new', 'open', 'needs-info', 'duplicate', 'not-a-bug', 'wontfix'];
@@ -70,12 +73,12 @@ export const label = (story) => `[${AREA_RE.test(story.area || '') ? story.area 
 export const openBlocking = (story) => arr(story.findings).filter((f) => f.blocking && !FINDING_CLOSED.includes(f.status));
 export const isCapped = (story) => (story.round || 0) >= ROUND_CAP && openBlocking(story).length > 0;
 export const storyKeyOf = (ticketId) => (String(ticketId).match(/^([A-Z][A-Z0-9]{1,5})-T\d+$/) || [])[1] || null;
-// A story's status is derived from its tickets: any blocked → blocked, all done → done, any doing → doing, else todo.
+// A story's status is derived from its tickets: any blocked → blocked, all done or dropped → done, any doing → doing, else todo.
 export const storyStatus = (s) => {
   const t = arr(s.tickets).map((x) => x.status);
   if (!t.length) return 'todo';
   if (t.includes('blocked')) return 'blocked';
-  if (t.every((x) => x === 'done')) return 'done';
+  if (t.every((x) => x === 'done' || x === 'dropped')) return 'done';
   return t.includes('doing') || t.includes('done') ? 'doing' : 'todo';
 };
 
@@ -334,7 +337,7 @@ export const GENERATED = '> Generated from `.team/stories/*.json` and `.team/bac
 export function sprintProgress(board) {
   const cur = board.backlog?.sprint?.current;
   if (!cur) return null;
-  const ts = board.stories.flatMap((x) => arr(x.data?.tickets)).filter((t) => t.sprint === cur.id);
+  const ts = board.stories.flatMap((x) => arr(x.data?.tickets)).filter((t) => t.sprint === cur.id && t.status !== 'dropped');
   return { ...cur, done: ts.filter((t) => t.status === 'done').length, total: ts.length };
 }
 
@@ -388,6 +391,30 @@ function compactStory(s, now) {
   if (storyStatus(s) !== 'done') return;
   for (const k of ['findings', 'round', 'step', 'next', 'questions', 'verdicts', 'notes', 'desc']) delete s[k];
   s.closed = today(now);
+}
+
+// The user's call that there is nothing to fix (debugger found no bug, a duplicate, won't fix): open tickets dropped,
+// open issues closed as `as`, the story closed. Run only on the user's word.
+export function dropStory(team, key, as, now = Date.now()) {
+  if (!DROP_AS.includes(as)) throw new Error(`drop as one of ${DROP_AS.join(', ')}`);
+  const s = loadStory(team, key);
+  if (!s) throw new Error(`.team/stories/${key}.json: not found or invalid`);
+  if (storyStatus(s) === 'done') throw new Error(`${key} is already done`);
+  const out = [];
+  for (const t of arr(s.tickets)) if (t.status !== 'done') { out.push(`${t.id} ${t.status} → dropped`); t.status = 'dropped'; t.closed = today(now); delete t.desc; delete t.built; }
+  for (const i of arr(s.issues)) if (!ISSUE_CLOSED.includes(i.status)) { out.push(`${i.id} ${i.status} → ${as}`); i.status = as; i.closed = today(now); delete i.desc; }
+  compactStory(s, now); writeStory(team, s); renderTeam(team);
+  out.push(`${key} done (dropped as ${as})`);
+  return out;
+}
+
+// Before a builder's spawn: its story needs a contract (the acceptance tests the build must pass). null = go.
+export function spawnBlock(team, ticket) {
+  const key = storyKeyOf(ticket);
+  const s = key && loadStory(team, key);
+  if (!s || storyStatus(s) === 'done') return null;
+  if (!arr(s.contract?.accept).length) return `.team/stories/${key}.json has no contract.accept: write the contract (scope; accept = the behaviour the user sees, checked by a test; out) before a builder's spawn`;
+  return null;
 }
 
 // Spawn of a builder (developer, dba, devops) for a ticket → doing; its issues → in-progress.
@@ -567,7 +594,7 @@ export function fromIssue(team, id, now = Date.now()) {
   if (existsSync(storyPath(team, id))) throw new Error(`stories/${id}.json exists`);
   const t = { id: `${id}-T1`, title: i.title, owner: 'developer', status: 'todo', files: [] };
   if (b.sprint?.current) t.sprint = b.sprint.current.id;
-  const s = { v: 2, key: id, title: i.title, area: i.area, status: 'todo', round: 0, gates: ['code-reviewer', 'qa'], tickets: [t], issues: [{ ...i, ticket: t.id }] };
+  const s = { v: 2, key: id, title: i.title, area: i.area, status: 'todo', step: 'debug', next: 'debugger: reproduce, find the cause, name the owner', round: 0, gates: ['code-reviewer', 'qa'], tickets: [t], issues: [{ ...i, ticket: t.id }] };
   if (!s.area) delete s.area;
   b.issues = b.issues.filter((x) => x.id !== id);
   writeStory(team, s); writeBacklog(team, b); renderTeam(team);
@@ -634,6 +661,10 @@ const tables = (md) => {
 const cut = (s, n) => String(s || '').replace(/[`<>]/g, '').trim().split(/\s+/).filter(Boolean).slice(0, n).join(' ');
 const list = (v) => String(v || '').split(/[,\s]+/).map((x) => x.trim()).filter((x) => x && !/^[–-]$/.test(x));
 const firstWord = (s) => (String(s || '').toLowerCase().match(/^[a-z-]+/) || [''])[0];
+// ≤0.43 rows used free words: `feature/gap`, `tech-debt`, lowercase areas such as `auth/guide`.
+const OLD_TYPES = { feature: 'enhancement', gap: 'enhancement', improvement: 'enhancement', ux: 'enhancement', 'tech-debt': 'debt', chore: 'debt', risk: 'risk' };
+const oldType = (s) => { const w = firstWord(s); return ISSUE_TYPES.includes(w) ? w : OLD_TYPES[w] || 'bug'; };
+const oldArea = (s) => { const a = String(s || '').trim().toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24); return AREA_RE.test(a) ? a : undefined; };
 const OLD_BY = { qa: 'qa', 'code-reviewer': 'code-reviewer', security: 'security', dba: 'dba' };
 
 export function migrateTeam(team, { write = false, now = Date.now() } = {}) {
@@ -719,10 +750,11 @@ export function migrateTeam(team, { write = false, now = Date.now() } = {}) {
       maxId = Math.max(maxId, Number(r.id.slice(1)));
       const st = firstWord(r.status);
       const hash = (r.status.match(/\b([0-9a-f]{7,40})\b/) || [])[1];
-      const i = { id: r.id, title: cut(r.title, LIMITS.titleWords) || r.id, type: ISSUE_TYPES.includes(firstWord(r.type)) ? firstWord(r.type) : 'bug', status: ISSUE_STATUSES.includes(st) ? st : 'open' };
+      const i = { id: r.id, title: cut(r.title, LIMITS.titleWords) || r.id, type: oldType(r.type), status: ISSUE_STATUSES.includes(st) ? st : 'open' };
       if (SEVERITIES.includes(firstWord(r.severity))) i.severity = firstWord(r.severity);
       if (PRIORITIES.includes((r.priority || '').trim())) i.priority = r.priority.trim();
-      if (AREA_RE.test((r.area || '').trim())) i.area = r.area.trim();
+      const area = oldArea(r.area);
+      if (area) i.area = area;
       if (r.source && !/^[–-]$/.test(r.source.trim())) i.source = cut(r.source, 8);
       const esc = String(r.source || '').match(/escaped\s+([a-z0-9][a-z0-9-]*)/);
       if (esc) { const k = slugToKey.get(esc[1]) || deriveKey(esc[1]); if (k) i.escaped = k; }
@@ -754,7 +786,7 @@ export function migrateTeam(team, { write = false, now = Date.now() } = {}) {
     writeBacklog(team, backlog);
     const old = join(team, 'archive', 'v1');
     mkdirSync(old, { recursive: true });
-    for (const f of ['items', 'STATE.md', 'TASKS.md', 'ISSUES.md']) if (existsSync(join(team, f))) renameSync(join(team, f), join(old, f));
+    for (const f of ['items', 'reports', 'STATE.md', 'TASKS.md', 'ISSUES.md']) if (existsSync(join(team, f))) renameSync(join(team, f), join(old, f));
     if (archived.length) appendFileSync(join(team, 'archive', 'migrated.jsonl'), archived.map((i) => JSON.stringify(i)).join('\n') + '\n');
     renderTeam(team);
   }
@@ -797,6 +829,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       const [key, gate] = pos;
       if (!KEY_RE.test(key || '') || !GATES.includes(gate)) throw new Error(`usage: accept <KEY> <${GATES.join('|')}>`);
       console.log(onHandoff(team(2), { agent: `technical-team:team-${gate}`, story: key, status: 'done', verdict: 'PASS' }).join('\n') || 'no change');
+    } else if (cmd === 'drop') {
+      const [key, as] = pos;
+      if (!KEY_RE.test(key || '')) throw new Error(`usage: drop <KEY> <${DROP_AS.join('|')}>`);
+      console.log(dropStory(team(2), key, as).join('\n'));
     } else if (cmd === 'close-sprint') {
       console.log(JSON.stringify(closeSprint(team(), { remove: rest.includes('--delete') })));
     } else if (cmd === 'migrate') {
@@ -811,7 +847,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     } else if (cmd === 'words') {
       for (const f of pos) console.log(JSON.stringify({ file: f, ...stats(readFileSync(f, 'utf8')) }));
     } else {
-      console.error('usage: team-state.mjs render | check | report [--json] | drift [--json] | from-issue <I<n>> | accept <KEY> <gate> | close-sprint [--delete] | migrate [--write] [<.team>] | triggers [--diff] [<file...>] | words <file...>');
+      console.error('usage: team-state.mjs render | check | report [--json] | drift [--json] | from-issue <I<n>> | accept <KEY> <gate> | drop <KEY> <not-a-bug|wontfix|duplicate> | close-sprint [--delete] | migrate [--write] [<.team>] | triggers [--diff] [<file...>] | words <file...>');
       process.exit(2);
     }
   } catch (x) { console.error(String(x.message || x)); process.exit(1); }

@@ -89,6 +89,7 @@ const tmpTeam = () => {
   return dir;
 };
 const story = (o = {}) => ({ v: 2, key: 'CART', title: 'Fix full discount total', status: 'todo', round: 0, gates: ['code-reviewer'],
+  contract: { scope: 'Round the full discount total', accept: ['test/cart.test.js::full discount'] },
   tickets: [{ id: 'CART-T1', title: 'Round the discount', owner: 'developer', status: 'todo', files: ['src/cart.js'] }],
   issues: [{ id: 'I1', title: 'Full discount adds a cent', type: 'bug', status: 'open', ticket: 'CART-T1' }], ...o });
 const putStory = (d, s) => { const f = path.join(d, '.team', 'stories', `${s.key}.json`); fs.writeFileSync(f, JSON.stringify(s, null, 2)); return f; };
@@ -145,6 +146,17 @@ test('pre-agent: a builder spawned with a Ticket line moves it doing and its iss
   assert.deepEqual([s.tickets[0].status, s.issues[0].status, s.status], ['doing', 'in-progress', 'doing']);
   assert.match(fs.readFileSync(path.join(d, '.team', 'TASKS.md'), 'utf8'), /\| CART-T1 \| Round the discount \| developer \| doing \|/);
   assert.match(spawn(dev, 'Ticket: CART-T9').hookSpecificOutput.additionalContext, /not a ticket/);
+});
+
+test('pre-agent: a builder spawn for a story with no contract.accept is denied; the ticket stays todo', () => {
+  const d = tmpTeam();
+  putStory(d, story({ contract: undefined }));
+  const r = run('pre-agent', { cwd: d, tool_name: 'Agent', tool_input: { subagent_type: dev, prompt: 'Story: CART · Ticket: CART-T1' } });
+  assert.equal(r.hookSpecificOutput.permissionDecision, 'deny');
+  assert.match(r.hookSpecificOutput.permissionDecisionReason, /no contract\.accept/);
+  assert.equal(readStory(d).tickets[0].status, 'todo');
+  const dbg = run('pre-agent', { cwd: d, tool_name: 'Agent', tool_input: { subagent_type: 'technical-team:team-debugger', prompt: 'Story: CART · Ticket: CART-T1' } });
+  assert.equal(dbg, null, 'the debugger runs before the contract');
 });
 
 test('subagent-stop: builder blocked / done, then the gate verdict closes the ticket and its issue; FAIL reopens', () => {

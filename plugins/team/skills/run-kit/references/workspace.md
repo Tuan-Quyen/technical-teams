@@ -59,7 +59,7 @@ Write the board with Write or Edit only. A shell write (`>`, heredoc, `sed -i`, 
 
 - IDs `I<n>`, project-wide, never reused: take `nextIssue` from `backlog.json` and raise it in the same write.
 - An issue lives in the story that fixes it (`ticket` = its ticket), else in `backlog.json`. A bug in code a closed story changed: `escaped: <KEY>` (the retro counts escaped bugs).
-- Fix a backlog issue: `team-state.mjs from-issue I3 .team` → story `I3` with ticket `I3-T1`. An issue of an open story: add a ticket to that story and set the issue's `ticket`.
+- Fix a backlog issue: `team-state.mjs from-issue I3 .team` → story `I3` with ticket `I3-T1`, `next` = the debugger. An issue of an open story: add a ticket to that story and set the issue's `ticket`.
 - Risks are issues with `type: risk` in `backlog.json`, written by pm; one that no longer applies → `wontfix`.
 
 ## Sprint
@@ -68,7 +68,7 @@ Write the board with Write or Edit only. A shell write (`>`, heredoc, `sed -i`, 
 
 ## Commands
 
-`node ${CLAUDE_PLUGIN_ROOT}/tools/team-state.mjs <cmd> [.team]`: `report` (standup: done, doing, blocked, stalled, sprint progress, signals; `--json`) · `check` (schema and plan rules: files, dependencies, cycles, overlap in a parallel group) · `drift` · `from-issue I<n>` · `accept <KEY> <gate>` · `close-sprint [--delete]` · `render` · `triggers <files> | --diff` (the gates and agents files call for) · `migrate` (a ≤0.43 workspace: `items/`, `STATE.md`, TASKS/ISSUES tables → stories and backlog; dry run, then `--write` on the user's OK; old files kept in `archive/v1/`).
+`node ${CLAUDE_PLUGIN_ROOT}/tools/team-state.mjs <cmd> [.team]`: `report` (standup: done, doing, blocked, stalled, sprint progress, signals; `--json`) · `check` (schema and plan rules: files, dependencies, cycles, overlap in a parallel group) · `drift` · `from-issue I<n>` · `accept <KEY> <gate>` · `drop <KEY> <not-a-bug|wontfix|duplicate>` (the user's call that there is nothing to fix: open tickets `dropped`, issues closed, story done) · `close-sprint [--delete]` · `render` · `triggers <files> | --diff` (the gates and agents files call for) · `migrate` (a ≤0.43 workspace: `items/`, `STATE.md`, TASKS/ISSUES tables → stories and backlog; dry run, then `--write` on the user's OK; old files kept in `archive/v1/`).
 
 Evidence (test output, repro steps, round details) lives in handoffs and test files, never in a `.team/` document.
 

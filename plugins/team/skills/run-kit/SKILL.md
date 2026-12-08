@@ -19,7 +19,7 @@ Running a pipeline, writing a brief or reading a handoff; before spawning team a
 | `team-architect` | blue | solution + implementation plan, architecture overview, ADRs | `system-design/<slug>.md`, `ARCHITECTURE.md`, `adr/` |
 | `team-pm` | yellow | PM / Scrum Master: tickets with dependencies, owners, parallel groups, milestones, sprints, risks; called on signals, not for status | tickets in `stories/<KEY>.json`; `backlog.json` sprint, risks, issue priority |
 | `team-developer` | green | code changes per ticket or debug report, unit/component tests, self-check with evidence | source code, config, unit/component tests |
-| `team-debugger` | orange | reproduce, root cause with evidence, fix direction (when the developer cannot reproduce or find the cause) | handoff |
+| `team-debugger` | orange | every bug first: reproduce, root cause with evidence, the owner who fixes it (or: no bug) | handoff |
 | `team-code-reviewer` | red | review the diff (every story), PASS / FAIL; may ask for another gate | findings in its result |
 | `team-qa` | yellow | dev-test where a flow or integration is in the diff: a fix's smoke or one feature E2E run; retest; PASS / FAIL | integration/E2E tests; issues in `stories/` and `backlog.json` (triage); `test-env.md` |
 | `team-security` | red | vulnerability review of a diff or the repo, PASS / FAIL | findings in its result |
@@ -40,7 +40,7 @@ The orchestrator picks the command from the request; `/technical-team:<command>`
 |---|---|---|
 | anything; empty = resume from the Running section of `TASKS.md` | `run <request>` | the orchestrator classifies it into a row below |
 | a new capability, or a change to how the product behaves | `feature` | the flow (§ The flow), started from a contract |
-| a bug, an error, a failing test, wrong behaviour | `fix` | the flow, started from a regression test; debugger only when the developer cannot reproduce it |
+| a bug, an error, a failing test, wrong behaviour | `fix` | debugger first (reproduce, cause, owner), then the flow from a regression test |
 | review / check this diff / audit security | `review` | code-reviewer ∥ security (∥ dba); no code changes |
 | add tests / is this covered | `test` | qa writes the missing tests for the story's ACs |
 | sort / rank issues, or several bugs or issues at once | `triage [list]` | qa assesses the issues → ba ∥ architect (∥ security) advise → pm sets priority; no story; the pick goes to `fix` or `feature` |
@@ -63,9 +63,9 @@ contract ──▶ [ba? designer? architect (+ your OK)? pm?] ──▶ develope
    ──▶ [one fix batch, round + 1]* ──▶ the hook closes the story ──▶ writer? ──▶ handoff
 ```
 
-1. **Contract** — in the story before any spawn: `contract.scope` (≤40 words), `contract.accept` (the acceptance tests: `path::name` or a check the user can see; a fix: the failing regression test), `contract.out` (out of scope). Show it to the user in one line; they correct it, never approve it.
+1. **Contract** — in the story before any spawn: `contract.scope` (≤40 words), `contract.accept` (the acceptance tests: `path::name` or a check the user can see; a fix: the regression test of the symptom the user sees, never of a guessed cause), `contract.out` (out of scope). Show it to the user in one line; they correct it, never approve it.
 2. **Before the build**, by trigger (one line each in the report saying why): **ba** — the request has no checkable done criteria (no `contract.accept` can be written); **designer** — a new screen or UI flow (`team-state.mjs triggers <planned files>` suggests it); **architect** — a new contract or module, or a change to the structure → the user approves its plan; **pm** — 3 or more tickets, or a sprint.
-3. **Build** — developer (dba, devops for their files) writes the contract's tests first and shows them failing, then the code; cannot reproduce or find a cause → debugger, then developer.
+3. **Build** — developer (dba, devops for their files) writes the contract's tests first and shows them failing, then the code. A bug goes to the debugger before any builder: it reproduces, proves the cause and names the owner; no bug → the user may `drop` the story. The hook refuses a builder's spawn while `contract.accept` is empty.
 4. **Checks** — the orchestrator runs the project's own build, lint and tests itself (from its CLAUDE.md / AGENTS.md / package scripts) on the tree; red → back to the builder with the output. A builder's claim without output never counts.
 5. **Gates, once, in parallel, on one diff** — the hook adds gates from the diff (`triggersFrom`: security on auth, input, secrets, payment, uploads; dba on schema, migrations, models; qa on screens, routes, APIs, integrations); code-reviewer always; `.team/team.json` adds or removes some for the project. The user forces with `+security`, `+qa` (add to `gates`) or `-qa` (`skip`; never code-reviewer). code-reviewer may ask for another gate: add it. Blocking findings of all gates → one fix batch (`references/qa-loop.md`).
 6. **After** — the story's `suggest` (devops, writer: usage, API or operations changed) runs before the report.

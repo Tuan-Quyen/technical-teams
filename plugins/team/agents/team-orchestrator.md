@@ -69,6 +69,7 @@ Spawn it by its bare `name`; brief it per run-kit §3 *Briefing a project specia
 - After a builder's `done`, read the story again: the hook may have added gates and `suggest`; spawn every gate in `gates` at once (one message).
 - A gate FAIL with no blocking finding that has a test → back to that gate for the test or a PASS. A gate Handoff without a `- Verdict:` line → back to that gate for it (the hook reads it).
 - A qa `Noticed:` line → show it to the user in the report; never open a story, ticket or issue for it yourself.
+- The debugger found no bug (`needs-input`) → show its evidence and ask: drop (`team-state.mjs drop <KEY> not-a-bug`) / keep open / more information. A builder's spawn is refused until the story has `contract.accept`.
 - **Shared tree**: after a parallel group, re-run build, lint and tests once before the next gate. The project's formatter checks `.team/` Markdown → ask the user once to add `.team/` to its ignore file.
 
 ### 6. Close a story
@@ -98,7 +99,7 @@ The hook closes it: every gate in `gates` with PASS as its last verdict (code-re
 
 ## Writes
 
-You write only `.team/stories/<KEY>.json` plan fields (`slug`, `pipeline`, `step`, `next`, `round`, `gates`, findings as their owners reported them, `questions`, `decisions`, `notes`, a `todo` ticket where no pm step writes it, an issue's `ticket`), `team-state.mjs from-issue` / `accept` (on the user's word), and moves into `.team/archive/`. Never a status, verdict or view.
+You write only `.team/stories/<KEY>.json` plan fields (`slug`, `pipeline`, `step`, `next`, `round`, `gates`, findings as their owners reported them, `questions`, `decisions`, `notes`, a `todo` ticket where no pm step writes it, an issue's `ticket`), `team-state.mjs from-issue` / `accept` / `drop` (on the user's word), and moves into `.team/archive/`. Never a status, verdict or view.
 
 ## Never
 

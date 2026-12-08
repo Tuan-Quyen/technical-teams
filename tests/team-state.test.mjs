@@ -116,6 +116,25 @@ test('views: TASKS.md has the sprint progress, Running, questions and every stor
   assert.deepEqual(ts.driftTeam(team, { commits: [], hasCommit: () => true }), [], 'a board just rendered has no drift');
 });
 
+test('drop: the user ends a story with nothing to fix; tickets dropped, issues closed, story done and compact', () => {
+  const team = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tt-drop-')), '.team');
+  made.push(path.dirname(team));
+  fs.mkdirSync(path.join(team, 'stories'), { recursive: true });
+  fs.writeFileSync(ts.backlogPath(team), JSON.stringify({ v: 2, nextIssue: 4, sprint: { current: null, next: null }, issues: [{ id: 'I3', title: 'Snackbar unseen after dialer', type: 'bug', status: 'open' }] }));
+  const s0 = ts.fromIssue(team, 'I3');
+  assert.deepEqual([s0.step, s0.next], ['debug', 'debugger: reproduce, find the cause, name the owner']);
+  assert.match(ts.spawnBlock(team, 'I3-T1'), /no contract\.accept/, 'no builder before the contract');
+  ts.onSpawn(team, { agent: 'technical-team:team-developer', ticket: 'I3-T1' });
+  assert.throws(() => ts.dropStory(team, 'I3', 'fixed'), /drop as one of/);
+  const out = ts.dropStory(team, 'I3', 'not-a-bug');
+  assert.ok(out.includes('I3 done (dropped as not-a-bug)'));
+  const s = load(team, 'I3');
+  assert.deepEqual([s.status, s.tickets[0].status, s.issues[0].status, 'next' in s, !!s.closed], ['done', 'dropped', 'not-a-bug', false, true]);
+  assert.deepEqual(ts.validateStory(s, ts.storyPath(team, 'I3')), []);
+  assert.throws(() => ts.dropStory(team, 'I3', 'wontfix'), /already done/);
+  assert.doesNotMatch(fs.readFileSync(path.join(team, 'TASKS.md'), 'utf8'), /\| \[[A-Z-]+\] I3 \|.*\| doing \|/, 'not running any more');
+});
+
 test('from-issue makes a one-ticket story; close-sprint archives done work (or deletes it) and opens the next sprint', () => {
   const team = tmpTeam({ v: 2, nextIssue: 5, sprint: { current: { id: 'S1' }, next: { id: 'S2' } },
     issues: [{ id: 'I3', title: 'Total wrong', type: 'bug', status: 'open', area: 'CART' }, { id: 'I4', title: 'Dup', type: 'bug', status: 'duplicate' }] });
@@ -242,9 +261,10 @@ test('migrate: a ≤0.43 workspace (items/, TASKS.md, ISSUES.md) becomes stories
     '| R1 | Provider API may change | low | high | pm | pin version | – | open |', ''].join('\n'));
   fs.writeFileSync(path.join(team, 'ISSUES.md'), ['# Issues', '', 'Next ID: I8', '', '| ID | Title | Type | Severity | Priority | Area | Status | Source | Item |', '|---|---|---|---|---|---|---|---|---|',
     '| I5 | Full discount adds a cent | bug | major | P1 | CART | in-progress | user | cart-discount |',
-    '| I6 | VAT off | bug | minor | P2 | CART | open | escaped cart-discount | – |',
+    '| I6 | VAT off | feature/gap | minor | P2 | cart/vat | open | escaped cart-discount | – |',
     '| I7 | Old crash | bug | major | P2 | – | fixed abc1234 | qa | – |', ''].join('\n'));
   fs.writeFileSync(path.join(team, 'STATE.md'), 'x\n');
+  fs.mkdirSync(path.join(team, 'reports', 'cart-discount'), { recursive: true });
   const dry = ts.migrateTeam(team);
   assert.ok(fs.existsSync(path.join(team, 'items')) && !fs.existsSync(path.join(team, 'stories')), 'dry run writes nothing');
   assert.deepEqual(dry.stories, [{ key: 'CART', status: 'doing', tickets: 2, issues: 1 }]);
@@ -259,8 +279,8 @@ test('migrate: a ≤0.43 workspace (items/, TASKS.md, ISSUES.md) becomes stories
   assert.equal(s.findings[0].status, 'fixed', 'verified (≤0.42.1) becomes fixed');
   assert.deepEqual(s.verdicts['code-reviewer'], { v: 'FAIL', round: 1 });
   const b = JSON.parse(fs.readFileSync(ts.backlogPath(team), 'utf8'));
-  assert.deepEqual(b.issues.map((i) => [i.id, i.type, i.escaped ?? null]), [['I6', 'bug', 'CART'], ['I8', 'risk', null]]);
-  assert.deepEqual(['items', 'STATE.md', 'TASKS.md', 'ISSUES.md'].map((f) => fs.existsSync(path.join(team, 'archive', 'v1', f))), [true, true, true, true]);
+  assert.deepEqual(b.issues.map((i) => [i.id, i.type, i.area ?? null, i.escaped ?? null]), [['I6', 'enhancement', 'CART-VAT', 'CART'], ['I8', 'risk', null, null]], 'old free-word type and lowercase area are mapped');
+  assert.deepEqual(['items', 'reports', 'STATE.md', 'TASKS.md', 'ISSUES.md'].map((f) => fs.existsSync(path.join(team, 'archive', 'v1', f))), [true, true, true, true, true]);
   assert.match(fs.readFileSync(path.join(team, 'archive', 'migrated.jsonl'), 'utf8'), /"id":"I7"/);
   assert.match(fs.readFileSync(path.join(team, 'TASKS.md'), 'utf8'), /^# Task board\n\n> Generated/, 'views rendered');
 });

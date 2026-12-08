@@ -9,7 +9,7 @@
 //                  .team/stories/*.json / backlog.json → refused when the JSON is invalid, breaks the schema or changes a
 //                  status (statuses are the hooks': tools/team-state.mjs checkWrite)
 //   pre-shell      also (any session): a shell write to the board is refused (the plugin's team-state.mjs CLI is allowed)
-//   pre-agent      PreToolUse Agent|Task (any session): a builder spawned with `Ticket: <KEY>-T<n>` → that ticket doing
+//   pre-agent      PreToolUse Agent|Task (any session): a builder spawned with `Ticket: <KEY>-T<n>` → that ticket doing (denied while its story has no contract.accept)
 //   subagent-stop  also: a Handoff with the brief's Ticket/Story → blocked, built, a gate's Verdict (PASS/FAIL) → done / doing;
 //                  a builder's done → its diff adds gates to the story (team-state.mjs triggersFrom)
 //   post-write     PostToolUse Write|Edit|MultiEdit (any session): a board write → TASKS.md and ISSUES.md regenerated, plan
@@ -195,7 +195,10 @@ if (mode === 'pre-agent') {
   const ticket = briefTicket(input.tool_input?.prompt || '');
   const team = teamDir();
   if (team && ticket && /^technical-team:team-(developer|dba|devops)$/.test(agent)) {
-    try {
+    let why = null;
+    try { why = (await board()).spawnBlock(team, ticket); } catch { /* never block on an error */ }
+    if (why) deny('PreToolUse', why);
+    else try {
       const ts = await board();
       const lines = ts.onSpawn(team, { agent, ticket });
       ts.renderTeam(team);

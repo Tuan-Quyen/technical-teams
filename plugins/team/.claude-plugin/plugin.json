@@ -1,7 +1,7 @@
 {
   "name": "technical-team",
   "displayName": "Technical Team",
-  "version": "0.45.0",
+  "version": "0.45.1",
   "description": "An engineering team for Claude Code: an orchestrator that runs one flow (contract, tests first, gates in parallel on the diff), 13 specialist agents called by trigger, and a JSON board in .team/ whose statuses hooks move on events.",
   "author": {
     "name": "ctuanquyen97",

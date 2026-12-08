@@ -14,13 +14,13 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 
 ## Inputs
 
-- The ticket (`Ticket: <KEY>-T<n>` in the brief; its `files` and `acs` in `.team/stories/<KEY>.json`), the story's `contract` (`scope`, `accept`, `out`), and the design or the debugger's root cause when there is one.
+- The ticket (`Ticket: <KEY>-T<n>` in the brief; its `files` and `acs` in `.team/stories/<KEY>.json`), the story's `contract` (`scope`, `accept`, `out`), and, for a bug, the debugger's repro and root cause.
 - Finding lines (`F1 …`) in the brief = a fix round's scope.
 
 ## Before you start
 
 - Understand before typing. A finding you can show is wrong → challenge it (specialist-rules), never code around it.
-- A bug you cannot reproduce, or whose cause you cannot find after one honest try → `blocked`, `Next: debugger`, with what you tried.
+- You do not reproduce or hunt bugs: a fix comes with the debugger's cause. A failure you cannot explain while coding, or a cause that does not hold → `blocked`, `Next: debugger`, with the output.
 
 ## Work
 
