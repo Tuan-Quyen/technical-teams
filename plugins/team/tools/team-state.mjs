@@ -780,8 +780,14 @@ export function migrateTeam(team, { write = false, now = Date.now() } = {}) {
       if (ISSUE_CLOSED.includes(i.status)) { archived.push(i); continue; }
       const key = slugToKey.get((r.item || '').trim());
       const s = key && stories.get(key);
-      // In progress belongs to a running ticket: kept in its open story, reopened in the backlog.
-      if (s && !s._done) s.issues.push(i);
+      // In progress belongs to a running ticket: kept in its open story (tied to its one doing or open ticket, else reopened so
+      // no ticket's close leaves it in progress), reopened in the backlog.
+      if (s && !s._done) {
+        const open = arr(s.tickets).filter((t) => t.status !== 'done'), doing = open.filter((t) => t.status === 'doing');
+        const t = doing.length === 1 ? doing[0] : open.length === 1 ? open[0] : null;
+        if (i.status === 'in-progress') { if (t) i.ticket = t.id; else i.status = 'open'; }
+        s.issues.push(i);
+      }
       else backlog.issues.push(i.status === 'in-progress' ? { ...i, status: 'open' } : i);
     }
   }

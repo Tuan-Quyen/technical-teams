@@ -288,6 +288,7 @@ test('migrate: a ≤0.43 workspace (items/, TASKS.md, ISSUES.md) becomes stories
   assert.deepEqual(ts.validateStory(s, ts.storyPath(team, 'CART')), []);
   assert.deepEqual(s.tickets.map((t) => [t.id, t.status, t.sprint]), [['CART-T1', 'doing', 'S1'], ['CART-T2', 'todo', 'S1']]);
   assert.deepEqual(s.tickets[1].depends, ['CART-T1']);
+  assert.deepEqual([s.issues[0].id, s.issues[0].status, s.issues[0].ticket], ['I5', 'in-progress', 'CART-T1'], 'in progress stays tied to the running ticket, so its close fixes it');
   assert.ok(!('est' in s.tickets[0]), 'no estimates');
   assert.equal(s.findings[0].status, 'fixed', 'verified (≤0.42.1) becomes fixed');
   assert.deepEqual(s.verdicts['code-reviewer'], { v: 'FAIL', round: 1 });

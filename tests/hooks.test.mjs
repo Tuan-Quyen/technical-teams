@@ -131,7 +131,7 @@ test('pre-shell: a shell write to the board is refused for any session; reads an
   const sh = (command) => decision(run('pre-shell', { tool_input: { command } }));
   for (const c of ['cat > .team/stories/CART.json <<EOF\n{}\nEOF', 'echo x >> .team/TASKS.md', "sed -i '' 's/todo/done/' .team/backlog.json",
     'python3 -c "open(\'.team/stories/A.json\',\'w\').write(1)"', 'rm .team/stories/CART.json', 'cp /tmp/x.json .team/stories/CART.json',
-    'mv /tmp/b.json .team/backlog.json', 'node -e "fs.writeFileSync(\'.team/backlog.json\',x)"']) assert.equal(sh(c), 'deny', c);
+    'mv /tmp/b.json .team/backlog.json', 'mv .team/stories/CART.json /tmp/CART.json', 'git mv .team/stories/CART.json .team/stories/SHOP.json', 'node -e "fs.writeFileSync(\'.team/backlog.json\',x)"']) assert.equal(sh(c), 'deny', c);
   for (const c of ['cat .team/TASKS.md', 'grep -n CART .team/stories/CART.json', 'cat .team/TASKS.md > /tmp/x',
     'node plugins/team/tools/team-state.mjs close-sprint', 'npm test', 'python3 -c "import json;print(json.load(open(\'.team/stories/CART.json\'))[\'next\'])"',
     'cp .team/backlog.json /tmp/b.json', 'node -e "console.log(require(\'./.team/backlog.json\').nextIssue)"']) assert.equal(sh(c), undefined, c);
