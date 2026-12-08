@@ -481,6 +481,13 @@ export function onHandoff(team, { agent, ticket, story, status, verdict }, now =
   return out;
 }
 
+// The user accepts a gate's `PASS (not run: …)` as PASS: the same event as the gate's Handoff, then the views.
+export function acceptGate(team, key, gate, now = Date.now()) {
+  const out = onHandoff(team, { agent: `technical-team:team-${gate}`, story: key, status: 'done', verdict: 'PASS' }, now);
+  if (out.length) renderTeam(team);
+  return out;
+}
+
 // Commits (newest scan): a subject naming a ticket sets its commit; naming an issue not in running work → fixed <hash>.
 export function onCommits(team, commits, now = Date.now()) {
   const out = [];
@@ -773,8 +780,14 @@ export function migrateTeam(team, { write = false, now = Date.now() } = {}) {
       if (ISSUE_CLOSED.includes(i.status)) { archived.push(i); continue; }
       const key = slugToKey.get((r.item || '').trim());
       const s = key && stories.get(key);
-      // In progress belongs to a running ticket: kept in its open story, reopened in the backlog.
-      if (s && !s._done) s.issues.push(i);
+      // In progress belongs to a running ticket: kept in its open story (tied to its one doing or open ticket, else reopened so
+      // no ticket's close leaves it in progress), reopened in the backlog.
+      if (s && !s._done) {
+        const open = arr(s.tickets).filter((t) => t.status !== 'done'), doing = open.filter((t) => t.status === 'doing');
+        const t = doing.length === 1 ? doing[0] : open.length === 1 ? open[0] : null;
+        if (i.status === 'in-progress') { if (t) i.ticket = t.id; else i.status = 'open'; }
+        s.issues.push(i);
+      }
       else backlog.issues.push(i.status === 'in-progress' ? { ...i, status: 'open' } : i);
     }
   }
@@ -839,7 +852,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     } else if (cmd === 'accept') {
       const [key, gate] = pos;
       if (!KEY_RE.test(key || '') || !GATES.includes(gate)) throw new Error(`usage: accept <KEY> <${GATES.join('|')}>`);
-      console.log(onHandoff(team(2), { agent: `technical-team:team-${gate}`, story: key, status: 'done', verdict: 'PASS' }).join('\n') || 'no change');
+      console.log(acceptGate(team(2), key, gate).join('\n') || 'no change');
     } else if (cmd === 'drop') {
       const [key, as] = pos;
       if (!KEY_RE.test(key || '')) throw new Error(`usage: drop <KEY> <${DROP_AS.join('|')}>`);

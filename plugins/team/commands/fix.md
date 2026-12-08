@@ -32,8 +32,8 @@ Load `technical-team:run-kit` and run this per its §2 *Running a pipeline* and 
 | 2 | Contract | – (`contract.accept` = the regression test of the symptom the user sees, from the debugger's repro; `scope`, `out`) | shown to the user in one line |
 | 3 | Fix | the owner the debugger named: `technical-team:team-developer`, `team-dba` (data), `team-devops` (infra), with the root cause | Evidence shows the regression test failing before and passing after. Several fix options, or risk to shared code, data or security → the user decides |
 | 4 | Checks | – (the orchestrator runs build, lint, tests) | green; red → back to the owner with the output |
-| 5 | Gates, in parallel | `review` (as a step: gate) ∥ `test` (as a step: smoke) when `qa` is in `gates` | each gate's `Verdict:` line |
-| 6 | Fix rounds | `fix` (as a step: findings), then 4 and the gates that must re-run | no open blocking finding, or the user's answer at the cap |
+| 5 | Gates, in parallel | Skill `technical-team:review` (as a step: gate) ∥ Skill `technical-team:test` (as a step: smoke) when `qa` is in `gates` | each gate's `Verdict:` line |
+| 6 | Fix rounds | Skill `technical-team:fix` (as a step: findings), then 4 and the gates that must re-run | no open blocking finding, or the user's answer at the cap |
 | 7 | Handoff | the story's `suggest`, then orchestrator §6 | the report gives the root cause in one paragraph |
 
 ## Done when

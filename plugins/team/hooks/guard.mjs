@@ -181,9 +181,9 @@ if (mode === 'pre-write') {
 if (mode === 'pre-shell') {
   const cmd = String(input.tool_input?.command || '');
   const B = String.raw`\S*\.team/(?:stories/|backlog\.json|TASKS\.md|ISSUES\.md)`;
-  // A write: a redirect into the board, sed -i / tee / rm / truncate on it, cp / mv INTO it (board path last), or an
+  // A write: a redirect into the board, sed -i / tee / rm / truncate / mv on it (mv from or to it), cp INTO it (board path last), or an
   // interpreter that names it and writes (open(…,'w'), json.dump, writeFileSync, -i). Reads (cat, json.load, cp out) pass.
-  const writes = new RegExp(String.raw`>>?\s*["']?${B}|(?:\bsed\s+-i|\btee\b|\brm\b|\btruncate\b)[^|;&\n]*${B}|(?:\bmv\b|\bcp\b)[^|;&\n]*\s["']?${B}[^\s|;&]*["']?\s*(?:$|[|;&\n])`).test(cmd)
+  const writes = new RegExp(String.raw`>>?\s*["']?${B}|(?:\bsed\s+-i|\btee\b|\brm\b|\btruncate\b|\bmv\b)[^|;&\n]*${B}|\bcp\b[^|;&\n]*\s["']?${B}[^\s|;&]*["']?\s*(?:$|[|;&\n])`).test(cmd)
     || (/(?:\bpython3?\b|\bnode\s+-e|\bperl\b)[\s\S]*\.team\/(?:stories\/|backlog\.json)/.test(cmd) && /open\([^)]*,\s*['"][wa]|json\.dump|write_text|writeFileSync|\bperl\s+-[a-z]*i/.test(cmd));
   if (writes && !/team-state\.mjs/.test(cmd)) deny('PreToolUse', 'the board (.team/stories/, backlog.json and its views) is written with Write or Edit, so the hooks check it and move statuses; a shell write skips them. Use Write/Edit, or `node ${CLAUDE_PLUGIN_ROOT}/tools/team-state.mjs from-issue | close-sprint | render`.');
 }

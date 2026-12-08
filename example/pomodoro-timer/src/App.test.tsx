@@ -33,8 +33,9 @@ function useFakeClock() {
 
 /** Name of the phase tab marked as current. */
 function activePhase() {
-  return screen.getByRole('list', { name: 'Phase' }).querySelector('[aria-current="step"]')
-    ?.textContent
+  return screen
+    .getByRole('list', { name: 'Phase' })
+    .querySelector('[aria-current="step"] > span:not([aria-hidden])')?.textContent
 }
 
 const user = () => userEvent.setup({ advanceTimers: vi.advanceTimersByTime })

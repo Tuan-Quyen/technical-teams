@@ -136,6 +136,17 @@ test('drop: the user ends a story with nothing to fix; tickets dropped, issues c
   assert.doesNotMatch(fs.readFileSync(path.join(team, 'TASKS.md'), 'utf8'), /\| \[[A-Z-]+\] I3 \|.*\| doing \|/, 'not running any more');
 });
 
+test('accept: the user\'s PASS for a not-run gate closes the story and re-renders TASKS.md', () => {
+  const team = tmpTeam();
+  ts.writeStory(team, story({ status: 'doing', gates: ['code-reviewer', 'qa'], tickets: [tk({ status: 'doing', built: true })],
+    verdicts: { 'code-reviewer': { v: 'PASS', round: 0 } } }));
+  ts.renderTeam(team);
+  assert.match(fs.readFileSync(path.join(team, 'TASKS.md'), 'utf8'), /CART/, 'running before accept');
+  assert.deepEqual(ts.acceptGate(team, 'CART', 'qa'), ['CART qa PASS at round 0', 'CART-T1 doing → done', 'CART done']);
+  assert.equal(load(team).status, 'done');
+  assert.deepEqual(ts.driftTeam(team, { commits: [] }).filter((d) => d.kind === 'view-stale'), [], 'the view matches the board');
+});
+
 test('from-issue makes a one-ticket story; close-sprint archives done work (or deletes it) and opens the next sprint', () => {
   const team = tmpTeam({ v: 2, nextIssue: 5, sprint: { current: { id: 'S1' }, next: { id: 'S2' } },
     issues: [{ id: 'I3', title: 'Total wrong', type: 'bug', status: 'open', area: 'CART' }, { id: 'I4', title: 'Dup', type: 'bug', status: 'duplicate' }] });
@@ -277,6 +288,7 @@ test('migrate: a ≤0.43 workspace (items/, TASKS.md, ISSUES.md) becomes stories
   assert.deepEqual(ts.validateStory(s, ts.storyPath(team, 'CART')), []);
   assert.deepEqual(s.tickets.map((t) => [t.id, t.status, t.sprint]), [['CART-T1', 'doing', 'S1'], ['CART-T2', 'todo', 'S1']]);
   assert.deepEqual(s.tickets[1].depends, ['CART-T1']);
+  assert.deepEqual([s.issues[0].id, s.issues[0].status, s.issues[0].ticket], ['I5', 'in-progress', 'CART-T1'], 'in progress stays tied to the running ticket, so its close fixes it');
   assert.ok(!('est' in s.tickets[0]), 'no estimates');
   assert.equal(s.findings[0].status, 'fixed', 'verified (≤0.42.1) becomes fixed');
   assert.deepEqual(s.verdicts['code-reviewer'], { v: 'FAIL', round: 1 });

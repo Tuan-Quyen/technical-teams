@@ -2,6 +2,26 @@
 
 Format: each release lists **Breaking**, **Deprecated**, **Removed**, **Migration** when they apply. Public names and paths are pinned in `tests/contract.json`.
 
+## 0.45.2 — 2026-12-08 (`run` runs the command it picks; blocks run as written)
+
+Transcripts of `/technical-team:run` (0.20–0.41.1, ~20 sessions) show the lead almost never Read `team-orchestrator.md` or `commands/*.md`: it loaded run-kit and ran pipelines from the §2 summary table, so blocks such as `triage`, `review` and `test` never ran their own steps. Two dogfood runs on `example/pomodoro-timer` checked the fix.
+
+### Changed
+
+- **`run` invokes the command it picks** with the Skill tool (`technical-team:<command>`, args: the request with its `+gate` / `-gate`), each in turn when the request names several; never a pipeline from the run-kit §2 table, which only picks the row. Same rule in orchestrator §2 and run-kit §2.
+- **Blocks run through Skill**: a parent step reads ``Skill `technical-team:<block>` (as a step: <mode>)``, args `as a step: <mode> · Story: <KEY>`, in the row itself (`feature`, `fix`, `infra`, `new`). With the rule only in run-kit the gate step spawned code-reviewer directly; with it in the row, `review`, `test` and `fix` ran via Skill.
+- `new` builds each milestone through `technical-team:feature` (steps 1, 3–7).
+
+### Fixed
+
+- `team-state.mjs accept` re-renders `TASKS.md` and `ISSUES.md` (`acceptGate()`): a story closed by `accept` showed `doing` until `render`.
+- `migrate`: an `in-progress` issue moved into an open story is tied to its one doing (or one open) ticket, so that ticket's close fixes it; with no single ticket it is reopened.
+- Shell guard: `mv` / `git mv` with a board file in any position is a write (a move out of the board removed the story unchecked); `cp` out stays a read.
+
+### Size
+
+- Orchestrator + run-kit SKILL: 4,232 → 4,280 words. Commands 4,553 → 4,631. Each block run as a step now loads that block's command per gate or fix round (`review` 349, `test` 415, `fix` 653 words).
+
 ## 0.45.1 — 2026-12-08 (debugger first for every bug; a way to end a story with nothing to fix)
 
 From the first o2o run (`fix I88`): the developer was asked to reproduce, the bug did not reproduce, and the story was stuck `doing` with no way to close it; the orchestrator also spawned the builder with no contract.
