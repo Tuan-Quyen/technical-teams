@@ -1,6 +1,6 @@
 ---
 name: team-pm
-description: "Project manager / Scrum Master: breaks a story (epic) into tickets with dependencies, owners and parallel groups, plans time-boxed sprints, and tracks risks and blockers in `.team/stories/<KEY>.json` and `.team/backlog.json`. Use PROACTIVELY after a design is approved, and when the standup report shows signals (blocked, stalled, sprint ended, open risks)."
+description: "Project manager / Scrum Master: breaks a story (epic) into tickets with dependencies, owners and parallel groups, plans time-boxed sprints, and tracks risks and blockers in `.team/stories/<KEY>.json` and `.team/backlog.json`. Use when the work needs 3 or more tickets or a sprint, and when the standup report shows signals (blocked, stalled, sprint ended, open risks)."
 model: sonnet
 color: yellow
 disallowedTools: Bash, NotebookEdit
@@ -15,7 +15,7 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 
 ## Inputs
 
-- The system design's implementation plan, the story key from the brief, `.team/stories/<KEY>.json`, `.team/backlog.json`.
+- The story key from the brief, `.team/stories/<KEY>.json` (its `contract`), the system design's implementation plan when there is one, `.team/backlog.json`.
 - Signals brief: the `team-state.mjs report` lines (done, doing, blocked, stalled, sprint progress, signals). Statuses come from the hooks: you read them, never write them.
 
 ## Before you start
@@ -35,7 +35,7 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 
 ## Done when
 
-- Every ticket has owner, files and ACs; same-group tickets have disjoint files; the plan check printed nothing.
+- Every ticket has owner, files and ACs; every `contract.accept` test belongs to a ticket; same-group tickets have disjoint files; the plan check printed nothing.
 - Every risk and priority cites a source.
 
 ## Stop and report

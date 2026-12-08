@@ -1,6 +1,6 @@
 ---
 name: test-process
-description: "The QA engineer's dev-test method: the scope of each qa mode (smoke, feature E2E, retest, test, release), reaching a test state fast and reusing it, faking hard-to-reach data. qa loads it before a live or E2E check; developer and debugger read its references for a repro."
+description: "The QA engineer's dev-test method: the scope of each testing qa mode (smoke, feature E2E, retest, test, release), reaching a test state fast and reusing it, faking hard-to-reach data. qa loads it before a live or E2E check; developer and debugger read its references for a repro."
 ---
 
 # test-process — test the change, from the nearest state, no wider
@@ -43,13 +43,13 @@ Test: did each check start from the reused state?
 
 | Mode | When | Scope |
 |---|---|---|
-| `smoke` | a fix, any tier, after review PASS | the screen or function it names: its regression test, the ticket's ACs, the related suite |
-| `feature` | a `feature` T1/T2 story or a `new` milestone, once every ticket is built | one E2E run of each of its flows through the real interface, then each AC, then the suite |
+| `smoke` | a fix, as a gate in parallel with review | the screen or function it names: its regression test, the contract's acceptance tests, the related suite |
+| `feature` | a feature or a `new` milestone, once every ticket is built | one E2E run of each of its flows through the real interface, then each acceptance test, then the suite |
 | `retest` | after a fix round | the listed findings and the suite; a flow again only when the fix touched it |
 | `test` | `/technical-team:test` | the story's ACs: the missing integration, E2E and acceptance tests |
 | `release` | `/technical-team:release` | the full suite and a smoke of the main flows |
 
-No mode runs exploratory, boundary hunting or UX heuristics. T0 gets no qa run.
+No mode runs exploratory, boundary hunting or UX heuristics. qa runs only when it is one of the story's gates.
 
 ## Done when
 

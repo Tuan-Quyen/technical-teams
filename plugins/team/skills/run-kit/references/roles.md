@@ -9,10 +9,10 @@ One owner per check, no duplicate tests.
 | Check | developer | code-reviewer | qa |
 |---|---|---|---|
 | unit/component tests (happy, negative, boundary, error paths) | writes + runs | reviews: meaningful, not weakened or skipped | finds gaps → finding for developer |
-| build, lint, related suites, smoke | runs before handoff, evidence in Handoff | re-runs unless green CI covers the current commit and a clean tree | checks the evidence (entry criteria) |
+| build, lint, related suites, smoke | runs before handoff, evidence in Handoff; the orchestrator re-runs them itself before any gate | trusts the orchestrator's run of the current tree | checks the evidence (entry criteria) |
 | correctness, requirements/design fit, error handling, contracts, regression risk | self-check against the ACs | reviews the diff | — |
-| AC review: gaps, ambiguity, contradictions (T2 feature, milestone) | reads it before coding | — | pre-check, before any code |
-| a fix's smoke, a feature's one E2E run, integration/acceptance tests, the suite | — | — | after review PASS |
+| the contract's acceptance tests (`contract.accept`) | writes them first and shows them failing, then codes | checks they test the contract, not the code | runs them in its scope |
+| a fix's smoke, a feature's one E2E run, integration tests, the suite | — | — | in parallel with review, on the same diff |
 | PASS / FAIL of the product | never claims it | review verdict only | final verdict |
 
 ## Who decides
@@ -25,11 +25,11 @@ The orchestrator routes and writes findings and decisions into the story verbati
 | re-plan, a finding's owner ticket | pm |
 | story closes | the hook, when every gate in its `gates` PASSes at the current round with no open blocking finding |
 | a finding's severity, blocking, `reopened` | its finder (qa, code-reviewer, security, dba) |
-| challenge outcome | finder, else the arbiter (`qa-loop.md`) |
+| challenge outcome | finder; a spec disagreement, the spec owner or the user (`qa-loop.md`) |
 | retest and regression scope | qa |
 | issues (new, type, severity, area, duplicates, triage status: new, open, needs-info, duplicate, not-a-bug, wontfix) | qa |
 | issue `priority` | pm (from qa's severity and ba's, architect's, security's advice) |
 | what goes into `PRODUCT.md` | ba |
 | design, ADR content | architect; an ADR is accepted by the user |
 | defer / reject a finding, accept a not-run check (`team-state.mjs accept`), a round past the cap, which non-blocking findings become issues | the user |
-| pipeline, tier (ba or architect may raise it), the story's `gates`, who runs next | orchestrator |
+| pipeline, the story's `contract` and `gates` (the diff adds gates; the user's `-<gate>` → `skip`), who runs next | orchestrator |

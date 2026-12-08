@@ -10,7 +10,8 @@
 //                  status (statuses are the hooks': tools/team-state.mjs checkWrite)
 //   pre-shell      also (any session): a shell write to the board is refused (the plugin's team-state.mjs CLI is allowed)
 //   pre-agent      PreToolUse Agent|Task (any session): a builder spawned with `Ticket: <KEY>-T<n>` → that ticket doing
-//   subagent-stop  also: a Handoff with the brief's Ticket/Story → blocked, built, a gate's Verdict (PASS/FAIL) → done / doing
+//   subagent-stop  also: a Handoff with the brief's Ticket/Story → blocked, built, a gate's Verdict (PASS/FAIL) → done / doing;
+//                  a builder's done → its diff adds gates to the story (team-state.mjs triggersFrom)
 //   post-write     PostToolUse Write|Edit|MultiEdit (any session): a board write → TASKS.md and ISSUES.md regenerated, plan
 //                  rules and drift told to the writer (never a block)
 //   post-bash      PostToolUse Bash after `git commit` → a subject naming a ticket sets its commit, naming an issue → fixed
@@ -147,6 +148,15 @@ function afterWrite(before) {
 }
 
 if (mode === 'pre-write') {
+  if (/\/\.team\/team\.json$/.test(filePath)) {
+    try {
+      const ts = await board();
+      let c;
+      try { c = JSON.parse(afterWrite(existsSync(filePath) ? readFileSync(filePath, 'utf8') : null) ?? '{}'); } catch (x) { deny('PreToolUse', `team.json would not be valid JSON (${x.message}).`); }
+      const errs = ts.validateConfig(c);
+      if (errs.length) deny('PreToolUse', `team.json refused:\n- ${errs.join('\n- ')}`);
+    } catch { /* never block on a guard error */ }
+  }
   if (BOARD_VIEW_RE.test(filePath)) deny('PreToolUse', `${filePath.split('/.team/')[1]} is generated from .team/stories/*.json and .team/backlog.json; write those (statuses are the hooks').`);
   const bm = filePath.match(BOARD_JSON_RE);
   if (bm) {
@@ -221,7 +231,13 @@ async function handoffEvent() {
     const status = (msg.match(/-\s*Status:\s*(done|blocked|needs-input)\b/i) || [])[1]?.toLowerCase();
     // `PASS (not run: …)` is no PASS: the user decides (team-state.mjs accept).
     const verdict = (msg.match(/-\s*Verdict:\s*\**\s*(PASS|FAIL)\b(?!\s*\**\s*\(not run)/i) || [])[1]?.toUpperCase();
-    const lines = ts.onHandoff(team, { agent: type, ticket, story, status, verdict });
+    const lines = [];
+    // A builder's diff calls its gates (security, dba, qa) and suggests devops / writer / designer.
+    if (status === 'done' && /^technical-team:team-(developer|dba|devops)$/.test(type) && (story || ticket)) {
+      const d = ts.changedFiles(String(input.cwd || ''));
+      lines.push(...ts.applyTriggers(team, story || ts.storyKeyOf(ticket), d.files, d.added));
+    }
+    lines.push(...ts.onHandoff(team, { agent: type, ticket, story, status, verdict }));
     ts.renderTeam(team);
     if (lines.length) process.stderr.write(`technical-team board: ${lines.join(' · ')}\n`);
   } catch { /* never block */ }

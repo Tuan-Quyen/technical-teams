@@ -24,7 +24,7 @@ const V031_ENTRY = ['feature', 'fix', 'infra', 'new', 'release', 'review', 'run'
 const V031_AGENTS = ['architect', 'ba', 'code-reviewer', 'dba', 'debugger', 'designer', 'developer', 'devops',
   'orchestrator', 'pm', 'qa', 'security', 'writer'].map((a) => `team-${a}`);
 const V031_WORKSPACE = ['.team/TASKS.md', '.team/PRODUCT.md', '.team/ARCHITECTURE.md',
-  '.team/requirements/', '.team/system-design/', '.team/frontend-design/', '.team/adr/', '.team/reports/', '.team/archive/'];
+  '.team/requirements/', '.team/system-design/', '.team/frontend-design/', '.team/adr/', '.team/archive/'];
 
 function checkSection(name, frozen, section, resolves) {
   for (const id of frozen) {

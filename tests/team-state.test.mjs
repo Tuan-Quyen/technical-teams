@@ -167,6 +167,39 @@ test('planProblems: files, unknown and self dependencies, cycles, overlap and or
   assert.deepEqual(rules([tk({ group: 'A' }), tk({ id: 'CART-T2', group: 'A', files: ['b'], depends: ['CART-T1'] })]), ['dependency-order']);
 });
 
+test('triggers: each gate and agent fires on its paths and not on look-alikes, tests or docs', () => {
+  const t = (f, o) => ts.triggersFrom([f], {}, o);
+  const fire = { 'src/auth/login.ts': 'security', 'api/payments/refund.js': 'security', '.env.example': 'security', 'server/upload.ts': 'security',
+    'prisma/schema.prisma': 'dba', 'db/migrations/0003_add_tax.sql': 'dba', 'src/models/order.py': 'dba',
+    'src/screens/Cart.tsx': 'qa', 'app/api/route.ts': 'qa', 'lib/navigation/router.dart': 'qa',
+    'Dockerfile': 'devops', '.github/workflows/ci.yml': 'devops', 'src/routes/users.ts': 'writer', 'package.json': 'writer' };
+  for (const [f, a] of Object.entries(fire)) { const r = t(f); assert.ok(r.gates.includes(a) || r.suggest.includes(a), `${f} → ${a}`); }
+  for (const f of ['src/author.ts', 'src/cart.js', 'src/components/Button.tsx', 'test/auth.test.js', 'src/auth/login.test.ts', 'docs/auth.md', '.team/stories/AUTH.json', 'README.md']) {
+    assert.deepEqual(t(f), { gates: ['code-reviewer'], suggest: [], why: {} }, `${f} calls nothing`);
+  }
+  assert.deepEqual(t('src/screens/Cart.tsx', { newFiles: new Set() }).suggest, [], 'designer only for a new screen');
+  assert.deepEqual(t('src/screens/Cart.tsx', { newFiles: new Set(['src/screens/Cart.tsx']) }).suggest, ['designer']);
+  const cfg = { gates: { always: ['qa'], never: ['dba'], paths: { security: ['src/legacy/**'] } } };
+  assert.deepEqual(ts.triggersFrom(['src/legacy/a/b.js', 'prisma/schema.prisma'], cfg).gates, ['code-reviewer', 'security', 'qa']);
+  assert.deepEqual(ts.validateConfig(cfg), []);
+  assert.match(ts.validateConfig({ gates: { never: ['code-reviewer'], paths: { cto: ['x'] } } }).join('\n'), /code-reviewer always runs[\s\S]*gates\.paths\.cto/);
+});
+
+test('applyTriggers: the diff adds gates (not the skipped ones) and suggestions; gates are removed only through skip', () => {
+  const team = tmpTeam();
+  ts.writeStory(team, story({ skip: ['qa'] }));
+  const out = ts.applyTriggers(team, 'CART', ['src/auth/login.ts', 'src/screens/Login.tsx', 'Dockerfile'], new Set());
+  assert.deepEqual(out, ['CART gate +security (src/auth/login.ts)', 'CART consider devops (Dockerfile)']);
+  const s = load(team);
+  assert.deepEqual([s.gates, s.suggest], [['code-reviewer', 'security'], ['devops']]);
+  assert.deepEqual(ts.applyTriggers(team, 'CART', ['src/auth/login.ts'], new Set()), [], 'once');
+  assert.match(ts.checkWrite(s, { ...s, gates: ['code-reviewer'] }).join('\n'), /gate security removed: only the user/);
+  assert.equal(ts.checkWrite(s, { ...s, gates: ['code-reviewer'], skip: ['qa', 'security'] }).join('\n'), '');
+  assert.match(ts.validateStory(story({ skip: ['code-reviewer'] })).join('\n'), /never code-reviewer/);
+  assert.match(ts.validateStory(story({ contract: { scope: 'x', accept: [] } })).join('\n'), /contract\.accept/);
+  assert.deepEqual(ts.validateStory(story({ contract: { scope: 'Full discount totals 0', accept: ['test/cart.test.js::100% off is 0'], out: ['coupons'] } })), []);
+});
+
 test('commits: a subject naming a ticket sets its commit; naming an open issue fixes it; one in progress waits for its ticket', () => {
   const team = tmpTeam({ v: 2, nextIssue: 4, sprint: { current: null, next: null }, issues: [{ id: 'I3', title: 'Total wrong', type: 'bug', status: 'open' }] });
   const s = story(); s.issues[0].status = 'in-progress'; ts.writeStory(team, s);

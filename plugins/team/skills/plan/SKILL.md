@@ -72,16 +72,16 @@ Test: does every committed ticket serve the goal, and does each rank trace to a 
 requirements (ba) + frontend design (designer)
    │
    ▼
-architect: read code → drivers → options → design + contracts → implementation plan (→ ADR)
+architect: read code → drivers → options → design + contracts → implementation plan (→ ADR) → user OK
    │                                        └─ schema/data change → dba writes "Data and migrations"
    ▼
-pm: one ticket per plan step → groups by dependency and files → stories/<KEY>.json (code-checked on save)
+pm (3+ tickets or a sprint): one ticket per plan step → groups by dependency and files → stories/<KEY>.json (code-checked on save)
    │
    ▼
 pm: sprint — priority (ba, qa) + goal → committed scope → user OK → backlog.json
    │
    ▼
-qa pre-check reviews the ACs (T2) → developer builds
+developer: acceptance tests first, shown failing → code
 ```
 
 Design steps and ADRs: `references/solution-design.md`. Tickets: `references/tickets.md`. Sprint steps, who takes part, risks, standup signals and close: `references/sprint.md`.

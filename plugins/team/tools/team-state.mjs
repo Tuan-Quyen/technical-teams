@@ -15,6 +15,7 @@
 //   node tools/team-state.mjs close-sprint [<.team>] [--delete] → archive (or delete) closed work, next sprint current
 //   node tools/team-state.mjs accept <KEY> <gate> [<.team>] → the user accepts a gate's `PASS (not run: …)` as PASS
 //   node tools/team-state.mjs migrate [<.team>] [--write] → items/ + TASKS.md + ISSUES.md (≤0.43) to stories/ + backlog
+//   node tools/team-state.mjs triggers [--diff] [<file...>] [--team <.team>] → which gates and agents the files call for
 //   node tools/team-state.mjs words <file...>             → word count, longest line, revision headings
 import { readFileSync, readdirSync, writeFileSync, existsSync, mkdirSync, renameSync, statSync, unlinkSync, appendFileSync } from 'node:fs';
 import { join, basename, dirname } from 'node:path';
@@ -43,7 +44,7 @@ export const FINDING_CLOSED = ['fixed', 'deferred', 'rejected'];
 // Allowed ticket moves, each made by one event: spawn (todo/blocked/done → doing), Handoff blocked (doing → blocked),
 // every gate PASS (doing → done), a gate FAIL on a done ticket (done → doing).
 export const TICKET_MOVES = { todo: ['doing'], doing: ['blocked', 'done'], blocked: ['doing'], done: ['doing'] };
-export const LIMITS = { titleWords: 8, title: 60, desc: 25, next: 30, detail: 40, notes: 5, line: 300, specWords: 4000, story: 20000 };
+export const LIMITS = { titleWords: 8, title: 60, desc: 25, next: 30, detail: 40, notes: 5, line: 300, specWords: 4000, story: 20000, scope: 40 };
 export const STALL_HOURS = 24;
 export const SCAN_DAYS = 90;
 export const LAST_SCAN = '.last-commit';
@@ -113,6 +114,15 @@ export function validateStory(s, file = '') {
   req(s.next == null || (str(s.next) && words(s.next) <= LIMITS.next), `next: ≤${LIMITS.next} words`);
   req(Number.isInteger(s.round ?? 0) && (s.round ?? 0) >= 0, 'round: a whole number from 0');
   req(s.gates == null || (Array.isArray(s.gates) && s.gates.every((g) => GATES.includes(g))), `gates: a list of ${GATES.join(', ')}`);
+  req(s.skip == null || (Array.isArray(s.skip) && s.skip.every((g) => GATES.includes(g) && g !== 'code-reviewer')), 'skip: gates the user turned off (-qa); never code-reviewer');
+  req(s.suggest == null || (Array.isArray(s.suggest) && s.suggest.every((a) => TRIGGER_AGENTS.includes(a))), `suggest: a list of ${TRIGGER_AGENTS.join(', ')}`);
+  if (s.contract != null) {
+    const c = s.contract;
+    req(typeof c === 'object' && !Array.isArray(c), 'contract: {scope, accept, out}');
+    req(str(c?.scope) && words(c.scope) <= LIMITS.scope, `contract.scope: ≤${LIMITS.scope} words`);
+    req(Array.isArray(c?.accept) && c.accept.length > 0 && c.accept.every((a) => str(a) && words(a) <= 25), 'contract.accept: the acceptance tests (path::name or a check, ≤25 words each), at least one');
+    req(c?.out == null || (Array.isArray(c.out) && c.out.every((a) => str(a) && words(a) <= 15)), 'contract.out: what is out of scope (≤15 words each)');
+  }
   req(s.verdicts == null || (typeof s.verdicts === 'object' && !Array.isArray(s.verdicts)), 'verdicts: {gate: {v, round}}');
   for (const k of ['questions', 'decisions', 'notes', 'findings', 'tickets', 'issues']) req(s[k] == null || Array.isArray(s[k]), `${k}: an array`);
   req(arr(s.notes).length <= LIMITS.notes, `notes: ≤${LIMITS.notes}`);
@@ -202,6 +212,7 @@ export function checkWrite(before, after) {
   if (after && before && after.status !== before.status) e.push(`story status ${before.status} → ${after.status}: derived from the tickets by the hook`);
   if (after && !before && after.key && after.status !== 'todo') e.push('a new story starts with status todo');
   for (const k of ['verdicts', 'closed']) if (after && JSON.stringify(after[k] ?? null) !== JSON.stringify(before?.[k] ?? null)) e.push(`story ${k}: written by the hook`);
+  for (const g of arr(before?.gates)) if (after && !arr(after.gates).includes(g) && !arr(after.skip).includes(g)) e.push(`gate ${g} removed: only the user turns a gate off (-${g} → skip)`);
   const bt = prev(before?.tickets);
   for (const t of arr(after?.tickets)) {
     const o = bt.get(t?.id);
@@ -221,6 +232,76 @@ export function checkWrite(before, after) {
   const ai = new Set(arr(after?.issues).map((i) => i?.id));
   for (const i of bi.values()) if (!ai.has(i.id) && i.status === 'in-progress') e.push(`${i.id} is in-progress: it stays with its story until fixed`);
   return e;
+}
+
+// ---- triggers: which gates and agents a set of files calls for (before the brief: planned files; after the build: the diff) ----
+// Gates join the story's `gates`; the rest are suggestions for the orchestrator. Tests and the team's own files call nothing.
+export const TRIGGER_AGENTS = ['security', 'dba', 'qa', 'devops', 'writer', 'designer'];
+export const TRIGGERS = {
+  security: /(^|[\/_.-])(auth(?!or)|oauth|login|logout|signin|signup|session|token|jwt|password|passwd|secret|credential|crypto|encrypt|permission|role|acl|rbac|payment|billing|checkout|stripe|paypal|refund|payout|webhook|upload|sanitiz|cors|csrf)|(^|\/)\.env/i,
+  dba: /(^|\/)(migrations?|schema|prisma|db|database|models?|entities|repositor(y|ies)|seeds?)(\/|\.|$)|\.sql$/i,
+  qa: /(^|\/)(screens?|pages?|views?|routes?|navigation|navigators?|controllers?|handlers?|api|graphql|integrations?)\//i,
+  devops: /(^|\/)(Dockerfile|docker-compose[^/]*|\.github\/workflows\/|\.gitlab-ci|\.circleci\/|Jenkinsfile|k8s\/|helm\/|terraform\/|deploy|Procfile|fly\.toml|vercel\.json|netlify\.toml)/i,
+  writer: /(^|\/)(openapi|swagger)[^/]*$|(^|\/)(routes?|api)\/|(^|\/)(package\.json|pyproject\.toml|Cargo\.toml|go\.mod)$|(^|\/)(cli|bin|commands?)\//i,
+  designer: /(^|\/)(screens?|pages?|views?)\//i,
+};
+const IGNORED = /(^|\/)(\.team|node_modules|dist|build|coverage|\.git)\/|(^|\/)(tests?|__tests__|spec|e2e)\/|\.(test|spec)\.[a-z]+$|\.(md|txt|lock)$/i;
+const glob = (g) => new RegExp(`^${String(g).replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*\*\//g, '\u0000').replace(/\*\*/g, '\u0001').replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]').replace(/\u0000/g, '(.*/)?').replace(/\u0001/g, '.*')}$`);
+// Project config `.team/team.json`: {"gates": {"always": ["qa"], "never": ["dba"], "paths": {"security": ["src/legacy/**"]}}}.
+export function readConfig(team) { return (team && readJson(join(team, 'team.json'))) || {}; }
+export function validateConfig(c) {
+  const e = [];
+  const g = c?.gates || {};
+  for (const k of ['always', 'never']) if (g[k] != null && !(Array.isArray(g[k]) && g[k].every((x) => GATES.includes(x)))) e.push(`gates.${k}: a list of ${GATES.join(', ')}`);
+  if (arr(g.never).includes('code-reviewer')) e.push('gates.never: code-reviewer always runs');
+  for (const [a, ps] of Object.entries(g.paths || {})) if (!TRIGGER_AGENTS.includes(a) || !Array.isArray(ps) || !ps.every(str)) e.push(`gates.paths.${a}: one of ${TRIGGER_AGENTS.join(', ')} → a list of globs`);
+  return e;
+}
+// files: repo-relative paths. Returns {gates, suggest, why}: gates for the story (code-reviewer always), agents to consider, the file behind each.
+export function triggersFrom(files, config = {}, { newFiles = null } = {}) {
+  const g = config.gates || {};
+  const why = {};
+  const hit = (a, f) => { if (!why[a]) why[a] = f; };
+  for (const f0 of arr(files)) {
+    const f = String(f0).replace(/\\/g, '/').replace(/^\.\//, '');
+    for (const [a, ps] of Object.entries(g.paths || {})) if (arr(ps).some((p) => glob(p).test(f))) hit(a, f);
+    if (IGNORED.test(f)) continue;
+    for (const [a, re] of Object.entries(TRIGGERS)) {
+      if (a === 'designer' && newFiles && !newFiles.has(f0)) continue; // a new screen, not an edit
+      if (re.test(f)) hit(a, f);
+    }
+  }
+  for (const a of arr(g.always)) hit(a, 'team.json always');
+  for (const a of arr(g.never)) delete why[a];
+  const gates = ['code-reviewer', ...GATES.filter((x) => x !== 'code-reviewer' && why[x])];
+  const suggest = TRIGGER_AGENTS.filter((a) => why[a] && !GATES.includes(a));
+  return { gates, suggest, why };
+}
+// The diff of the working tree against HEAD, untracked files included (new = untracked or added).
+export function changedFiles(cwd) {
+  const git = (args) => execFileSync('git', args, { cwd, encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }).split('\n').filter(Boolean);
+  try {
+    const changed = git(['diff', '--name-only', 'HEAD']);
+    const added = git(['diff', '--name-only', '--diff-filter=A', 'HEAD']);
+    const untracked = git(['ls-files', '--others', '--exclude-standard']);
+    return { files: [...new Set([...changed, ...untracked])], added: new Set([...added, ...untracked]) };
+  } catch { return { files: [], added: new Set() }; }
+}
+// After a builder's Handoff: the diff's gates join the story's (minus `skip`), its other agents go to `suggest`.
+export function applyTriggers(team, key, files, added) {
+  const s = loadStory(team, key);
+  if (!s || !arr(files).length) return [];
+  const t = triggersFrom(files, readConfig(team), { newFiles: added });
+  const out = [];
+  const gates = new Set(arr(s.gates).length ? s.gates : ['code-reviewer']);
+  for (const g of t.gates) if (!gates.has(g) && !arr(s.skip).includes(g)) { gates.add(g); out.push(`${s.key} gate +${g} (${t.why[g]})`); }
+  const suggest = new Set(arr(s.suggest));
+  for (const a of t.suggest) if (!suggest.has(a)) { suggest.add(a); out.push(`${s.key} consider ${a} (${t.why[a]})`); }
+  if (!out.length) return [];
+  s.gates = GATES.filter((g) => gates.has(g));
+  if (suggest.size) s.suggest = TRIGGER_AGENTS.filter((a) => suggest.has(a));
+  writeStory(team, s);
+  return out;
 }
 
 // ---- files ----
@@ -695,6 +776,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
         lines.push(...validateStory(x.data, x.file).map((m) => `${x.file}: ${m}`), ...planProblems(x.data).map((p) => `${x.file}: ${p.ticket} ${p.rule}: ${p.detail}`));
       }
       if (b.backlog) lines.push(...validateBacklog(b.backlog).map((m) => `backlog.json: ${m}`));
+      lines.push(...validateConfig(readConfig(team())).map((m) => `team.json: ${m}`));
       console.log(lines.join('\n') || 'board ok');
       process.exit(lines.length ? 1 : 0);
     } else if (cmd === 'report') {
@@ -719,10 +801,17 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       console.log(JSON.stringify(closeSprint(team(), { remove: rest.includes('--delete') })));
     } else if (cmd === 'migrate') {
       console.log(JSON.stringify({ wrote: rest.includes('--write'), ...migrateTeam(team(), { write: rest.includes('--write') }) }, null, 2));
+    } else if (cmd === 'triggers') {
+      const ti = rest.indexOf('--team');
+      const tdir = ti >= 0 ? rest[ti + 1] : '.team';
+      const files = pos.filter((f) => f !== tdir);
+      const d = rest.includes('--diff') ? changedFiles(process.cwd()) : { files, added: null };
+      const r = triggersFrom(d.files, readConfig(tdir), { newFiles: d.added });
+      console.log(json ? JSON.stringify(r, null, 2) : `gates: ${r.gates.join(' ')}\nconsider: ${r.suggest.join(' ') || '–'}\n${Object.entries(r.why).map(([a, f]) => `  ${a} ← ${f}`).join('\n')}`);
     } else if (cmd === 'words') {
       for (const f of pos) console.log(JSON.stringify({ file: f, ...stats(readFileSync(f, 'utf8')) }));
     } else {
-      console.error('usage: team-state.mjs render | check | report [--json] | drift [--json] | from-issue <I<n>> | accept <KEY> <gate> | close-sprint [--delete] | migrate [--write] [<.team>] | words <file...>');
+      console.error('usage: team-state.mjs render | check | report [--json] | drift [--json] | from-issue <I<n>> | accept <KEY> <gate> | close-sprint [--delete] | migrate [--write] [<.team>] | triggers [--diff] [<file...>] | words <file...>');
       process.exit(2);
     }
   } catch (x) { console.error(String(x.message || x)); process.exit(1); }

@@ -9,7 +9,7 @@
     {
       "name": "technical-team",
       "source": "./plugins/team",
-      "description": "Tech lead + 12 agents, 8 commands, a shared .team/ workspace with templates and a resumable STATE.md.",
+      "description": "Orchestrator + 13 agents, 11 commands, one flow with gates by trigger, and a JSON board in .team/ moved by hooks.",
       "category": "development",
       "homepage": "https://github.com/Tuan-Quyen/technical-teams#readme",
       "repository": "https://github.com/Tuan-Quyen/technical-teams",

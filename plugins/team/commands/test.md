@@ -12,15 +12,14 @@ Load `technical-team:run-kit` and run this per its §2 *Running a pipeline*.
 ## When to use
 
 - "Add tests / is this covered". No production code changes.
-- Scope: a story key, a path, or the current changes (`git diff --stat`). Criteria: the story's ACs (`.team/requirements/<slug>.md`), else documented behaviour (qa lists what it assumed). Only those ACs: no exploratory, no other areas.
+- Scope: a story key, a path, or the current changes (`git diff --stat`). Criteria: the story's `contract.accept` and ACs (`.team/requirements/<slug>.md`), else documented behaviour (qa lists what it assumed). Only those ACs: no exploratory, no other areas.
 
 ## As a step
 
 | Mode | Parent step | Runs | Hands back |
 |---|---|---|---|
-| `pre-check` | `feature` 5 (T2), `new` 4 | step 2 before any code, `QA mode: pre-check` | the ACs reviewed; a spec issue stops the parent for its owner |
-| `smoke` | `fix` 5 | step 2 on the parent story: `QA mode: smoke` the first time, then `retest` with the known findings | as `feature` |
-| `feature` | `feature` 8 (T1, T2), `new` 4 (each milestone) | step 2 once every ticket is built and review passed: `QA mode: feature` (one E2E run) the first time, then `retest` with the known findings | qa's `Verdict:` line (the hook records it), findings and non-blocking findings in the parent story; FAIL → the parent's `fix` (findings) |
+| `smoke` | `fix` 4 | step 2 on the parent story: `QA mode: smoke` the first time, then `retest` with the known findings | as `feature` |
+| `feature` | `feature` 5, `new` 4 (each milestone) | step 2 once every ticket is built, in parallel with review: `QA mode: feature` (one E2E run) the first time, then `retest` with the known findings | qa's `Verdict:` line (the hook records it), findings and non-blocking findings in the parent story; FAIL → the parent's `fix` (findings) |
 
 Steps 3–4 do not run as a step; qa adds no issues (the story's own issues go `fixed` by the hook when every gate passes).
 

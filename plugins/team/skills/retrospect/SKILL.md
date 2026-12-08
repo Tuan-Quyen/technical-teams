@@ -61,7 +61,7 @@ Test: could the user paste the report into a prompt and act on it without editin
 | # | Source | How |
 |---|---|---|
 | 1 | Transcripts | `node "<plugin root>/skills/retrospect/scripts/retro-miner.mjs" --days <n> <flags> --exclude-session <id> --out .team/retrospect/<YYYY-MM-DD>/evidence`, then `--show <ref> --radius 4` per item you cite. Details: `references/sources.md` |
-| 2 | Team artifacts | in each project the digest lists: `.team/ISSUES.md`, `.team/reports/<slug>/`, `.team/archive/<slug>/`, `.team/TASKS.md` (sprints, risks), earlier `.team/retrospect/` |
+| 2 | Team artifacts | in each project the digest lists: `.team/stories/`, `.team/backlog.json` (sprint, risks, issues), `.team/archive/`, `.team/items/` (≤0.43), earlier `.team/retrospect/` |
 | 3 | Git history | per project: `git log --since=<date> --pretty='%h %ad %s' --date=short` and `--stat`; reverts, "fix fix" chains, Claude co-authored commits |
 | 4 | Definitions | every file in the digest's Definitions: description (the trigger), `model`, `disallowedTools`, length; compare descriptions pairwise for overlap and ambiguous triggers |
 

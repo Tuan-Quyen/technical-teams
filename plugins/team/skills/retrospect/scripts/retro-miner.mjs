@@ -249,13 +249,13 @@ const ITEM_FILE_RE = /\/\.team\/(?:items\/([a-z0-9][a-z0-9-]{0,47})|stories\/([A
 const ESCAPE_ROW_RE = /^\s*\|\s*(I\d+)\s*\|.*\|\s*`?escaped\s+`?([a-z0-9][a-z0-9-]{0,47})\b/gm;
 // The orchestrator also writes items from the shell (a heredoc, a python one-off): the turn touched the item,
 // a heredoc gives its full text, other edits leave its state unknown. Each is counted (bashItemWrites): such a
-// write skips the post-write hook, so STATE.md is not regenerated.
-const BASH_ITEM_RE = /\.team\/items\/([a-z0-9][a-z0-9-]{0,47})\.json/g;
+// write skips the post-write hook (0.44+ refuses shell writes to the board; a count above 0 there is drift).
+const BASH_ITEM_RE = /\.team\/(?:items\/([a-z0-9][a-z0-9-]{0,47})|stories\/([A-Z][A-Z0-9]{1,5}))\.json/g;
 const HEREDOC_ITEM_RE = /(?:cat|tee)\s*>\s*\S*\.team\/items\/([a-z0-9][a-z0-9-]{0,47})\.json\s*<<-?\s*['"]?(\w+)['"]?\n([\s\S]*?)\n\2\b/g;
-const WRITES_RE = /(>\s*\S*\.team\/items\/|json\.dump|writeFileSync|sed -i|\bmv\b|\bcp\b)/;
+const WRITES_RE = /(>\s*\S*\.team\/(?:items|stories)\/|json\.dump|writeFileSync|sed -i|\bmv\b|\bcp\b)/;
 function bashItemWrite(s, cmd, lt, e) {
-  if (!cmd.includes('.team/items/') || !WRITES_RE.test(cmd)) return;
-  for (const m of cmd.matchAll(BASH_ITEM_RE)) lt?.items.add(m[1]);
+  if (!/\.team\/(items|stories)\//.test(cmd) || !WRITES_RE.test(cmd)) return;
+  for (const m of cmd.matchAll(BASH_ITEM_RE)) lt?.items.add(m[1] || m[2]);
   s.bashItemWrites.push(e);
   for (const m of cmd.matchAll(HEREDOC_ITEM_RE)) {
     s.itemText.set(m[1], m[3]);

@@ -1,6 +1,6 @@
 ---
 name: run-kit
-description: Load before you plan, explain or run any technical-team work — which team agents, in what order, which pipeline or tier — and before spawning team agents yourself, writing a brief or reading a handoff. Holds the roster, the pipelines and their shared rules (lanes by tier, the fix lane with its regression test), the brief format, the .team/ workspace and the handoff.
+description: Load before you plan, explain or run any technical-team work — which team agents, in what order, which pipeline — and before spawning team agents yourself, writing a brief or reading a handoff. Holds the roster, the one flow and its triggers (contract, test first, automatic checks, parallel gates), the brief format, the .team/ workspace and the handoff.
 ---
 
 # technical-team run kit — roster, pipelines, briefs, workspace, handoff
@@ -19,10 +19,10 @@ Running a pipeline, writing a brief or reading a handoff; before spawning team a
 | `team-architect` | blue | solution + implementation plan, architecture overview, ADRs | `system-design/<slug>.md`, `ARCHITECTURE.md`, `adr/` |
 | `team-pm` | yellow | PM / Scrum Master: tickets with dependencies, owners, parallel groups, milestones, sprints, risks; called on signals, not for status | tickets in `stories/<KEY>.json`; `backlog.json` sprint, risks, issue priority |
 | `team-developer` | green | code changes per ticket or debug report, unit/component tests, self-check with evidence | source code, config, unit/component tests |
-| `team-debugger` | orange | reproduce, root cause with evidence, fix direction | handoff; `reports/<slug>/debug.md` at T2 |
-| `team-code-reviewer` | red | review the diff, PASS / FAIL | findings in its result; `reports/<slug>/review.md` at T2 |
-| `team-qa` | yellow | dev-test: AC pre-check (T2 feature, milestone); after review a fix's smoke or one feature E2E run; retest; PASS / FAIL | integration/E2E/acceptance tests; `reports/<slug>/qa.md` at T2; issues in `stories/` and `backlog.json` (triage); `test-env.md` |
-| `team-security` | red | vulnerability review of a diff or the repo, PASS / FAIL | findings in its result; `reports/<slug>/security.md` at T2 |
+| `team-debugger` | orange | reproduce, root cause with evidence, fix direction (when the developer cannot reproduce or find the cause) | handoff |
+| `team-code-reviewer` | red | review the diff (every story), PASS / FAIL; may ask for another gate | findings in its result |
+| `team-qa` | yellow | dev-test where a flow or integration is in the diff: a fix's smoke or one feature E2E run; retest; PASS / FAIL | integration/E2E tests; issues in `stories/` and `backlog.json` (triage); `test-env.md` |
+| `team-security` | red | vulnerability review of a diff or the repo, PASS / FAIL | findings in its result |
 | `team-dba` | blue | zero-downtime migrations, local/test databases only | migrations, "Data and migrations" in `system-design/<slug>.md` |
 | `team-devops` | green | CI/CD, Docker, manifests, local verification, remote steps for the user | infra files |
 | `team-writer` | cyan | README, API docs, CHANGELOG, runbooks | product docs, `docs/**` |
@@ -39,33 +39,47 @@ The orchestrator picks the command from the request; `/technical-team:<command>`
 | The request is… | Command | Pipeline |
 |---|---|---|
 | anything; empty = resume from the Running section of `TASKS.md` | `run <request>` | the orchestrator classifies it into a row below |
-| a new capability, or a change to how the product behaves | `feature` | T1: ba → developer → [`review` → `test` E2E → `fix`]* · T2: ba → (designer) → architect → pm → `test` pre-check → developer → [`review` → `test` E2E → `fix`]* → writer |
-| small and in existing patterns (the user's flag only; the orchestrator may suggest it, never choose it) | `feature --small` | T0: developer → code-reviewer |
-| a bug, an error, a failing test, wrong behaviour | `fix` | debugger → developer (regression test first, then the fix) → [`review` → `test` smoke → fix]* · T2 adds security |
+| a new capability, or a change to how the product behaves | `feature` | the flow (§ The flow), started from a contract |
+| a bug, an error, a failing test, wrong behaviour | `fix` | the flow, started from a regression test; debugger only when the developer cannot reproduce it |
 | review / check this diff / audit security | `review` | code-reviewer ∥ security (∥ dba); no code changes |
 | add tests / is this covered | `test` | qa writes the missing tests for the story's ACs |
 | sort / rank issues, or several bugs or issues at once | `triage [list]` | qa assesses the issues → ba ∥ architect (∥ security) advise → pm sets priority; no story; the pick goes to `fix` or `feature` |
 | standup / status / progress / sprint / risks / plan a sprint | `standup [close · plan [<weeks>] [<goal or epic>]]` | `team-state.mjs report` (code); pm only on its signals (blocked, stalled, sprint ended, risks); `close` = pm's sprint review → `close-sprint`; `plan` runs the plan skill's sprint steps (ba → architect → pm → your OK); no story unless a new epic |
 | how has the team done / retro / what should the team change | `retrospect [days]` | retrospector audits the team (skill `retrospect`) and proposes plugin changes; no story |
-| CI/CD, Docker, deploy, infrastructure | `infra` | devops proposal → devops → [`review` → fix]* → writer |
+| CI/CD, Docker, deploy, infrastructure | `infra` | devops proposal → your OK → the flow with devops as builder |
 | ready to release? / prepare version X | `release` | qa ∥ security ∥ devops (∥ dba) → writer: GO / NO-GO |
-| a new product from an idea or PRD, no application code yet | `new` | ba → architect ∥ designer → architect → pm → per milestone: `feature` steps 5–9 → compact → `infra` → `release` |
+| a new product from an idea or PRD, no application code yet | `new` | ba → architect ∥ designer → pm milestones → per milestone: the flow → `infra` → `release` |
 | record an architecture decision | – | brief `team-architect` for an ADR; no pipeline |
 | a question, or one task for one role that changes no code | – | answer it, or brief that one agent; no story |
-| one small code change | – | a one-ticket story (gates `code-reviewer`) → developer → code-reviewer |
+| one small code change | `fix` or `feature` | the flow; its triggers keep it short (often developer → checks → code-reviewer) |
 
 A bug that matches an open issue (`.team/ISSUES.md`) → `fix I<n>` on it, never a new one. Unsure between two rows → ask the user one short question.
+
+### The flow
+
+```
+contract ──▶ [ba? designer? architect (+ your OK)? pm?] ──▶ developer: tests first, then code
+   ──▶ checks (the orchestrator runs build, lint, tests) ──▶ code-reviewer ∥ security? ∥ dba? ∥ qa?
+   ──▶ [one fix batch, round + 1]* ──▶ the hook closes the story ──▶ writer? ──▶ handoff
+```
+
+1. **Contract** — in the story before any spawn: `contract.scope` (≤40 words), `contract.accept` (the acceptance tests: `path::name` or a check the user can see; a fix: the failing regression test), `contract.out` (out of scope). Show it to the user in one line; they correct it, never approve it.
+2. **Before the build**, by trigger (one line each in the report saying why): **ba** — the request has no checkable done criteria (no `contract.accept` can be written); **designer** — a new screen or UI flow (`team-state.mjs triggers <planned files>` suggests it); **architect** — a new contract or module, or a change to the structure → the user approves its plan; **pm** — 3 or more tickets, or a sprint.
+3. **Build** — developer (dba, devops for their files) writes the contract's tests first and shows them failing, then the code; cannot reproduce or find a cause → debugger, then developer.
+4. **Checks** — the orchestrator runs the project's own build, lint and tests itself (from its CLAUDE.md / AGENTS.md / package scripts) on the tree; red → back to the builder with the output. A builder's claim without output never counts.
+5. **Gates, once, in parallel, on one diff** — the hook adds gates from the diff (`triggersFrom`: security on auth, input, secrets, payment, uploads; dba on schema, migrations, models; qa on screens, routes, APIs, integrations); code-reviewer always; `.team/team.json` adds or removes some for the project. The user forces with `+security`, `+qa` (add to `gates`) or `-qa` (`skip`; never code-reviewer). code-reviewer may ask for another gate: add it. Blocking findings of all gates → one fix batch (`references/qa-loop.md`).
+6. **After** — the story's `suggest` (devops, writer: usage, API or operations changed) runs before the report.
+7. **Handoff** to the user — one screen: what was done, evidence (real output), out of scope seen, open risks, the commit to make.
 
 ### Running a pipeline
 
 - **Who runs it** — the session running a command is the orchestrator: follow `${CLAUDE_PLUGIN_ROOT}/agents/team-orchestrator.md` §3–§6, Read it if you are not already the orchestrator. `triage`, `standup`, `release` and `retrospect` open no story (a new epic in `standup plan` opens its story as `feature`): only its Rules and §4 apply.
 - **Issue ID** — a request that is `I<n>` → that issue is the request: in `backlog.json` → `team-state.mjs from-issue I<n> .team` makes story `I<n>`; in an open story → add a ticket there and set the issue's `ticket`. The spawn moves it `in-progress`.
-- **QA scope** — a fix gets a smoke of the screen or function it names; a `feature` T1/T2 story or a `new` milestone gets one E2E run when every ticket is built; T0 gets no qa. The tier picks who gates, never how deep qa tests.
-- **Tier** (`feature`, `fix`; written in the story as `tier`; the user forces one with `--tier`) — **T2**: new screen flow, new contract or module, auth or permissions, payment processing (charging, refunds, payouts), schema migrations, or deleting or rewriting stored data; calculation logic that tests cover (prices, totals, tax) is not T2. **T1**: everything else. **T0**: `feature --small` only. Raise a tier at any step when the work turns out bigger; lowering one needs the reason in the story's `notes`.
+- **QA scope** — a fix gets a smoke of the screen or function it names; a feature or a `new` milestone gets one E2E run of its flows; never more. qa runs only when it is a gate.
 - **Board** — every code change has a story and a ticket. Statuses are the hooks' (`references/workspace.md` § Statuses): put `Story: <KEY>` in every brief and `Ticket: <KEY>-T<n>` in a builder's; never write a status, verdict or `closed`; no pm spawn for status.
 - **Task list** — before the first spawn, put the command's steps on the session's task list (orchestrator §3 *Task list*). No task tool → carry on: the story is the truth.
-- **Composing commands** — `run`, `feature` and `new` are parents; `fix`, `review`, `test`, `infra`, `release` and `standup` are blocks that also run alone. A step that names a block (`` `review` (as a step: gate) ``) → Read `${CLAUDE_PLUGIN_ROOT}/commands/<block>.md` and run the rows its `## As a step` names for that mode. As a step a block opens, closes and archives nothing and seeds no task list: it works in the parent's story (findings, round, gates), keeps the parent's tier, asks its own user gates, and ends by handing its verdict back to the parent's next step.
-- **Check-only** (`review`, `test`, alone) — findings still open at the end (not fixed in this run) → `technical-team:team-qa` in `QA mode: import` with those findings, so none is lost. They open no story; their `reports/<slug>/` (if any) move to `.team/archive/<slug>/`. An open story in scope is never changed, closed or reported PASS or ready by them: only its own pipeline closes it.
+- **Composing commands** — `run`, `feature` and `new` are parents; `fix`, `review`, `test`, `infra`, `release` and `standup` are blocks that also run alone. A step that names a block (`` `review` (as a step: gate) ``) → Read `${CLAUDE_PLUGIN_ROOT}/commands/<block>.md` and run the rows its `## As a step` names for that mode. As a step a block opens, closes and archives nothing and seeds no task list: it works in the parent's story (findings, round, gates), asks its own user gates, and ends by handing its verdict back to the parent's next step.
+- **Check-only** (`review`, `test`, alone) — findings still open at the end (not fixed in this run) → `technical-team:team-qa` in `QA mode: import` with those findings, so none is lost. They open no story. An open story in scope is never changed, closed or reported PASS or ready by them: only its own pipeline closes it.
 - **Outside changes** — never commit, push, tag, deploy or publish unless the user asks; give the user the exact commands.
 
 ## 3. Writing a brief
@@ -73,11 +87,11 @@ A bug that matches an open issue (`.team/ISSUES.md`) → `fix I<n>` on it, never
 Every agent starts cold and sees only the brief. A brief says WHAT this step needs; HOW is in the agent's own file. Required lines first, the rest only when not default:
 
 ```
-Story: <KEY> · Slug: <slug> · Tier: <T0|T1|T2> · Step: <n — name> · Ticket: <<KEY>-T<n>, a builder's only> · Language: <the user's>
-Goal: <what this step must produce; a qa step starts with its mode: QA mode: pre-check | smoke | feature | retest | test | import>
+Story: <KEY> · Slug: <slug> · Step: <n — name> · Ticket: <<KEY>-T<n>, a builder's only> · Language: <the user's>
+Goal: <what this step must produce; a qa step starts with its mode: QA mode: smoke | feature | retest | test | import | triage>
 Reply: end with the §5 `### Handoff`
 Read: <files it would not find itself: the story's specs, a handoff's file, the code paths in scope>
-Write: <only when not the agent's default Writes; a T2 report or the issues the step adds>
+Write: <only when not the agent's default Writes; the issues the step adds>
 Constraints: <the user's decisions verbatim + date ("no Flutter tests", "Android only"; each is consent only for the action it names), finding lines to fix or re-check, parallel agents, outside changes allowed>
 Tools: <skills / mcp__server__* this step needs, with what each is for>
 State: <qa live/E2E reuse: the last qa Handoff's Reusable state> · Rebuild: <what the fix changed>
@@ -98,7 +112,7 @@ Reply ending: the Handoff block of §5.
 
 ## 4. Workspace `.team/`
 
-One owner per file (§1 Writes). `stories/<KEY>.json` and `backlog.json` are the board's truth; `TASKS.md` and `ISSUES.md` are generated views; the hooks move every status. Templates under `${CLAUDE_PLUGIN_ROOT}/templates/`. Story schema, events, issues, sprint, readable IDs, spec rules, compaction, worktree sessions: `references/workspace.md`.
+One owner per file (§1 Writes). `stories/<KEY>.json` and `backlog.json` are the board's truth; `TASKS.md` and `ISSUES.md` are generated views; the hooks move every status. Templates under `${CLAUDE_PLUGIN_ROOT}/templates/`. Story schema, events, issues, sprint, project config, readable IDs, spec rules, worktree sessions: `references/workspace.md`.
 
 ### Orchestrating without the orchestrator
 
@@ -121,20 +135,14 @@ Every agent ends its reply with:
 - Next: <agent or "user"> — <what>
 ```
 
-| Status | Means | Next move |
-|---|---|---|
-| `done` | step finished, evidence attached | next step of the pipeline (no evidence → treat as `blocked`; no Handoff block → ask the agent for it first) |
-| `blocked` | cannot continue | debugger for an unclear failure, architect for a design problem, otherwise the user |
-| `needs-input` | a decision belongs to the user | ask the user, pass the answer back verbatim |
+- `done` — step finished, evidence attached → next step (no evidence → treat as `blocked`; no Handoff block → ask the agent for it first). `blocked` — cannot continue → debugger for an unclear failure, architect for a design problem, otherwise the user. `needs-input` — a decision belongs to the user → ask them, pass the answer back verbatim.
 
 Who decides each call (ticket status, closing, severity, ISSUES rows, defer): `references/roles.md` § Who decides.
 
 ## References
 
-Under `${CLAUDE_PLUGIN_ROOT}/skills/run-kit/references/`:
-
-| Reference | Holds | Read when |
+| Reference (`${CLAUDE_PLUGIN_ROOT}/skills/run-kit/references/`) | Holds | Read when |
 |---|---|---|
 | `qa-loop.md` (§2, §5) | the QA-Fix loop: rounds, fix batch, not run, non-blocking findings, challenges, the cap | reading a gate result; a round or approval question |
-| `workspace.md` (§4) | every `.team/` file, its owner and template; the story JSON, events, issues, sprint; readable IDs; spec rules; compaction | creating or checking a `.team/` file or a story |
+| `workspace.md` (§4) | every `.team/` file, its owner and template; the story JSON, events, issues, sprint, `team.json`; readable IDs; spec rules | creating or checking a `.team/` file or a story |
 | `roles.md` (§2, §5) | who owns which quality check (developer, code-reviewer, qa), and who decides each call on the work | a gap or duplicate check between those three; recording a verdict or decision |

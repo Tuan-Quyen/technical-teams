@@ -72,7 +72,10 @@ Reply in the user's language. End with:
 ### Handoff
 - Status: done | blocked | needs-input
 - Verdict: PASS | FAIL | PASS (not run: <checks>)   ← gates only (code-reviewer, security, dba as reviewer, qa)
+- Findings: one line each, `<F<n> or new> <status> <severity> <blocking|non-blocking> <test> <title>`   ← gates only
 - Files: <created / changed, or "none">
 - Evidence: <commands run and their result, or "none"; a check on faked data begins with these exact words: "patched data at <boundary>">
 - Next: <agent or "user"> — <what>
 ```
+
+Findings: `status` = `open` (new), `fixed` / `failing` (a known one re-checked), `conceded` / `maintained` (a challenge answered); `test` = a failing test `path::name` or a one-line repro command (`spec: <conflict>` for a spec gap); title ≤8 words. No report file: the orchestrator records these lines in the story.

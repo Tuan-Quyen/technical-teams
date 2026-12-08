@@ -26,16 +26,15 @@ reviewers re-check their findings · qa retests the listed ones + suite ──�
 - **One counter** — `round` in the story counts every fix batch, from a review or from qa: raise it once the batch is handed back, before the gates re-run; code-reviewer re-reviews every batch (its PASS counts only at the current `round`); another gate re-runs only when its last verdict is FAIL, or the reviewer asks for it. Tell the user the count with each round (`Fix round 2 of 3: F1, F3`).
 - **Fix batch** — only blocking findings. Each finding's test is its regression test; the fixer returns each by id `fixed` or `challenged`.
 - **Not run** — a gate that could not run a check returns `PASS (not run: <checks>)`, never a clean PASS. It is not a PASS for the hook. Ask the user once: accept (`team-state.mjs accept <KEY> <gate>`, and a line in `decisions`) / they run it by hand / keep the story open. No hard stop before the answer is asked; every stack.
-- **Non-blocking findings** — no fix round and no issue by default. qa lists them once in its final handoff (T2: one line in the `reports/<slug>/qa.md` summary); show them in the close report and the user picks which become issues (qa adds them, `QA mode: import`).
-- **Spec issues** from the pre-check go to their owner (ba, designer, architect) or the user; no developer starts before.
+- **Non-blocking findings** — no fix round and no issue by default. qa lists them once in its final handoff; show them in the close report and the user picks which become issues (qa adds them, `QA mode: import`).
 - Findings are story run state: no fix tickets, no issues, no report prose. A blocking finding's `owner` ticket goes back to `doing` on a FAIL (hook).
 
 ## Challenges
 
 A fixer who can show a finding is wrong returns it `challenged` with evidence instead of coding around it; the finder's next gate run settles it, with no extra round.
 1. Accepted once per finding, with evidence (≥4 words in `detail`); otherwise it counts as fixed and is retested. A finding challenged before ends its brief line with `· challenged before`.
-2. The next run of the finder's gate answers it (its line ends `· challenge: <the fixer's evidence>`): `conceded` → `rejected`; `maintained` (or no answer) → one read-only arbiter, no agentType: `refuted` → `rejected`, `upheld` → `open` (fixed next round, no second challenge), `spec` → stop and route to the spec owner or the user.
-3. Each outcome is a line in `decisions` (`by`: the finder or `arbiter`). A gate whose blockers were all rejected this way returns `PASS` on its next run; after an arbiter's `refuted`, that gate re-runs for its verdict (no fix round).
+2. The next run of the finder's gate answers it (its line ends `· challenge: <the fixer's evidence>`): `conceded` → `rejected`; `maintained` (or no answer) → `open`, fixed next round, no second challenge. Both cite a spec line that disagrees (the AC says one thing, the finder another) → ask the spec owner or the user, one question.
+3. Each outcome is a line in `decisions` (`by`: the finder or the user). A gate whose blockers were all rejected returns its verdict on that same run.
 
 ## At the cap
 

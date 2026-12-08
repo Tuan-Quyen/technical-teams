@@ -1,10 +1,10 @@
 # run-kit §4 · Workspace `.team/`
 
-> Used by: the orchestrating session · Read when: creating or checking a `.team/` file, a story, an issue, an ID or a compaction; working in a git worktree
+> Used by: the orchestrating session · Read when: creating or checking a `.team/` file, a story, an issue or an ID; working in a git worktree
 
 Every file, its one owner and template (`${CLAUDE_PLUGIN_ROOT}/templates/…`).
 
-Spec files and their owners: run-kit §1 Writes; templates under `requirements/`, `design/`, `core/`, `adr/`, `reports/`. Besides those:
+Spec files and their owners: run-kit §1 Writes; templates under `requirements/`, `design/`, `core/`, `adr/`. Besides those:
 
 | File | Kind | Who writes |
 |---|---|---|
@@ -12,9 +12,9 @@ Spec files and their owners: run-kit §1 Writes; templates under `requirements/`
 | `backlog.json` — `nextIssue`, `sprint`, issues with no story (escaped bugs, risks `type: risk`) | source of truth | qa (issues, triage statuses), pm (risks, priority, sprint); **statuses: the hooks** |
 | `TASKS.md`, `ISSUES.md` | views, generated on every board write | nobody: a write is refused |
 | `archive/<sprint>.jsonl` — one line per ticket / issue closed in that sprint | written by `close-sprint` | agents never read it, unless tracing a bug |
-| `reports/<slug>/qa.md`, `review.md`, `security.md`, `debug.md` | T2 only | qa, code-reviewer, security, debugger |
 | `test-env.md` — how to reach a test state: accounts (no secrets), saved session paths, deep links, seeds | setup, template `core/test-env.md` | qa; developer and debugger read it |
 | `archive/<slug>/` — spec files of a closed story | — | orchestrator |
+| `team.json` — the project's gates: `{"gates": {"always": ["qa"], "never": ["dba"], "paths": {"security": ["src/legacy/**"]}}}` (code-reviewer always runs) | config, checked on write | the user (or on their word) |
 
 Write the board with Write or Edit only. A shell write (`>`, heredoc, `sed -i`, python, `node -e`) to `stories/`, `backlog.json` or a view is refused: it would skip the checks. The CLI is the way round: `node ${CLAUDE_PLUGIN_ROOT}/tools/team-state.mjs <cmd> .team`.
 
@@ -24,7 +24,7 @@ Write the board with Write or Edit only. A shell write (`>`, heredoc, `sed -i`, 
 |---|---|---|
 | spawn of developer / dba / devops with `Ticket: <KEY>-T<n>` in the brief | ticket → `doing`, its issues → `in-progress` | PreToolUse Agent |
 | builder Handoff `Status: blocked` | `doing` → `blocked` | SubagentStop |
-| builder Handoff `Status: done` | ticket built (stays `doing`) | SubagentStop |
+| builder Handoff `Status: done` | ticket built (stays `doing`); the diff's gates join `gates` (minus `skip`), devops / writer / designer go to `suggest` | SubagentStop |
 | gate Handoff `- Verdict: FAIL` (brief has `Story: <KEY>`) | the story's verdict; built tickets owning an open blocking finding → rebuild; a `done` one → `doing` | SubagentStop |
 | every gate in `gates` with `PASS` as its last verdict (code-reviewer's at the story's `round`), no open blocking finding | built tickets → `done`, their issues → `fixed`; all done → story compacted | SubagentStop |
 | `git commit` whose subject names `CART-T2` / `I3` | ticket `commit`; an open issue → `fixed <hash>` | PostToolUse Bash, SessionStart |
@@ -49,7 +49,7 @@ Write the board with Write or Edit only. A shell write (`>`, heredoc, `sed -i`, 
   "questions": [], "decisions": [], "notes": [] }
 ```
 
-- The orchestrating session writes `slug` (spec files, branch), `pipeline`, `step`, `next` (≤30 words), `round` (+1 after each fix batch), `gates` (every gate this story needs, set before the first gate runs: an early PASS of a partial list closes it; default `code-reviewer`), `findings`, `questions` `{q, options}`, `decisions` `{date, by, text}`, `notes` (≤5).
+- The orchestrating session writes `contract` (`scope` ≤40 words, `accept` the acceptance tests, `out`), `slug` (spec files, branch), `pipeline`, `step`, `next` (≤30 words), `round` (+1 after each fix batch), `gates` (every gate this story needs, set before the first gate runs: an early PASS of a partial list closes it; default `code-reviewer`; the diff adds more, and a gate leaves only through `skip`, the user's `-<gate>`), `suggest` (clear an agent once it ran), `findings`, `questions` `{q, options}`, `decisions` `{date, by, text}`, `notes` (≤5).
 - Optional: `area` (module in capitals, `STORE`; the views show `[AREA] KEY`); on a ticket `desc` (≤25 words), `priority`, `sprint`, `files`, `depends`, `acs`, `group`; on a finding `detail` (≤40 words), `file`, `reopened`, `challenge`.
 - `title` ≤8 words / 60 characters everywhere. A blocking finding needs `test` (a failing test `path::name` or a repro command) and `owner` (its ticket).
 - Before a builder spawn the ticket exists (`todo`), and the brief carries `Story: <KEY>` and `Ticket: <KEY>-T<n>`; a gate's brief carries `Story: <KEY>`.
@@ -68,7 +68,7 @@ Write the board with Write or Edit only. A shell write (`>`, heredoc, `sed -i`, 
 
 ## Commands
 
-`node ${CLAUDE_PLUGIN_ROOT}/tools/team-state.mjs <cmd> [.team]`: `report` (standup: done, doing, blocked, stalled, sprint progress, signals; `--json`) · `check` (schema and plan rules: files, dependencies, cycles, overlap in a parallel group) · `drift` · `from-issue I<n>` · `accept <KEY> <gate>` · `close-sprint [--delete]` · `render` · `migrate` (a ≤0.43 workspace: `items/`, `STATE.md`, TASKS/ISSUES tables → stories and backlog; dry run, then `--write` on the user's OK; old files kept in `archive/v1/`).
+`node ${CLAUDE_PLUGIN_ROOT}/tools/team-state.mjs <cmd> [.team]`: `report` (standup: done, doing, blocked, stalled, sprint progress, signals; `--json`) · `check` (schema and plan rules: files, dependencies, cycles, overlap in a parallel group) · `drift` · `from-issue I<n>` · `accept <KEY> <gate>` · `close-sprint [--delete]` · `render` · `triggers <files> | --diff` (the gates and agents files call for) · `migrate` (a ≤0.43 workspace: `items/`, `STATE.md`, TASKS/ISSUES tables → stories and backlog; dry run, then `--write` on the user's OK; old files kept in `archive/v1/`).
 
 Evidence (test output, repro steps, round details) lives in handoffs and test files, never in a `.team/` document.
 
@@ -80,12 +80,8 @@ Evidence (test output, repro steps, round details) lives in handoffs and test fi
 
 ## Spec rules
 
-In `specialist-rules` (preloaded into every specialist); compaction checks them in code. Feedback during the loop is a finding in the story, not a spec edit.
-
-## Compaction
-
-At a milestone close, and to migrate a `.team/` over budget: the owner rewrites each file to its current truth; an independent read-only agent compares it with the git version and the code; `node ${CLAUDE_PLUGIN_ROOT}/tools/team-state.mjs words <file>` checks words after ≤ before, each file ≤4,000 words, lines ≤300, no revision headings; at most 3 rounds. Closed issues leave at the sprint close (`close-sprint`).
+In `specialist-rules` (preloaded into every specialist); `team-state.mjs words <file>` checks size, line length and revision headings. Feedback during the loop is a finding in the story, not a spec edit.
 
 ## IDs people can read
 
-Story **key**: 2–6 capitals or digits from the slug (`cart-checkout` → `CART`); the file name; it never changes. People read a story as `[AREA] KEY` with its title. Tickets `CART-T1`, milestones `CART-M1` (pm); ACs `CART-AC1`, edge cases `CART-E1`, decisions `CART-D1` (ba, designer, architect); findings `F1` in the story (`CART#F1` elsewhere); issues `I3`; `BR-1`, `G-1` in PRODUCT.md. To the user, an ID comes with its short title once per line: `F3 (save fails on second click)`. Old IDs (`T-1`, `AC1`…): `node ${CLAUDE_PLUGIN_ROOT}/skills/run-kit/scripts/migrate-ids.mjs <project>`.
+Story **key**: 2–6 capitals or digits from the slug (`cart-checkout` → `CART`); the file name; it never changes. People read a story as `[AREA] KEY` with its title. Tickets `CART-T1`, milestones `CART-M1` (pm); ACs `CART-AC1`, edge cases `CART-E1`, decisions `CART-D1` (ba, designer, architect); findings `F1` in the story (`CART#F1` elsewhere); issues `I3`; `BR-1`, `G-1` in PRODUCT.md. To the user, an ID comes with its short title once per line: `F3 (save fails on second click)`.

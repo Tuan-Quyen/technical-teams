@@ -2,6 +2,24 @@
 
 Format: each release lists **Breaking**, **Deprecated**, **Removed**, **Migration** when they apply. Public names and paths are pinned in `tests/contract.json`.
 
+## 0.45.0 — 2026-12-08 (one flow: agents by trigger, gates from the diff)
+
+Phases 2 and 3 of the "mercenary" refactor: fast, short, fewest bugs. The tier decided who ran before the work was known; now the diff decides, in code.
+
+### Breaking
+
+- **No tiers or lanes**: T0/T1/T2, `--small` and `--tier` are gone. `feature` and `fix` run one flow (run-kit § The flow): contract (`contract.scope`, `contract.accept` acceptance tests, `contract.out`) → ba / designer / architect (+ your OK) / pm only by trigger → the builder writes the tests first and shows them failing → the orchestrator runs build, lint and tests itself → gates once, in parallel, on one diff → one fix batch per round → handoff.
+- **Gates from the diff, in code**: `team-state.mjs triggersFrom()` — security (auth, input, secrets, payment, uploads), dba (schema, migrations, models), qa (screens, routes, APIs, integrations); code-reviewer always. The hook adds them to the story's `gates` after a builder's Handoff (`git diff` + untracked); devops, writer, designer go to `suggest`. `team-state.mjs triggers <files> | --diff` shows them before a brief.
+- **Forcing**: the user's `+security`, `+qa` add a gate, `-qa` puts it in `skip` (never code-reviewer). A gate leaves `gates` only through `skip`. Project config `.team/team.json` (`gates.always`, `never`, `paths` globs), checked on write.
+- **Re-runs**: after a fix batch code-reviewer re-reviews (its PASS counts only at the current round); another gate re-runs only when its last verdict was FAIL or the reviewer asks.
+- **qa** is a gate only when the diff calls it; no `pre-check` mode (the contract's acceptance tests replace it). **debugger** only when the developer cannot reproduce or find the cause.
+- **Removed**: report files `.team/reports/<slug>/*.md` and `templates/reports/` (findings live in the story and the Handoff); compaction (a spec over budget is rewritten by its owner, `team-state.mjs words` checks it); the challenge arbiter (a maintained finding stays open; a spec disagreement goes to its owner or the user); `skills/run-kit/scripts/migrate-ids.mjs`.
+- **Handoff**: gates write one `- Findings:` line per finding (specialist-rules), the orchestrator records them in the story.
+
+### Size
+
+- Orchestrator + run-kit SKILL (always loaded by the lead): 3,907 → 4,162 words (the flow and its triggers now live there). Commands 5,047 → 4,483. Prompt Markdown under `plugins/team/` 27,557 → 26,614 words.
+
 ## 0.44.0 — 2026-12-08 (the board is JSON, statuses move on events)
 
 Phase 1 of the "mercenary" refactor. The 0.43 baseline showed the board drifting: the orchestrator wrote item JSON by shell 153 times in 30 days, so the post-write hook never ran and `STATE.md` went stale. Now agents never write a status: hooks move it from what happens.

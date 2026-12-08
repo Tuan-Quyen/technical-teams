@@ -33,7 +33,7 @@ const COLORS = ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'c
 const WORKERS = ['architect', 'ba', 'code-reviewer', 'dba', 'debugger', 'designer', 'developer', 'devops', 'pm', 'qa', 'retrospector', 'security', 'writer'].map((a) => `team-${a}`);
 const AGENTS = [...WORKERS, 'team-orchestrator'].sort();
 const SKILLS = ['plan', 'retrospect', 'run-kit', 'specialist-rules', 'test-process'];
-const TEMPLATE_DIRS = ['adr', 'core', 'design', 'reports', 'requirements'];
+const TEMPLATE_DIRS = ['adr', 'core', 'design', 'requirements'];
 const DOCS = [...walk('commands'), ...walk('agents'), ...walk('skills'), ...walk('templates')];
 const REPO_URL = 'https://github.com/Tuan-Quyen/technical-teams';
 
@@ -42,7 +42,7 @@ const LAYOUT = [
   /^\.team\/?$/, /^\.team\/\.last-commit$/, /^\.team\/items\/$/, /^\.team\/stories\/(<KEY>\.json|\*\.json)?$/, /^\.team\/backlog\.json$/, /^\.team\/ISSUES\.md$/, /^\.team\/test-env\.md$/, /^\.team\/retrospect\/(<YYYY-MM-DD>\/((retrospect\.md|changes\.md|evidence\/?|drafts\/.*))?|\.gitignore)?$/, /^\.team\/TASKS\.md$/, /^\.team\/PRODUCT\.md$/, /^\.team\/ARCHITECTURE\.md$/,
   /^\.team\/requirements\/(<slug>\.md)?$/, /^\.team\/system-design\/(<slug>\.md)?$/,
   /^\.team\/frontend-design\/(DESIGN\.md|<slug>\.md)?$/, /^\.team\/adr\/(NNNN-<[a-z-]+>\.md)?$/,
-  /^\.team\/reports\/<slug>\/((qa|review|security|debug)\.md)?$/, /^\.team\/docs\/.*$/, /^\.team\/archive\/(<slug>\/|<sprint>\.jsonl|v1\/)?$/,
+  /^\.team\/team\.json$/, /^\.team\/docs\/.*$/, /^\.team\/archive\/(<slug>\/|<sprint>\.jsonl|v1\/)?$/,
 ];
 
 test('command, agent and skill sets are exactly the documented ones', () => {
@@ -262,12 +262,10 @@ for (const target of [PLUGIN_DIR, '.claude-plugin/marketplace.json']) {
   });
 }
 
-test('--small is the user flag only: feature.md says so and needs one ticket; the orchestrator only suggests it', () => {
-  const f = read('commands/feature.md');
-  assert.match(f, /`--small` is the user's flag only: it applies only when `\$ARGUMENTS` contains `--small`/, 'feature: --small is user-only');
-  assert.match(f, /never pick it yourself/, 'feature: the orchestrator never picks --small');
-  assert.match(f, /suggest `--small` in one line before step 1 and wait for the user's yes/, 'feature: suggest and wait');
-  assert.match(f, /exactly one developer brief, no parallel groups/, 'feature: --small is one ticket');
-  const row = read('skills/run-kit/SKILL.md').split('\n').find((l) => l.includes('| `feature --small`'));
-  assert.match(row, /the user's flag only; the orchestrator may suggest it, never choose it/, 'run-kit §2: suggests only');
+test('one flow, no tiers: run-kit holds the flow and its triggers; feature and fix take gate flags', () => {
+  const kit = read('skills/run-kit/SKILL.md');
+  assert.match(kit, /^### The flow$/m);
+  for (const k of ['Contract', 'Checks', 'Gates, once, in parallel']) assert.match(kit, new RegExp(`\\*\\*${k}`), `the flow names ${k}`);
+  for (const c of ['feature', 'fix']) assert.match(frontmatter(`commands/${c}.md`), /argument-hint: ".*\+<gate>/, `${c}: +gate flag`);
+  for (const f of DOCS) assert.doesNotMatch(read(f), /--small|--tier|(?<!-)\bT[012]\b(?!-)|pre-check|reports\/<slug>|arbiter/, `${f}: no tiers, pre-check, report files or arbiter`);
 });

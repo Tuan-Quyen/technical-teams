@@ -10,11 +10,11 @@ Output: `backlog.json` `sprint` and risks, the tickets' `sprint` (run-kit `works
 |---|---|---|---|---|
 | 1 | Goal | user (orchestrator asks) | goal or epic, length → one-line goal; default 1 week | goal stated |
 | 2 | Backlog | orchestrator | `team-state.mjs report` (open stories, `todo` tickets), open P1/P2 issues in `backlog.json` → candidate list | – |
-| 3 | Spec the new epic | ba (+ designer for UI) | a goal or epic with no requirements → open its story and run `feature` steps 1–2 at T2: stories with Must / Should / Could and ACs | ba's questions → the user |
-| 4 | Unknowns | architect (+ dba for schema) | new contract, data or stack → `feature` step 3: design and plan steps; an unknown too big to plan → a spike ticket and a risk | user OK on the design |
-| 5 | Breakdown | pm (`tickets.md`) | `feature` step 4: plan steps → tickets with owner, files, depends, ACs | the plan check printed on save: clean |
+| 3 | Spec the new epic | ba (+ designer for UI) | a goal or epic with no requirements → open its story with a contract, run ba (+ designer) of the flow (run-kit § The flow 2): stories with Must / Should / Could and ACs | ba's questions → the user |
+| 4 | Unknowns | architect (+ dba for schema) | new contract, data or stack → the flow's architect step: design and plan steps; an unknown too big to plan → a spike ticket and a risk | user OK on the design |
+| 5 | Breakdown | pm (`tickets.md`) | plan steps → tickets with owner, files, depends, ACs | the plan check printed on save: clean |
 | 6 | Fit | pm | tickets + priority + goal → committed scope, not-fit list, critical path, risks | SKILL.md Principle 6 |
-| 7 | Commit | user | the plan shown → OK: committed backlog issues become stories (`from-issue`), pm writes the sprint; stories wait at step 5 of their pipeline | SKILL.md Principle 5 |
+| 7 | Commit | user | the plan shown → OK: committed backlog issues become stories (`from-issue`), pm writes the sprint; stories wait before their build (run-kit § The flow 3) | SKILL.md Principle 5 |
 
 - **Who does the work** — ticket owners are `developer`, `dba` or `devops` only (`tickets.md`). Requirements, design, review, security, qa and docs are pipeline steps of the story, not tickets: their roles join when the story runs.
 - **Critical path** — the longest chain of `depends` in tickets; longer than the sprint can carry → a risk.

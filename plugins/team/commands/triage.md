@@ -1,5 +1,5 @@
 ---
-description: "Rank the project's issues in .team/backlog.json: qa sets type, severity and area, merges duplicates and flags what needs info; ba (and architect, security when needed) advise; pm sets priority; you pick what to fix"
+description: "Rank the project's issues in .team/backlog.json: qa sets type, severity and area and merges duplicates; ba ∥ architect ∥ security advise only on likely-P1 or auth/payment issues; pm sets priority; you pick what to fix"
 argument-hint: "[file with a loose issue list, or issues pasted inline]"
 ---
 
@@ -7,28 +7,22 @@ argument-hint: "[file with a loose issue list, or issues pasted inline]"
 
 Triage the issues: $ARGUMENTS
 
-Load `technical-team:run-kit` and run this per its §2 *Running a pipeline*. No story, no code changes; qa, then advisers in parallel, then pm.
+Load `technical-team:run-kit` and run this per its §2 *Running a pipeline*. No story, no code changes.
 
 ## When to use
 
-- "Sort / rank / which issue first", or several bugs or issues at once (a list, a file of them).
-- Re-run at each milestone close or when `new` issues pile up; with fewer than ~5 open issues, ranking by hand in the reply is cheaper than a spawn.
+- "Sort / rank / which issue first", or several bugs or issues at once. Fewer than ~5 open issues → rank them in the reply, no spawn.
 
 ## Steps
 
 | # | Step | Agent | Gate / verify |
 |---|---|---|---|
-| 1 | Collect | – | read `.team/ISSUES.md` (the generated view); no `.team/backlog.json` → qa creates it in step 2 (`{"v": 2, "nextIssue": 1, "sprint": {"current": null, "next": null}, "issues": []}`) |
-| 2 | Assess | `technical-team:team-qa` with Write `.team/backlog.json` and the mode line below | every new or open issue has type, severity and area; duplicates merged |
-| 3 | Advise | `technical-team:team-ba` ∥ `technical-team:team-architect` (∥ `technical-team:team-security`), each Write: none | ba: business impact per issue (AC, BR or user flow hit; Must / Should / Could). architect: effort (d) and fix risk, only for issues that are not obvious one-file fixes. security: only issues touching auth, user data, secrets or payments: exploitable or not |
-| 4 | Prioritise | `technical-team:team-pm` with Write `.team/backlog.json` (`priority` only), the pm line below and the advisers' answers verbatim | every new or open issue has a priority; each P1 has a one-line reason |
-| 5 | Report | – | the top issues (P1, then P2) as `I3 (title) · severity · priority · area`, the `needs-info` ones with their question, the duplicates merged |
+| 1 | Assess | `technical-team:team-qa`, Write `.team/backlog.json`, `QA mode: triage`; a file or pasted list in the request → also import it as `new` issues (`source` = that file or "user", the user's wording); name the open stories' keys under **Constraints** (their issues are not ranked) | every new or open issue has type, severity and area; duplicates merged |
+| 2 | Advise | only for issues of severity blocker or critical, or touching auth or payments (none → skip): `technical-team:team-ba` (impact) ∥ `technical-team:team-architect` (effort, fix risk) ∥ `technical-team:team-security` (auth/payment: exploitable or not), each Write: none | one line per issue each |
+| 3 | Prioritise | `technical-team:team-pm`, Write `.team/backlog.json` (`priority` only), `PM mode: triage`, the advisers' answers verbatim | every new or open issue has P1 / P2 / P3; each P1 a one-line reason |
+| 4 | Report | – | the top issues as `I3 (title) · severity · priority · area`, the `needs-info` ones with their question; ask which to fix: `/technical-team:fix I<n>` or `/technical-team:feature I<n>`, never started unasked |
 
-- **Import** — a file or pasted list in the request → pass it to qa in step 2 to import as `new` issues (IDs from `nextIssue`, raised in the same write; `source` = that file or "user"; the user's wording, split only what is clearly two issues). Never edit or delete the source file; offer to after step 5.
-- **Mode line** — `QA mode: triage. Static, no test runs. For each new or open issue in .team/backlog.json set type, severity and area from its text and the code; merge duplicates into the oldest ID (status duplicate); unclear → needs-info with what is missing. Leave priority as it is: pm sets it next.` Name the open stories' keys (`TASKS.md`) under **Constraints**: their issues are not ranked here.
-- **Skip advisers** — no issue new or changed in step 2 → skip steps 3–4; a `needs-info` issue gets no adviser.
-- **pm line** — `PM mode: triage. Set priority (P1 next · P2 this milestone · P3 backlog) on each new or open issue in .team/backlog.json from qa's severity, ba's impact, architect's effort and risk, security's call and the board's capacity; never change another field. Severity is not priority: a rare blocker can be P2, a common minor P1.`
-- **Pick** — ask which to fix: each one is `/technical-team:fix I<n>` (a bug) or `/technical-team:feature I<n>` (an enhancement or debt). Do not start one unasked; the pick runs in this session as that pipeline.
+- No issue new or changed in step 1 → skip steps 2–3. Never edit the source file of an import.
 
 ## Done when
 

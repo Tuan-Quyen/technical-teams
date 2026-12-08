@@ -143,13 +143,14 @@
       "status": "stable",
       "role": "decisions"
     },
-    ".team/reports/": {
-      "status": "stable",
-      "role": "gate reports and findings (may become generated views)"
-    },
     ".team/archive/": {
       "status": "stable",
       "role": "closed stories' spec files; <sprint>.jsonl of closed tickets and issues"
+    },
+    ".team/team.json": {
+      "status": "stable",
+      "since": "0.45.0",
+      "role": "the project's gates: always, never, paths"
     }
   },
   "handoff": {
@@ -162,6 +163,7 @@
       "Status",
       "Verdict",
       "Evidence",
+      "Findings",
       "Reusable state"
     ]
   }

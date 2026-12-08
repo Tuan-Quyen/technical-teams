@@ -176,6 +176,27 @@ test('subagent-stop: builder blocked / done, then the gate verdict closes the ti
   assert.match(fs.readFileSync(path.join(d, '.team', 'ISSUES.md'), 'utf8'), /\| I1 \|[^\n]*\| fixed \| CART \|/);
 });
 
+test('subagent-stop: a builder\'s diff adds the gates it calls (git), and team.json is checked on write', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-trig-'));
+  made.push(d);
+  gitIn(d, 'init', '-q');
+  fs.writeFileSync(path.join(d, 'a.js'), '1\n');
+  gitIn(d, 'add', '-A'); gitIn(d, 'commit', '-qm', 'init');
+  fs.mkdirSync(path.join(d, '.team', 'stories'), { recursive: true });
+  fs.writeFileSync(path.join(d, '.team', 'backlog.json'), JSON.stringify({ v: 2, nextIssue: 2, sprint: { current: null, next: null }, issues: [] }));
+  putStory(d, story());
+  fs.mkdirSync(path.join(d, 'src', 'auth'), { recursive: true });
+  fs.writeFileSync(path.join(d, 'src', 'auth', 'login.js'), 'x\n');
+  const p = path.join(d, 't.jsonl');
+  fs.writeFileSync(p, [{ type: 'user', message: { content: 'Story: CART · Ticket: CART-T1' } }, { type: 'assistant', message: { content: [{ type: 'text', text: '### Handoff\n- Status: done\n- Evidence: npm test 3/3' }] } }].map((e) => JSON.stringify(e)).join('\n'));
+  run('pre-agent', { cwd: d, tool_input: { subagent_type: dev, prompt: 'Story: CART · Ticket: CART-T1' } });
+  run('subagent-stop', { agent_type: dev, cwd: d, agent_transcript_path: p });
+  assert.deepEqual(readStory(d).gates, ['code-reviewer', 'security']);
+  const cfg = (content) => decision(run('pre-write', { cwd: d, tool_input: { file_path: path.join(d, '.team', 'team.json'), content } }));
+  assert.equal(cfg('{"gates":{"never":["code-reviewer"]}}'), 'deny');
+  assert.equal(cfg('{"gates":{"always":["qa"]}}'), undefined);
+});
+
 test('post-write: a board write regenerates TASKS.md and ISSUES.md and tells plan problems; never a block', () => {
   const d = tmpTeam();
   const s = story(); s.tickets[0].files = [];

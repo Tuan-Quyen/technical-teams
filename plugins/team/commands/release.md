@@ -13,7 +13,7 @@ Load `technical-team:run-kit` and run this per its §2 *Running a pipeline*.
 
 - "Ready to release? / prepare version X". Nothing is deployed.
 - Range = last tag (`git describe --tags --abbrev=0`) → `HEAD`; no tag yet → all history.
-- **No story** — a release builds nothing: no story, and no `Story:` line in the gates' briefs (a verdict there would land on a story). The slug, for T2 reports, is `release-<version>`.
+- **No story** — a release builds nothing: no story, and no `Story:` line in the gates' briefs (a verdict there would land on a story).
 - **Version** — resolve it before step 1. Given → use it. No tag → `0.1.0`. Else propose the next semver from the range's commits (any breaking → major, else any `feat` → minor, else patch) and use it.
 
 ## As a step
