@@ -244,7 +244,8 @@ export function collect(opts = {}) {
 
 // A write to the team workspace: an item JSON (its last full state, and the turn touched it) or ISSUES.md rows
 // whose Source marks a bug that escaped a closed item (`escaped <slug>`, set by qa).
-const ITEM_FILE_RE = /\/\.team\/items\/([a-z0-9][a-z0-9-]{0,47})\.json$/;
+// ≤0.43 wrote .team/items/<slug>.json; 0.44 writes one story per file, .team/stories/<KEY>.json (same role here).
+const ITEM_FILE_RE = /\/\.team\/(?:items\/([a-z0-9][a-z0-9-]{0,47})|stories\/([A-Z][A-Z0-9]{1,5}))\.json$/;
 const ESCAPE_ROW_RE = /^\s*\|\s*(I\d+)\s*\|.*\|\s*`?escaped\s+`?([a-z0-9][a-z0-9-]{0,47})\b/gm;
 // The orchestrator also writes items from the shell (a heredoc, a python one-off): the turn touched the item,
 // a heredoc gives its full text, other edits leave its state unknown. Each is counted (bashItemWrites): such a
@@ -263,7 +264,8 @@ function bashItemWrite(s, cmd, lt, e) {
 }
 
 function teamWrite(s, fp, i, lt, e) {
-  const m = fp.match(ITEM_FILE_RE);
+  const m0 = fp.match(ITEM_FILE_RE);
+  const m = m0 && [m0[0], m0[1] || m0[2]];
   if (m) {
     lt?.items.add(m[1]);
     // A Write gives the whole item; an Edit is replayed on the last text known for it (no text yet → skipped).
@@ -428,7 +430,10 @@ function scanAgent(file, s, { cutoff, P, re, ev }) {
     } else if (o.type === 'user') {
       if (!a.toolCalls && /QA mode:\s*retest/i.test(textOf(c))) a.retest = true;
       // The brief's `Item: <slug>` line ties the run to its item.
-      if (!a.item && !a.toolCalls) a.item = (textOf(c).match(/\bItem:\s*`?([a-z0-9][a-z0-9-]{0,47})\b/) || [])[1] || null;
+      if (!a.item && !a.toolCalls) {
+        const b = textOf(c);
+        a.item = (b.match(/\bItem:\s*`?([a-z0-9][a-z0-9-]{0,47})\b/) || b.match(/\bStory:\s*`?([A-Z][A-Z0-9]{1,5})\b/) || b.match(/\bTicket:\s*`?([A-Z][A-Z0-9]{1,5})-T\d+\b/) || [])[1] || null;
+      }
       if (!o.isMeta && (typeof c === 'string' || (Array.isArray(c) && c.length && c.every((b) => b.type === 'text')))) attempt++;
       for (const b of Array.isArray(c) ? c : []) {
         if (b.type !== 'tool_result') continue;

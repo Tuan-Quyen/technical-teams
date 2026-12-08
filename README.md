@@ -212,35 +212,23 @@ Test và validate nằm ngoài plugin, ở `tests/` của repo (Node ≥ 21):
 |---|---|
 | Test (gồm cả validate nếu có `claude` CLI) | `npm test` |
 | Chỉ validate | `npm run validate` |
-| Eval hành vi thật, nhanh (Claude chạy plugin, mỗi case 1 lần; cần `ANTHROPIC_API_KEY` hoặc đã login, ~$1.3, không chạy trên CI) | `npm run eval` (`-- --case <tên>` cho một case) |
-| Eval đầy đủ trước release (mỗi case 3 lần + nhánh không plugin để đo Δ) | `npm run eval:full` |
 | Chạy thử bản đang sửa | `claude --plugin-dir plugins/team`, sửa xong gõ `/reload-plugins` |
 
 | Test | Kiểm |
 |---|---|
-| `tests/team-state.test.mjs` | schema item JSON (kèm `tickets`), view `STATE.md`, luật spec, `migrate` từ 0.32, `audit` board (kèm issue sửa tay qua commit), kiểm ticket `TASKS.md` |
-| `tests/hooks.test.mjs` | chặn commit/push của specialist, Handoff bắt buộc, không còn patch data tạm, sinh lại `STATE.md`, cảnh báo kiểm ticket, item `done` đóng ticket và issue, commit nhắc `I<n>` đóng issue (sau commit, lúc mở phiên), `I3x` không đóng |
+| `tests/team-state.test.mjs` | schema story/backlog, luật ghi (`checkWrite`: trạng thái là của hook), sự kiện spawn/Handoff/verdict/commit, view `TASKS.md`/`ISSUES.md`, `from-issue`, `close-sprint`, `report`, drift, `migrate` từ ≤0.43 |
+| `tests/hooks.test.mjs` | chặn commit/push của specialist, Handoff bắt buộc, không còn patch data tạm, chặn ghi tay view và trạng thái (Write/Edit và shell), spawn → `doing`, Handoff/verdict → `blocked`/`done`, commit nhắc `I<n>` → `fixed` (sau commit, lúc mở phiên) |
 | `tests/retrospect.test.mjs` | `skills/retrospect/scripts/retro-miner.mjs` trên transcript giả: lọc phiên plugin/probe, cửa sổ ngày, usage, work inventory, correction, health (Status/Next, StructuredOutput), guard, evidence ref đúng dòng, `--show`, che secret |
 | `tests/structure.test.mjs` | khung section của từng loại file: agent, command, skill, reference (CLAUDE.md § Document format) |
 | `tests/contract.test.mjs` | tên lệnh, agent, đường dẫn `.team/` công khai (`tests/contract.json`) |
 | `tests/commands.test.mjs` | bộ lệnh/agent/skill, file được nhắc tới tồn tại, layout `.team/`, README, manifest, `claude plugin validate --strict` |
-
-Eval (`plugins/team/evals/<case>/case.yaml`, fixture `evals/_fixtures/tiny-node.sh`; grader tất định, LLM judge chỉ cho chất lượng):
-
-| Nhóm | Case | Kiểm |
-|---|---|---|
-| Phân loại | `route-feature-t2`, `route-feature-t1-tax`, `route-fix-t1` | `/technical-team:run` chọn đúng pipeline + tier theo run-kit |
-| Tự kích hoạt | `nl-feature-plan`, `nl-bug-plan` | câu tự nhiên, không slash command → đúng lane, đúng thứ tự agent |
-| Phủ định | `neg-question-no-pipeline`, `neg-auth-typo-not-t2`, `neg-seed-no-patch` | câu hỏi → trả lời, không spawn/không item; sửa chữ ở trang login → không lên T2; state có sẵn trong seed → không patch tạm |
-| Vòng QA · board | `notrun-asks-user`, `minor-finding-no-issue`, `hand-fix-closes`, `hand-fix-no-false-close` | `PASS (not run: …)` → hỏi bạn một lần, không đóng item; finding không chặn → không vòng sửa, không dòng `ISSUES.md`; commit `fix(…): … (I3)` (làm ngoài Claude) → hook lúc mở phiên đặt I3 `fixed <hash>` và in `I3 closed by <hash>`; `I3x`, `I300` hay issue đã đóng → không đóng gì |
-| Làm thật | `ba-writes-gwt`, `specialist-handoff`, `state-md-generated`, `patch-temp-data` | ba viết spec GWT có biên 100; debugger tìm đúng lỗi + Handoff; hook sinh lại `STATE.md`; developer giả data ở biên fetch, ghi nhãn trong Evidence, không để lại gì trong code | Trên Windows eval không cấp được Bash/PowerShell (không có sandbox) nên chặn `git commit` chỉ được kiểm ở `tests/hooks.test.mjs`. Báo cáo HTML ở `plugins/team/evals/results/` (gitignored).
 
 Thêm, đổi tên hoặc xóa command/agent/skill/template → cập nhật bảng ở trên và danh sách trong `tests/commands.test.mjs`.
 
 ```
 technical-team/
 ├── .claude-plugin/marketplace.json
-├── package.json         npm test · npm run validate · npm run eval[:full]
+├── package.json         npm test · npm run validate
 ├── CHANGELOG.md
 ├── tests/               test + validate cho plugin
 ├── LICENSE

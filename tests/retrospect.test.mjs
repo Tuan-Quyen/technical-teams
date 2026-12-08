@@ -8,6 +8,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { collect, parseArgs, normBash, redact, renderDigest, show, workType, promptKey, previousDigest, inventory, DAYS } from '../plugins/team/skills/retrospect/scripts/retro-miner.mjs';
+import { emptyBacklog } from '../plugins/team/tools/team-state.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TOOL = path.join(REPO, 'plugins/team/skills/retrospect/scripts/retro-miner.mjs');
@@ -288,7 +289,8 @@ test('per item: lead turns + runs naming the item, findings by gate, reopen, esc
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'retro-items-'));
   const proj = fs.mkdtempSync(path.join(os.tmpdir(), 'retro-proj-'));
   fs.mkdirSync(path.join(proj, '.team', 'items'), { recursive: true });
-  fs.writeFileSync(path.join(proj, '.team', 'STATE.md'), 'hand edited\n'); // drift: not the generated view
+  fs.writeFileSync(path.join(proj, '.team', 'backlog.json'), JSON.stringify(emptyBacklog()));
+  fs.writeFileSync(path.join(proj, '.team', 'TASKS.md'), 'hand edited\n'); // drift: not the generated view
   const t1 = at(5), t2 = at(4.9), t3 = at(2), t4 = at(1.9);
   const itemA = { v: 1, slug: 'cart-tax', key: 'CART', title: 't', pipeline: 'feature', tier: 'T1', step: 'qa', status: 'done', next: 'n', round: 1,
     findings: [{ id: 'F1', by: 'qa', blocking: true, reopened: 1 }, { id: 'F2', by: 'security', blocking: true }, { id: 'F3', by: 'code-reviewer', blocking: false }] };
@@ -324,9 +326,9 @@ test('per item: lead turns + runs naming the item, findings by gate, reopen, esc
   assert.equal(m.reopenRatePct, 33);
   assert.equal(m.escapedBugs, 1, 'the ISSUES.md row marked escaped');
   assert.equal(m.escapedBugsByFile, 1, 'fix-tax touches src/tax.js of cart-tax, closed 3 days before');
-  assert.ok(m.boardDrift >= 1 && d.signals.board[0].problems.some((p) => p.kind === 'state-stale'));
+  assert.ok(m.boardDrift >= 1 && d.signals.board[0].problems.some((p) => p.kind === 'view-stale'));
   const md = renderDigest(d);
   assert.match(md, /\| tokensPerItem \| \d+ \|/);
   assert.match(md, /\| Plugin version\(s\) \| Items \|/);
-  assert.match(md, /state-stale/);
+  assert.match(md, /view-stale/);
 });

@@ -1,15 +1,20 @@
 #!/usr/bin/env node
 // technical-team hooks. Rule enforcement applies to team specialist subagents only
 // (agent_type "technical-team:team-*", not the orchestrator); the user's own session is never touched.
-//   pre-shell      PreToolUse Bash|PowerShell → deny `git commit` / `git push` (specialists never commit or push)
+//   pre-shell      PreToolUse Bash|PowerShell → deny `git commit` / `git push` for specialists
 //   pre-handback   PreToolUse SubagentHandback → a report without its Handoff (### Handoff, Status, Evidence) is refused
 //   subagent-stop  SubagentStop → a prose reply without its Handoff (### Handoff, Status, Evidence) is sent back once
 //   both handback modes also refuse while the working tree still has ADDED lines with the temp-patch marker (non-markdown, outside .team/; untracked and git-ignored files too)
-//   post-write     PostToolUse Write|Edit|MultiEdit (any session): .team/items/*.json → regenerate STATE.md; .team/TASKS.md or an
-//                  item → the ticket check; an item set to done → its tickets done, its ISSUES.md rows fixed, the board audit.
-//                  Problems go back to the writer as context, never a block.
-//   post-bash      PostToolUse Bash (any session) after `git commit` → open ISSUES.md rows a new commit subject names → fixed <hash>
-//   session-start  SessionStart → the same for commits made outside Claude since the last scan (.team/.last-commit)
+//   pre-write      PreToolUse Write|Edit|MultiEdit (any session): .team/TASKS.md / ISSUES.md are generated → refused;
+//                  .team/stories/*.json / backlog.json → refused when the JSON is invalid, breaks the schema or changes a
+//                  status (statuses are the hooks': tools/team-state.mjs checkWrite)
+//   pre-shell      also (any session): a shell write to the board is refused (the plugin's team-state.mjs CLI is allowed)
+//   pre-agent      PreToolUse Agent|Task (any session): a builder spawned with `Ticket: <KEY>-T<n>` → that ticket doing
+//   subagent-stop  also: a Handoff with the brief's Ticket/Story → blocked, built, a gate's Verdict (PASS/FAIL) → done / doing
+//   post-write     PostToolUse Write|Edit|MultiEdit (any session): a board write → TASKS.md and ISSUES.md regenerated, plan
+//                  rules and drift told to the writer (never a block)
+//   post-bash      PostToolUse Bash after `git commit` → a subject naming a ticket sets its commit, naming an issue → fixed
+//   session-start  SessionStart → the same for commits made elsewhere, stalled tickets, drift, a ≤0.43 workspace to migrate
 // Exit 0 with no output = no opinion. Any internal error also exits 0: a broken guard must not block work.
 import { readFileSync, statSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -21,6 +26,9 @@ try { input = JSON.parse(readFileSync(0, 'utf8') || '{}'); } catch { process.exi
 const type = String(input.agent_type || '');
 const isSpecialist = /^technical-team:team-/.test(type) && type !== 'technical-team:team-orchestrator';
 const out = (o) => { process.stdout.write(JSON.stringify(o)); process.exit(0); };
+// A broken guard must never block work: any uncaught error exits 0 with no opinion.
+process.on('uncaughtException', () => process.exit(0));
+process.on('unhandledRejection', () => process.exit(0));
 
 if (mode === 'pre-shell' && isSpecialist) {
   const cmd = String(input.tool_input?.command || '');
@@ -118,7 +126,109 @@ if (mode === 'pre-handback' && isSpecialist) {
   if (why) out({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: why } });
 }
 
+// ---- the board: statuses are the hooks' (tools/team-state.mjs). Any session, never the user's own files. ----
+const BOARD_JSON_RE = /^(.*\/\.team)\/(stories\/[^/]+\.json|backlog\.json)$/;
+const BOARD_VIEW_RE = /^(.*\/\.team)\/(TASKS\.md|ISSUES\.md)$/;
+const filePath = String(input.tool_input?.file_path || '').replace(/\\/g, '/');
+const board = () => import(new URL('../tools/team-state.mjs', import.meta.url));
+const deny = (event, reason) => out({ hookSpecificOutput: { hookEventName: event, permissionDecision: 'deny', permissionDecisionReason: `technical-team: ${reason}` } });
+const tell = (event, lines) => { if (lines.length) out({ hookSpecificOutput: { hookEventName: event, additionalContext: `technical-team board:\n${lines.slice(0, 20).join('\n')}${lines.length > 20 ? `\n+${lines.length - 20} more` : ''}` } }); };
+
+// The text a Write / Edit / MultiEdit leaves in the file, or null when an edit does not apply.
+function afterWrite(before) {
+  const i = input.tool_input || {};
+  if (typeof i.content === 'string') return i.content;
+  let text = before ?? '';
+  for (const e of Array.isArray(i.edits) ? i.edits : [i]) {
+    if (typeof e.old_string !== 'string' || !text.includes(e.old_string)) return null;
+    text = e.replace_all ? text.split(e.old_string).join(e.new_string ?? '') : text.replace(e.old_string, () => e.new_string ?? '');
+  }
+  return text;
+}
+
+if (mode === 'pre-write') {
+  if (BOARD_VIEW_RE.test(filePath)) deny('PreToolUse', `${filePath.split('/.team/')[1]} is generated from .team/stories/*.json and .team/backlog.json; write those (statuses are the hooks').`);
+  const bm = filePath.match(BOARD_JSON_RE);
+  if (bm) {
+    try {
+      const ts = await board();
+      const beforeText = existsSync(filePath) ? readFileSync(filePath, 'utf8') : null;
+      const text = afterWrite(beforeText);
+      if (text != null) {
+        let after;
+        try { after = JSON.parse(text); } catch (x) { deny('PreToolUse', `${bm[2]} would not be valid JSON (${x.message}).`); }
+        let before = null;
+        try { before = beforeText ? JSON.parse(beforeText) : null; } catch { /* a broken file may be rewritten */ }
+        const isStory = bm[2].startsWith('stories/');
+        const errs = [...(isStory ? ts.validateStory(after, filePath) : ts.validateBacklog(after)), ...ts.checkWrite(before, after)];
+        if (errs.length) deny('PreToolUse', `${bm[2]} refused:\n- ${errs.slice(0, 12).join('\n- ')}`);
+      }
+    } catch { /* never block on a guard error */ }
+  }
+}
+
+// A shell write to the board skips these checks: refused (any session); the plugin's own CLI is the way round.
+if (mode === 'pre-shell') {
+  const cmd = String(input.tool_input?.command || '');
+  const B = String.raw`\S*\.team/(?:stories/|backlog\.json|TASKS\.md|ISSUES\.md)`;
+  const writes = new RegExp(String.raw`>>?\s*["']?${B}|(?:\bsed\s+-i|\btee\b|\bmv\b|\bcp\b|\brm\b|\btruncate\b)[^|;&\n]*${B}|(?:\bpython3?\b|\bnode\s+-e|\bperl\b)[\s\S]*\.team/(?:stories/|backlog\.json)`).test(cmd);
+  if (writes && !/team-state\.mjs/.test(cmd)) deny('PreToolUse', 'the board (.team/stories/, backlog.json and its views) is written with Write or Edit, so the hooks check it and move statuses; a shell write skips them. Use Write/Edit, or `node ${CLAUDE_PLUGIN_ROOT}/tools/team-state.mjs from-issue | close-sprint | render`.');
+}
+
+// Brief lines of a team spawn: `Ticket: CART-T2` and `Story: CART` (or `Key: CART`).
+const briefTicket = (t) => (String(t).match(/\bTicket:\s*`?([A-Z][A-Z0-9]{1,5}-T\d+)\b/) || [])[1] || null;
+const briefStory = (t) => (String(t).match(/\b(?:Story|Key):\s*`?([A-Z][A-Z0-9]{1,5})\b/) || [])[1] || null;
+const teamDir = () => { const c = String(input.cwd || ''); return c && existsSync(`${c}/.team`) ? `${c}/.team` : null; };
+
+if (mode === 'pre-agent') {
+  const agent = String(input.tool_input?.subagent_type || '');
+  const ticket = briefTicket(input.tool_input?.prompt || '');
+  const team = teamDir();
+  if (team && ticket && /^technical-team:team-(developer|dba|devops)$/.test(agent)) {
+    try {
+      const ts = await board();
+      const lines = ts.onSpawn(team, { agent, ticket });
+      ts.renderTeam(team);
+      tell('PreToolUse', lines);
+    } catch { /* never block */ }
+  }
+}
+
+// The specialist's brief is the first user message of its transcript.
+function firstBrief() {
+  try {
+    for (const l of readFileSync(String(input.agent_transcript_path || ''), 'utf8').split('\n')) {
+      if (!l.trim()) continue;
+      const e = JSON.parse(l);
+      if (e.type !== 'user') continue;
+      const c = e.message?.content;
+      return typeof c === 'string' ? c : Array.isArray(c) ? c.filter((b) => b.type === 'text').map((b) => b.text).join('\n') : '';
+    }
+  } catch { /* no transcript */ }
+  return '';
+}
+async function handoffEvent() {
+  const team = teamDir();
+  if (!team || !isSpecialist) return;
+  const msg = lastAssistantText();
+  if (!hasHandoffBlock(msg)) return;
+  const brief = firstBrief();
+  const ticket = briefTicket(brief);
+  const story = briefStory(brief);
+  if (!ticket && !story) return;
+  try {
+    const ts = await board();
+    const status = (msg.match(/-\s*Status:\s*(done|blocked|needs-input)\b/i) || [])[1]?.toLowerCase();
+    const verdict = (msg.match(/-\s*Verdict:\s*\**\s*(PASS|FAIL)\b/i) || [])[1]?.toUpperCase();
+    const lines = ts.onHandoff(team, { agent: type, ticket, story, status, verdict });
+    ts.renderTeam(team);
+    if (lines.length) process.stderr.write(`technical-team board: ${lines.join(' · ')}\n`);
+  } catch { /* never block */ }
+}
+
+// Runs after the board helpers above exist (a const is not usable before its line).
 if (mode === 'subagent-stop' && isSpecialist && !input.stop_hook_active) {
+  if (!patchReason()) await handoffEvent();
   const msg = lastAssistantText();
   // Structured output (no prose): only check prose replies.
   const prose = msg.trim() && !/^\s*[{[]/.test(msg);
@@ -132,46 +242,38 @@ if (mode === 'subagent-stop' && isSpecialist && !input.stop_hook_active) {
   if (why) out({ decision: 'block', reason: why });
 }
 
-// ---- .team/items/*.json → regenerate the STATE.md view; TASKS.md or an item → ticket check; item done → board audit ----
-const filePath = String(input.tool_input?.file_path || '').replace(/\\/g, '/');
-const m = filePath.match(/^(.*\/\.team)\/(items\/[^/]+\.json|TASKS\.md)$/);
-if (mode === 'post-write' && m) {
-  const notes = [];
-  try {
-    const ts = await import(new URL('../tools/team-state.mjs', import.meta.url));
-    const team = m[1];
-    const tasks = existsSync(`${team}/TASKS.md`) ? readFileSync(`${team}/TASKS.md`, 'utf8') : '';
-    if (m[2] === 'TASKS.md') {
-      notes.push(...ts.checkTickets(tasks).map((p) => `${p.ticket} ${p.rule}: ${p.detail}`));
-    } else {
-      ts.renderTeam(team);
-      let item = null;
-      try { item = JSON.parse(readFileSync(filePath, 'utf8')); } catch { /* invalid item: `team-state.mjs check` reports it */ }
-      if (item && Array.isArray(item.tickets) && item.tickets.length) {
-        notes.push(...ts.checkTickets(tasks, { key: item.key }).map((p) => `${p.ticket} ${p.rule}: ${p.detail}`));
-        for (const t of item.tickets) if (t && t.id && !new RegExp(`\\|\\s*${t.id}\\s*\\|`).test(tasks)) notes.push(`${t.id} not-on-board: the item names a ticket TASKS.md does not have`);
+// After a board write: the views, the plan rules and the drift a write can cause.
+if (mode === 'post-write') {
+  const bm = filePath.match(BOARD_JSON_RE);
+  if (bm) {
+    const lines = [];
+    try {
+      const ts = await board();
+      ts.renderTeam(bm[1]);
+      if (bm[2].startsWith('stories/')) {
+        const s = JSON.parse(readFileSync(filePath, 'utf8'));
+        lines.push(...ts.planProblems(s).map((p) => `${p.ticket} ${p.rule}: ${p.detail}`));
       }
-      if (item && item.status === 'done' && item.slug) {
-        notes.push(...ts.closeItem(team, item.slug));
-        ts.renderTeam(team);
-        notes.push(...ts.auditTeam(team).map((p) => `${p.file}:${p.line} ${p.kind} — ${p.text} → ${p.owner}: ${p.fix}`));
-      }
-    }
-  } catch { /* view and warnings only */ }
-  if (notes.length) {
-    const head = m[2] === 'TASKS.md' ? 'technical-team ticket check (fix these in TASKS.md):' : 'technical-team: ticket check and board audit for this item:';
-    out({ hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: [head, ...notes.slice(0, 20), notes.length > 20 ? `+${notes.length - 20} more` : ''].filter(Boolean).join('\n') } });
+      lines.push(...ts.driftTeam(bm[1], { commits: [], hasCommit: () => true }).filter((p) => p.kind !== 'view-stale').map((p) => `${p.file} ${p.kind} — ${p.text}`));
+    } catch { /* views and warnings only */ }
+    tell('PostToolUse', lines);
   }
 }
 
-// ---- a commit naming an open issue closes its row: after `git commit` in Claude, and at session start for the rest ----
+// ---- a commit naming a ticket or an issue: after `git commit` in Claude, and at session start for the rest ----
 async function commitScan(event) {
-  const cwd = String(input.cwd || '');
-  if (!cwd || !existsSync(`${cwd}/.team/ISSUES.md`)) return;
+  const team = teamDir();
+  if (!team) return;
   try {
-    const ts = await import(new URL('../tools/team-state.mjs', import.meta.url));
-    const lines = ts.scanCommits(`${cwd}/.team`);
-    if (lines.length) out({ systemMessage: `technical-team: ${lines.join(' · ')}`, hookSpecificOutput: { hookEventName: event, additionalContext: `technical-team: ${lines.join('\n')} (ISSUES.md status set to fixed <hash>; qa sets it back to open if the fix did not hold)` } });
+    const ts = await board();
+    const lines = ts.scanCommits(team);
+    if (event === 'SessionStart') {
+      const b = ts.readBoard(team);
+      lines.push(...ts.stalled(b).map((x) => `${x.ticket} stalled: doing, its story untouched ${x.hours}h`));
+      lines.push(...ts.driftTeam(team).map((p) => `${p.file} ${p.kind} — ${p.text}`));
+      if (existsSync(`${team}/items`) || existsSync(`${team}/STATE.md`)) lines.push(`a ≤0.43 workspace (items/, STATE.md): node \${CLAUDE_PLUGIN_ROOT}/tools/team-state.mjs migrate .team, then --write on the user's OK`);
+    }
+    if (lines.length) out({ systemMessage: `technical-team: ${lines.slice(0, 5).join(' · ')}${lines.length > 5 ? ` (+${lines.length - 5})` : ''}`, hookSpecificOutput: { hookEventName: event, additionalContext: `technical-team board:\n${lines.join('\n')}` } });
   } catch { /* never block */ }
 }
 if (mode === 'post-bash' && /\bgit\b[^\n|;&]*\bcommit\b/.test(String(input.tool_input?.command || ''))) await commitScan('PostToolUse');

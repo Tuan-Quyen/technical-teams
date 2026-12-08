@@ -78,93 +78,139 @@ test('subagent-stop reads the subagent transcript when last_assistant_message is
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-// ---- .team/ writes ----
+// ---- the board: .team/stories/*.json + backlog.json; statuses are the hooks' ----
 const made = [];
 after(() => { for (const d of made) fs.rmSync(d, { recursive: true, force: true }); });
 const tmpTeam = () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tt-hook-'));
   made.push(dir);
-  fs.mkdirSync(path.join(dir, '.team', 'items'), { recursive: true });
+  fs.mkdirSync(path.join(dir, '.team', 'stories'), { recursive: true });
+  fs.writeFileSync(path.join(dir, '.team', 'backlog.json'), JSON.stringify({ v: 2, nextIssue: 2, sprint: { current: null, next: null }, issues: [] }));
   return dir;
 };
-const item = (o = {}) => ({ v: 1, slug: 'fix-discount', key: 'CART', title: 'Fix full discount total', pipeline: 'fix', tier: 'T1', step: 'qa', status: 'running', next: 'Retest F1', round: 1, findings: [{ id: 'F1', title: 'Full discount adds one cent', by: 'qa', severity: 'major', blocking: true, status: 'reopened', test: 'test/cart.test.js::100% off', reopened: 1 }], ...o });
+const story = (o = {}) => ({ v: 2, key: 'CART', title: 'Fix full discount total', status: 'todo', round: 0, gates: ['code-reviewer'],
+  tickets: [{ id: 'CART-T1', title: 'Round the discount', owner: 'developer', status: 'todo', files: ['src/cart.js'] }],
+  issues: [{ id: 'I1', title: 'Full discount adds a cent', type: 'bug', status: 'open', ticket: 'CART-T1' }], ...o });
+const putStory = (d, s) => { const f = path.join(d, '.team', 'stories', `${s.key}.json`); fs.writeFileSync(f, JSON.stringify(s, null, 2)); return f; };
+const readStory = (d, k = 'CART') => JSON.parse(fs.readFileSync(path.join(d, '.team', 'stories', `${k}.json`), 'utf8'));
+const decision = (r) => r?.hookSpecificOutput?.permissionDecision;
 
-test('hooks.json wires post-write (STATE.md, ticket check, close, audit), post-bash and session-start (commit close)', () => {
+test('hooks.json wires pre-shell, pre-handback, pre-write, pre-agent, post-write, post-bash, subagent-stop and session-start', () => {
   const h = JSON.parse(fs.readFileSync(path.join(ROOT, 'hooks/hooks.json'), 'utf8')).hooks;
-  assert.ok(!h.PreToolUse.some((e) => /pre-write/.test(e.hooks[0].command)), 'no pre-write guard');
-  assert.match(h.PostToolUse[0].matcher, /Write\|Edit/);
-  assert.match(h.PostToolUse[0].hooks[0].command, /guard\.mjs" post-write$/);
-  assert.equal(h.PostToolUse[1].matcher, '^Bash$');
-  assert.match(h.PostToolUse[1].hooks[0].command, /guard\.mjs" post-bash$/);
+  const pre = Object.fromEntries(h.PreToolUse.map((e) => [e.hooks[0].command.match(/guard\.mjs" (\S+)$/)[1], e.matcher]));
+  assert.match(pre['pre-write'], /Write\|Edit\|MultiEdit/);
+  assert.equal(pre['pre-agent'], '^(Agent|Task)$');
+  const post = Object.fromEntries(h.PostToolUse.map((e) => [e.hooks[0].command.match(/guard\.mjs" (\S+)$/)[1], e.matcher]));
+  assert.match(post['post-write'], /Write\|Edit/);
+  assert.equal(post['post-bash'], '^Bash$');
   assert.match(h.SessionStart[0].hooks[0].command, /guard\.mjs" session-start$/);
 });
 
-test('post-write: saving an item JSON regenerates STATE.md; other .team/ files and bad JSON are left alone', () => {
-  const dir = tmpTeam();
-  const f = path.join(dir, '.team', 'items', 'fix-discount.json');
-  fs.writeFileSync(f, JSON.stringify(item()));
-  assert.equal(run('post-write', { tool_input: { file_path: f } }), null);
-  const view = fs.readFileSync(path.join(dir, '.team', 'STATE.md'), 'utf8');
-  assert.match(view, /\| \[FIX\] \[DISCOUNT\] \| CART \| fix-discount \| fix · T1 \| qa \| running \| 1 of 3 \| F1 \| Retest F1 \|/);
-  for (const p of [f.replace(/\\/g, '/'), f.replace(/\//g, '\\')]) {
-    fs.rmSync(path.join(dir, '.team', 'STATE.md'));
-    assert.equal(run('post-write', { tool_input: { file_path: p } }), null);
-    assert.ok(fs.existsSync(path.join(dir, '.team', 'STATE.md')), `regenerated for ${p}`);
-  }
-  fs.writeFileSync(f, '{ not json');
-  assert.equal(run('post-write', { tool_input: { file_path: f } }), null, 'bad JSON never blocks');
-  const spec = path.join(dir, '.team', 'requirements', 'x.md');
-  fs.mkdirSync(path.dirname(spec), { recursive: true });
-  fs.writeFileSync(spec, '# X\n\n## Revision 2\n');
-  assert.equal(run('post-write', { tool_input: { file_path: spec } }), null, 'spec files are not checked by the hook');
+test('pre-write: the views are refused; a story write that breaks the schema or moves a status is refused, any session', () => {
+  const d = tmpTeam();
+  const f = putStory(d, story());
+  const w = (file_path, tool_input) => run('pre-write', { cwd: d, tool_name: 'Write', tool_input: { file_path, ...tool_input } });
+  assert.equal(decision(w(path.join(d, '.team', 'TASKS.md'), { content: 'x' })), 'deny', 'TASKS.md is generated');
+  assert.equal(decision(w(path.join(d, '.team', 'ISSUES.md'), { content: 'x' })), 'deny', 'ISSUES.md is generated');
+  assert.equal(decision(w(f, { content: '{not json' })), 'deny');
+  const moved = story(); moved.tickets[0].status = 'done';
+  const r = w(f, { content: JSON.stringify(moved) });
+  assert.equal(decision(r), 'deny');
+  assert.match(r.hookSpecificOutput.permissionDecisionReason, /CART-T1 status todo → done/);
+  const edited = run('pre-write', { cwd: d, tool_name: 'Edit', tool_input: { file_path: f, old_string: '"status": "open"', new_string: '"status": "fixed"' } });
+  assert.equal(decision(edited), 'deny', 'an Edit is applied before the check; fixed is the hook\'s');
+  const ok = story({ next: 'Build CART-T1' }); ok.tickets.push({ id: 'CART-T2', title: 'Add a test', owner: 'developer', status: 'todo', files: ['test/cart.test.js'] });
+  assert.equal(w(f, { content: JSON.stringify(ok) }), null, 'plan fields and a new todo ticket are the writer\'s');
+  assert.equal(decision(w(path.join(d, '.team', 'stories', 'NEW.json'), { content: JSON.stringify(story()) })), 'deny', 'file name must match the key');
+  assert.equal(w(path.join(d, 'src', 'cart.js'), { content: 'x' }), null, 'other files untouched');
 });
 
-test('post-write: TASKS.md and item saves run the ticket check, an item set done prints the board audit; warnings only, never a block', () => {
-  const dir = tmpTeam();
-  const tasks = path.join(dir, '.team', 'TASKS.md');
-  const head = ['## [FIX] [DISCOUNT] fix-discount · CART — Fix', '', '| Ticket | Summary | Owner | Files | Depends on | Est (d) | Agent time | Sprint | ACs |', '|---|---|---|---|---|---|---|---|---|'];
-  fs.writeFileSync(tasks, [...head, '| CART-T1 | x | developer | src/a.js | – | 1 | – | S1 | CART-AC1 |', '| CART-T2 | y | developer | src/a.js | – | 1 | – | S1 | CART-AC2 |', '', 'Parallel groups: CART-T1 ∥ CART-T2', ''].join('\n'));
-  const warn = run('post-write', { tool_input: { file_path: tasks } });
-  assert.equal(warn.hookSpecificOutput.hookEventName, 'PostToolUse');
-  assert.ok(!('decision' in warn) && !warn.hookSpecificOutput.permissionDecision, 'never blocks');
-  assert.match(warn.hookSpecificOutput.additionalContext, /CART-T1, CART-T2 file-overlap/);
-  fs.writeFileSync(tasks, [...head, '| CART-T1 | x | developer | src/a.js | – | 1 | – | S1 | CART-AC1 |', ''].join('\n'));
-  assert.equal(run('post-write', { tool_input: { file_path: tasks } }), null, 'a clean board says nothing');
-  const f = path.join(dir, '.team', 'items', 'fix-discount.json');
-  fs.writeFileSync(f, JSON.stringify(item({ tickets: [{ id: 'CART-T1', status: 'doing' }, { id: 'CART-T5', status: 'todo' }] })));
-  assert.match(run('post-write', { tool_input: { file_path: f } }).hookSpecificOutput.additionalContext, /CART-T5 not-on-board/);
-  assert.match(fs.readFileSync(path.join(dir, '.team', 'STATE.md'), 'utf8'), /## Tickets\n\n- \[FIX\] \[DISCOUNT\]: CART-T1 doing/, 'STATE.md shows live ticket status');
-  fs.writeFileSync(path.join(dir, '.team', 'ISSUES.md'), '| ID | Title | Status | Item |\n|---|---|---|---|\n| I4 | Typo | fixed | – |\n');
-  fs.writeFileSync(f, JSON.stringify(item({ status: 'done' })));
-  fs.writeFileSync(f, JSON.stringify(item({ status: 'done', tickets: [{ id: 'CART-T1', status: 'doing' }] })));
-  const done = run('post-write', { tool_input: { file_path: f } }).hookSpecificOutput.additionalContext;
-  assert.match(done, /CART-T1 done/, 'item done → its tickets closed');
-  assert.match(done, /ISSUES\.md:3 closed-issue — I4 fixed/, 'item done → leftovers printed');
-  assert.equal(JSON.parse(fs.readFileSync(f, 'utf8')).tickets[0].status, 'done');
+test('pre-shell: a shell write to the board is refused for any session; reads and the plugin CLI are not', () => {
+  const sh = (command) => decision(run('pre-shell', { tool_input: { command } }));
+  for (const c of ['cat > .team/stories/CART.json <<EOF\n{}\nEOF', 'echo x >> .team/TASKS.md', "sed -i '' 's/todo/done/' .team/backlog.json",
+    'python3 -c "open(\'.team/stories/A.json\',\'w\').write(1)"', 'rm .team/stories/CART.json']) assert.equal(sh(c), 'deny', c);
+  for (const c of ['cat .team/TASKS.md', 'grep -n CART .team/stories/CART.json', 'cat .team/TASKS.md > /tmp/x',
+    'node plugins/team/tools/team-state.mjs close-sprint', 'npm test']) assert.equal(sh(c), undefined, c);
 });
 
-test('post-bash after git commit and session-start close the open issue a commit subject names; no .team/ → nothing; never blocks', () => {
+test('pre-agent: a builder spawned with a Ticket line moves it doing and its issue in-progress; other spawns do nothing', () => {
+  const d = tmpTeam();
+  putStory(d, story());
+  const spawn = (subagent_type, prompt) => run('pre-agent', { cwd: d, tool_name: 'Agent', tool_input: { subagent_type, prompt } });
+  assert.equal(spawn('technical-team:team-code-reviewer', 'Story: CART · Ticket: CART-T1'), null, 'a gate moves no ticket');
+  assert.equal(readStory(d).tickets[0].status, 'todo');
+  const r = spawn(dev, 'Story: CART · Ticket: CART-T1\nGoal: round the discount');
+  assert.match(r.hookSpecificOutput.additionalContext, /CART-T1 todo → doing/);
+  const s = readStory(d);
+  assert.deepEqual([s.tickets[0].status, s.issues[0].status, s.status], ['doing', 'in-progress', 'doing']);
+  assert.match(fs.readFileSync(path.join(d, '.team', 'TASKS.md'), 'utf8'), /\| CART-T1 \| Round the discount \| developer \| doing \|/);
+  assert.match(spawn(dev, 'Ticket: CART-T9').hookSpecificOutput.additionalContext, /not a ticket/);
+});
+
+test('subagent-stop: builder blocked / done, then the gate verdict closes the ticket and its issue; FAIL reopens', () => {
+  const d = tmpTeam();
+  putStory(d, story());
+  const tr = (brief, handoff) => {
+    const p = path.join(d, `t${Math.random()}.jsonl`);
+    fs.writeFileSync(p, [{ type: 'user', message: { content: brief } }, { type: 'assistant', message: { content: [{ type: 'text', text: handoff } ] } }].map((e) => JSON.stringify(e)).join('\n'));
+    return p;
+  };
+  const stopAs = (agent_type, brief, handoff) => run('subagent-stop', { agent_type, cwd: d, agent_transcript_path: tr(brief, handoff) });
+  const brief = 'Story: CART · Ticket: CART-T1\nGoal: x';
+  run('pre-agent', { cwd: d, tool_input: { subagent_type: dev, prompt: brief } });
+  stopAs(dev, brief, '### Handoff\n- Status: blocked\n- Evidence: repro fails');
+  assert.equal(readStory(d).tickets[0].status, 'blocked');
+  run('pre-agent', { cwd: d, tool_input: { subagent_type: dev, prompt: brief } });
+  stopAs(dev, brief, '### Handoff\n- Status: done\n- Evidence: npm test 5/5');
+  assert.equal(readStory(d).tickets[0].status, 'doing', 'built, not done: the gate has not passed');
+  stopAs('technical-team:team-code-reviewer', 'Story: CART\nReview the diff', '### Handoff\n- Status: done\n- Verdict: FAIL\n- Evidence: F1');
+  assert.equal(readStory(d).tickets[0].status, 'doing');
+  stopAs(dev, brief, '### Handoff\n- Status: done\n- Evidence: npm test 6/6');
+  stopAs('technical-team:team-code-reviewer', 'Story: CART\nReview the diff', '### Handoff\n- Status: done\n- Verdict: PASS\n- Evidence: clean');
+  const s = readStory(d);
+  assert.deepEqual([s.tickets[0].status, s.issues[0].status, s.status], ['done', 'fixed', 'done']);
+  assert.ok(s.closed && !('findings' in s) && !('round' in s), 'a done story is compacted');
+  assert.match(fs.readFileSync(path.join(d, '.team', 'ISSUES.md'), 'utf8'), /\| I1 \|[^\n]*\| fixed \| CART \|/);
+});
+
+test('post-write: a board write regenerates TASKS.md and ISSUES.md and tells plan problems; never a block', () => {
+  const d = tmpTeam();
+  const s = story(); s.tickets[0].files = [];
+  const f = putStory(d, s);
+  const r = run('post-write', { cwd: d, tool_input: { file_path: f } });
+  assert.match(r.hookSpecificOutput.additionalContext, /CART-T1 files: no files/);
+  assert.ok(!r.hookSpecificOutput.permissionDecision);
+  assert.match(fs.readFileSync(path.join(d, '.team', 'TASKS.md'), 'utf8'), /^# Task board/);
+  assert.match(fs.readFileSync(path.join(d, '.team', 'ISSUES.md'), 'utf8'), /\| I1 \| Full discount adds a cent \|/);
+  assert.equal(run('post-write', { cwd: d, tool_input: { file_path: path.join(d, 'src', 'a.js') } }), null, 'other files untouched');
+});
+
+test('post-bash after git commit and session-start: a subject naming an issue fixes it, a ticket gets its commit; once', () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-commit-'));
   made.push(d);
   gitIn(d, 'init', '-q');
   fs.writeFileSync(path.join(d, 'a.js'), '1\n');
   gitIn(d, 'add', '-A'); gitIn(d, 'commit', '-qm', 'init');
   assert.equal(run('session-start', { cwd: d }), null, 'no .team/ → no-op');
-  fs.mkdirSync(path.join(d, '.team'));
-  fs.writeFileSync(path.join(d, '.team', 'ISSUES.md'), '| ID | Title | Status | Item |\n|---|---|---|---|\n| I3 | Total | open | – |\n| I30 | Other | open | – |\n');
-  assert.equal(run('session-start', { cwd: d }), null, 'no commit names an issue');
+  fs.mkdirSync(path.join(d, '.team', 'stories'), { recursive: true });
+  fs.writeFileSync(path.join(d, '.team', 'backlog.json'), JSON.stringify({ v: 2, nextIssue: 31, sprint: { current: null, next: null }, issues: [
+    { id: 'I3', title: 'Total wrong', type: 'bug', status: 'open' }, { id: 'I30', title: 'Other', type: 'bug', status: 'open' }] }));
+  putStory(d, story());
+  assert.equal(run('session-start', { cwd: d }), null, 'no commit names anything');
   fs.writeFileSync(path.join(d, 'a.js'), '2\n');
-  gitIn(d, 'commit', '-qam', 'fix(cart): first line (I3)');
+  gitIn(d, 'commit', '-qam', 'fix(cart): first line (I3, CART-T1)');
   const hash = gitIn(d, 'rev-parse', '--short', 'HEAD').stdout.trim();
   assert.equal(run('post-bash', { cwd: d, tool_input: { command: 'git status' } }), null, 'only after git commit');
   const r = run('post-bash', { cwd: d, tool_input: { command: 'git commit -am x' } });
-  assert.match(r.systemMessage, new RegExp(`I3 closed by ${hash}`));
-  assert.ok(!r.decision && !r.hookSpecificOutput.permissionDecision, 'never blocks');
-  assert.match(fs.readFileSync(path.join(d, '.team', 'ISSUES.md'), 'utf8'), new RegExp(`\\| I3 \\| Total \\| fixed ${hash} \\|[^\\n]*\\n\\| I30 \\| Other \\| open \\|`));
+  assert.match(r.systemMessage, new RegExp(`I3 fixed by ${hash}`));
+  assert.equal(readStory(d).tickets[0].commit, hash);
+  assert.match(fs.readFileSync(path.join(d, '.team', 'ISSUES.md'), 'utf8'), new RegExp(`\\| I3 \\|[^\\n]*\\| fixed ${hash} \\|`));
   fs.writeFileSync(path.join(d, 'a.js'), '3\n');
   gitIn(d, 'commit', '-qam', 'fix: I30 outside Claude');
-  assert.match(run('session-start', { cwd: d }).systemMessage, /I30 closed by/, 'session start catches commits made elsewhere');
+  assert.match(run('session-start', { cwd: d }).systemMessage, /I30 fixed by/, 'session start catches commits made elsewhere');
   assert.equal(run('session-start', { cwd: d }), null, 'scanned once: the last hash is kept in .team/.last-commit');
+  fs.mkdirSync(path.join(d, '.team', 'items'));
+  assert.match(run('session-start', { cwd: d }).systemMessage, /≤0\.43 workspace/);
 });
 
 // ---- leftover temp-patch marker ----
