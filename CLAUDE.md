@@ -26,6 +26,7 @@ Node ≥ 21, no dependencies to install.
 | Validate manifests only | `npm run validate` |
 | Behaviour eval (real Claude runs `plugins/team/evals/`, 1 run per case; ~$1.3, local only, not CI) | `npm run eval` (`-- --case <name>`) |
 | Full eval before a release (3 runs per case + a no-plugin baseline arm for the score delta) | `npm run eval:full` |
+| Outcome eval (full item runs graded on the final files, 1 run per case; the refactor baseline) | `npm run eval:outcome` |
 | Try the working copy of the plugin | `claude --plugin-dir plugins/team`, then `/reload-plugins` after edits |
 | Migrate an old `.team/` workspace | `node plugins/team/tools/team-state.mjs migrate <dir>/.team` (dry run; `--write`) |
 | Migrate old IDs (`T-1`, `AC1`) | `node plugins/team/skills/run-kit/scripts/migrate-ids.mjs <project>` (dry run; `--write`, `--all`) |
@@ -44,7 +45,7 @@ plugins/team/
 │                test state + data patching),
 │                retrospect (+ scripts/retro-miner.mjs, transcript miner)
 ├── hooks/       hooks.json → guard.mjs (deterministic rule enforcement)
-├── tools/       team-state.mjs (item JSON schema, STATE.md view, migrate, audit, ticket check) —
+├── tools/       team-state.mjs (item JSON schema, STATE.md view, migrate, audit, drift, ticket check) —
 │                shared: hook, orchestrator, migrate-ids, tests
 └── templates/   files the agents fill in the target project's .team/
 ```

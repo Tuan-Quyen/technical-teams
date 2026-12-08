@@ -2,6 +2,23 @@
 
 Format: each release lists **Breaking**, **Deprecated**, **Removed**, **Migration** when they apply. Public names and paths are pinned in `tests/contract.json`.
 
+## 0.43.1 — 2026-12-08 (measure before cutting: outcome metrics and evals, no pipeline change)
+
+Phase 0 of the "mercenary" refactor: the baseline for 0.43.0 must measure outcomes (bugs that escape, board that lies, cost per item), not only process compliance. No pipeline, tier or agent behaviour changes, except one qa triage rule that marks escaped bugs.
+
+### Board
+
+- **`team-state.mjs drift [<.team dir>] [--json]`** (`driftTeam()`): where the board disagrees with `items/*.json` or git right now — `state-stale`, `tickets-mismatch`, `ticket-done-blocker`, `unclosed-item`, `issue-open-committed`, `issue-unknown-hash`, `orphan-issue`. Read-only; exit 1 on drift. Unlike `audit` (closed work the views still show), it measures a board that is wrong.
+- `ISSUES.md` Source `escaped <slug>`: qa (triage) marks a bug in code a closed item changed, from `git log` and `.team/archive/`.
+
+### Retro miner
+
+- Per item: the brief's `Item:` line ties a run, and an orchestrator turn that wrote `items/<slug>.json` ties that turn's cost (split between the items it wrote). An item's state is its last Write, with later Edits replayed on it, or a shell heredoc. New follow-up metrics: `items`, `itemsWithState` (coverage: an item changed by a python one-off has no known state), `bashItemWrites` (shell writes of an item JSON: they skip the post-write hook, so STATE.md goes stale — 153 in 30 days of o2o), `tokensPerItem` and `minutesPerItem` (medians, orchestrator included), `blockingQa` / `blockingReview` / `blockingSecurity` / `blockingDba`, `reopenRatePct`, `escapedBugs` (rows marked `escaped`; hard), `escapedBugsByFile` (a fix item touching files of an item closed ≤14 days before; inference only), `boardDrift` (`drift` on each project's `.team/` at mining time). The digest adds a table per plugin version with item and session counts.
+
+### Evals
+
+- New tag `outcome`, run with `npm run eval:outcome` (1 run per case, no baseline arm, no judge): `outcome-fix-small` (a one-line bug run end to end: the bug is gone from `src/cart.js`, a regression test sits beside the old one) and `outcome-board-sync` (`fix I1` on a board with another open issue and a paused item: STATE.md shows only the paused item, I1 left the open rows, I2 and `CEXP-T1` untouched, the bug fixed). Plugin eval runs no command after the agent, loads no project hook and takes only `EVAL_*` env from a case, so outcomes are graded with `regex` on the final files (`{source: file}`), not with a hidden test. Cost and duration per run come from the eval result (`costUsd`, `durationSeconds`; it has no token counts).
+
 ## 0.43.0 — 2026-12-08 (qa is dev-test: smoke per fix, one E2E per feature; unused method skills removed)
 
 From real usage (o2o mobile): qa was 34% of specialist cost; fixes were tested like features (every AC, "design tests to find bugs", the area around the fix, UX), and out-of-scope findings opened extra fix rounds. Full-flow E2E did catch screen-transition bugs, so it stays — once, at feature level. Comprehensive testing moves to a separate on-demand plugin (`tester-teams`, its own `.tester/` workspace).

@@ -250,7 +250,7 @@ technical-team/
     ├── agents/          team-orchestrator + 13 agent
     ├── commands/        run + triage + standup + retrospect + 7 pipeline
     ├── hooks/           guard.mjs: commit/push, Handoff, STATE.md, kiểm ticket, đóng ticket/issue
-    ├── tools/           team-state.mjs (item JSON, view, migrate, audit board, kiểm ticket) — dùng chung (hook, orchestrator, tests)
+    ├── tools/           team-state.mjs (item JSON, view, migrate, audit board, drift board, kiểm ticket) — dùng chung (hook, orchestrator, tests)
     ├── templates/       core · requirements · design · adr · reports
     └── skills/          run-kit (+ scripts/migrate-ids.mjs) · specialist-rules · plan · test-process · retrospect
 ```

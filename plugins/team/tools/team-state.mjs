@@ -7,6 +7,7 @@
 //   node tools/team-state.mjs words <file...>         → word count, longest line, revision headings
 //   node tools/team-state.mjs migrate [<.team dir>] [--write] → move a 0.31/0.32 STATE.md + findings.md to items/ (dry run by default)
 //   node tools/team-state.mjs audit [<.team dir>] [--json] → what TASKS.md, ISSUES.md and STATE.md still show of closed work,
+//   node tools/team-state.mjs drift [<.team dir>] [--json] → board vs items/*.json and git (exit 1 on drift)
 //   node tools/team-state.mjs tickets [<.team dir>]    → the ticket check on TASKS.md (ids, owner, deps, cycles, group overlap)
 import { readFileSync, readdirSync, writeFileSync, existsSync, mkdirSync, renameSync, statSync } from 'node:fs';
 import { join, basename, dirname } from 'node:path';
@@ -448,6 +449,83 @@ export function auditTeam(teamDir, { now = Date.now() } = {}) {
   return out;
 }
 
+// Board drift: where the board's status disagrees with the item JSON or git, as it stands now (not what a hook printed).
+// Read-only. Each problem: { file, line, kind, text }. Used by retro-miner (boardDrift) and the outcome-board-sync eval.
+//   state-stale            STATE.md is not the view of items/*.json (hook missed a write, or a hand edit)
+//   tickets-mismatch       an open item's `tickets` and its TASKS.md section list different ticket IDs
+//   ticket-done-blocker    a ticket `done` while it owns an open blocking finding
+//   unclosed-item          an item set `done` whose close was cut off (its JSON is still in items/)
+//   issue-open-committed   an open ISSUES.md row whose ID a commit subject names (git says fixed, the board says open)
+//   issue-unknown-hash     a row `fixed <hash>` whose hash is not a commit of this repo
+//   orphan-issue           a row `in-progress` whose item is not open
+export function driftTeam(teamDir, { commits, hasCommit } = {}) {
+  const out = [];
+  const add = (file, line, kind, text) => out.push({ file, line, kind, text });
+  const at = (f) => join(teamDir, f);
+  const items = readItems(teamDir);
+  const live = items.filter((i) => i.status !== 'done');
+  const open = new Set(live.map((i) => i.slug));
+
+  if (existsSync(at('STATE.md')) && readFileSync(at('STATE.md'), 'utf8').replace(/\r\n/g, '\n') !== renderState(items)) add('STATE.md', 1, 'state-stale', 'STATE.md differs from the view of items/*.json');
+  for (const i of items.filter((x) => x.status === 'done')) add(`items/${i.slug}.json`, 1, 'unclosed-item', `${i.slug} done but its close was cut off`);
+
+  // Ticket IDs per item key, from TASKS.md sections.
+  const planned = new Map();
+  if (existsSync(at('TASKS.md'))) {
+    let key = null;
+    for (const [l] of mdRows(readFileSync(at('TASKS.md'), 'utf8'))) {
+      const h = l.match(/^##\s+(.*)$/);
+      if (h) { key = BOARD_SECTIONS.test(h[1]) ? null : (h[1].match(/·\s*([A-Z][A-Z0-9]{1,5})\b/) || [])[1] || null; if (key && !planned.has(key)) planned.set(key, new Set()); continue; }
+      const t = key && /^\s*\|/.test(l) && rowCells(l)[0].match(new RegExp(`^${key}-T\\d+$`));
+      if (t) planned.get(key).add(t[0]);
+    }
+  }
+  for (const i of live) {
+    const own = Array.isArray(i.tickets) ? i.tickets : null;
+    if (own && planned.has(i.key)) {
+      const a = new Set(own.map((t) => t.id));
+      const b = planned.get(i.key);
+      const onlyItem = [...a].filter((x) => !b.has(x));
+      const onlyBoard = [...b].filter((x) => !a.has(x));
+      if (onlyItem.length || onlyBoard.length) add(`items/${i.slug}.json`, 1, 'tickets-mismatch', `${i.key}: item only ${onlyItem.join(' ') || '–'}; TASKS.md only ${onlyBoard.join(' ') || '–'}`);
+    }
+    for (const t of own || []) {
+      const fs = openBlocking(i).filter((f) => f.owner === t.id).map((f) => f.id);
+      if (t.status === 'done' && fs.length) add(`items/${i.slug}.json`, 1, 'ticket-done-blocker', `${t.id} done with open ${fs.join(' ')}`);
+    }
+  }
+
+  if (existsSync(at('ISSUES.md'))) {
+    const log = commits ?? (() => {
+      try {
+        return execFileSync('git', ['log', `--since=${SCAN_DAYS}.days`, '--format=%h%x09%s', '-n', '2000'], { cwd: dirname(teamDir), encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] })
+          .split('\n').filter(Boolean).map((l) => { const [hash, ...s] = l.split('\t'); return { hash, subject: s.join('\t') }; });
+      } catch { return null; } // not a repo: no opinion on git
+    })();
+    const known = hasCommit ?? ((h) => {
+      try { execFileSync('git', ['cat-file', '-e', `${h}^{commit}`], { cwd: dirname(teamDir), timeout: 5000, stdio: 'ignore' }); return true; } catch { return log === null; }
+    });
+    let head = null;
+    for (const [l, n] of mdRows(readFileSync(at('ISSUES.md'), 'utf8'))) {
+      if (!/^\s*\|/.test(l)) { head = null; continue; }
+      const c = rowCells(l);
+      if (!head) { head = c.map((x) => x.toLowerCase()); continue; }
+      if (c.every((x) => /^:?-+:?$/.test(x)) || !head.includes('status')) continue;
+      const r = Object.fromEntries(head.map((k, j) => [k, c[j] ?? '']));
+      if (!/^I\d+$/.test(r.id || '')) continue;
+      const st = firstWord(r.status);
+      const it = (r.item || '').trim();
+      const hash = st === 'fixed' && (r.status.match(/\b([0-9a-f]{7,40})\b/) || [])[1];
+      if (hash && !known(hash)) add('ISSUES.md', n, 'issue-unknown-hash', `${r.id} fixed ${hash}: no such commit`);
+      if (ISSUE_CLOSED.includes(st)) continue;
+      if (st === 'in-progress' && !open.has(it)) add('ISSUES.md', n, 'orphan-issue', `${r.id} in-progress, item ${it || '–'} is not open`);
+      const hit = !open.has(it) && (log || []).find((x) => new RegExp(`\\b${r.id}\\b`).test(x.subject));
+      if (hit) add('ISSUES.md', n, 'issue-open-committed', `${r.id} ${st}, commit ${hit.hash} names it`);
+    }
+  }
+  return out;
+}
+
 // ---- one-time move of a 0.31/0.32 workspace (hand-written STATE.md + reports/<slug>/findings.md) to items/ ----
 const tables = (md) => {
   const out = [];
@@ -562,12 +640,17 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     const ps = existsSync(f) ? checkTickets(readFileSync(f, 'utf8')) : [];
     console.log(ps.length ? ps.map((p) => `${p.ticket} ${p.rule}: ${p.detail}`).join('\n') : 'tickets ok');
     process.exit(ps.length ? 1 : 0);
+  } else if (cmd === 'drift') {
+    const ps = driftTeam(rest.find((x) => !x.startsWith('--')) || '.team');
+    if (rest.includes('--json')) console.log(JSON.stringify(ps, null, 2));
+    else console.log(ps.length ? ps.map((p) => `${p.file}:${p.line} ${p.kind} — ${p.text}`).join('\n') : 'board in sync');
+    process.exit(ps.length ? 1 : 0);
   } else if (cmd === 'audit') {
     const ps = auditTeam(rest.find((x) => !x.startsWith('--')) || '.team');
     if (rest.includes('--json')) console.log(JSON.stringify(ps, null, 2));
     else console.log(ps.length ? ps.map((p) => `${p.file}:${p.line} ${p.kind} — ${p.text} → ${p.owner}: ${p.fix}`).join('\n') : 'board clean');
   } else {
-    console.error('usage: team-state.mjs check <item.json...> | render [<.team dir>] | words <file...> | migrate [<.team dir>] [--write] | audit [<.team dir>] [--json] | tickets [<.team dir>]');
+    console.error('usage: team-state.mjs check <item.json...> | render [<.team dir>] | words <file...> | migrate [<.team dir>] [--write] | audit [<.team dir>] [--json] | drift [<.team dir>] [--json] | tickets [<.team dir>]');
     process.exit(2);
   }
 }

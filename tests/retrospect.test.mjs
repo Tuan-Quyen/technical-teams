@@ -283,3 +283,50 @@ test('inventory tolerates a plugin without workflows/', () => {
   assert.ok(!inv.definitions.some((x) => x.kind === 'workflow'));
   assert.deepEqual(inv.agents, ['team-qa']);
 });
+
+test('per item: lead turns + runs naming the item, findings by gate, reopen, escapes (hard and by file), board drift', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'retro-items-'));
+  const proj = fs.mkdtempSync(path.join(os.tmpdir(), 'retro-proj-'));
+  fs.mkdirSync(path.join(proj, '.team', 'items'), { recursive: true });
+  fs.writeFileSync(path.join(proj, '.team', 'STATE.md'), 'hand edited\n'); // drift: not the generated view
+  const t1 = at(5), t2 = at(4.9), t3 = at(2), t4 = at(1.9);
+  const itemA = { v: 1, slug: 'cart-tax', key: 'CART', title: 't', pipeline: 'feature', tier: 'T1', step: 'qa', status: 'done', next: 'n', round: 1,
+    findings: [{ id: 'F1', by: 'qa', blocking: true, reopened: 1 }, { id: 'F2', by: 'security', blocking: true }, { id: 'F3', by: 'code-reviewer', blocking: false }] };
+  const itemB = { ...itemA, slug: 'fix-tax', pipeline: 'fix', findings: [] };
+  const lead = (u, ts) => ({ ...user(u, ts, { uuid: `u-${ts}` }), cwd: proj });
+  write(path.join(root, 'projI', 's9.jsonl'), [
+    lead('<command-name>/technical-team:feature</command-name>\n<command-args>add VAT</command-args>', t1), // L1
+    tool('Write', { file_path: `${proj}/.team/items/cart-tax.json`, content: JSON.stringify(itemA) }, t1, 'w1'), // L2
+    tool('Agent', { subagent_type: 'technical-team:team-developer', prompt: 'Item: cart-tax · Key: CART' }, t2, 'g1'), // L3
+    tool('Edit', { file_path: `${proj}/.team/items/cart-tax.json`, old_string: '"round":1', new_string: '"round":2' }, t2, 'w1b'), // L4: replayed on the Write
+    lead('fix the VAT bug in src/tax.js', t3), // L4
+    tool('Write', { file_path: `${proj}/.team/items/fix-tax.json`, content: JSON.stringify(itemB) }, t3, 'w2'), // L5
+    tool('Bash', { command: `cat > ${proj}/.team/items/hot-fix.json <<'EOF'\n{"slug":"hot-fix","pipeline":"fix","findings":[]}\nEOF` }, t3, 'b9'), // L6: a heredoc item write
+    tool('Edit', { file_path: `${proj}/.team/ISSUES.md`, old_string: 'x', new_string: '| I7 | VAT off | bug | major | P1 | CART | open | escaped cart-tax | – |' }, t3, 'e1'), // L6
+  ]);
+  const sub = path.join(root, 'projI', 's9', 'subagents');
+  const agent = (id, item, ts) => {
+    write(path.join(sub, `agent-${id}.jsonl`), [user(`Item: ${item} · Key: CART\nGoal: build`, ts), tool('Edit', { file_path: `${proj}/src/tax.js`, old_string: 'a', new_string: 'b' }, ts, `x${id}`), say('### Handoff\n- Status: done\n- Evidence: ok', ts)]);
+    fs.writeFileSync(path.join(sub, `agent-${id}.meta.json`), JSON.stringify({ agentType: 'technical-team:team-developer' }));
+  };
+  agent('d1', 'cart-tax', t2);
+  agent('d2', 'fix-tax', t4);
+  const d = collect({ root, now: NOW, days: 14, allVersions: true });
+  const m = d.signals.metrics;
+  const a = d.signals.items.list.find((x) => x.slug === 'cart-tax');
+  assert.ok(a.leadCost > 0 && a.agentCost > 0 && a.cost === a.leadCost + a.agentCost, 'item cost = its lead turns + its runs');
+  assert.equal(a.runs, 1);
+  assert.equal(a.state.round, 2, 'an Edit of the item JSON is replayed on its last full text');
+  assert.equal(m.items, 3);
+  assert.equal(m.itemsWithState, 3, 'Write, replayed Edit and heredoc each give a state');
+  assert.equal(m.bashItemWrites, 1, 'a shell write of an item skips the post-write hook');
+  assert.deepEqual([m.blockingQa, m.blockingSecurity, m.blockingReview, m.blockingDba], [1, 1, 0, 0]);
+  assert.equal(m.reopenRatePct, 33);
+  assert.equal(m.escapedBugs, 1, 'the ISSUES.md row marked escaped');
+  assert.equal(m.escapedBugsByFile, 1, 'fix-tax touches src/tax.js of cart-tax, closed 3 days before');
+  assert.ok(m.boardDrift >= 1 && d.signals.board[0].problems.some((p) => p.kind === 'state-stale'));
+  const md = renderDigest(d);
+  assert.match(md, /\| tokensPerItem \| \d+ \|/);
+  assert.match(md, /\| Plugin version\(s\) \| Items \|/);
+  assert.match(md, /state-stale/);
+});

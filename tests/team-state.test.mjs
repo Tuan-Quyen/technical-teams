@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as ts from '../plugins/team/tools/team-state.mjs';
@@ -284,4 +285,28 @@ test('close by hook: commits naming an open issue set it fixed <hash>; an item s
   assert.match(fs.readFileSync(path.join(dir, 'ISSUES.md'), 'utf8'), /\| I9 \|[^\n]*\| fixed \| user \| cart-checkout \|/);
   assert.deepEqual(ts.closeItem(dir, 'cart-checkout'), [], 'idempotent');
   assert.ok(!ts.TICKET_STATUSES.includes('review'), 'no review step');
+});
+
+test('driftTeam: board status vs items/*.json and git; a board in sync has none', () => {
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'drift-'));
+  const team = path.join(dir, '.team');
+  fs.mkdirSync(path.join(team, 'items'), { recursive: true });
+  const put = (f, s) => fs.writeFileSync(path.join(team, f), s);
+  const live = item({ slug: 'cart-pay', key: 'CART', tickets: [{ id: 'CART-T1', status: 'done' }, { id: 'CART-T2', status: 'doing' }],
+    findings: [f1({ blocking: true, test: 'test/cart.test.js::pays', owner: 'CART-T1' })] });
+  put('items/cart-pay.json', JSON.stringify(live));
+  put('items/old-fix.json', JSON.stringify(item({ slug: 'old-fix', key: 'OLD', status: 'done' })));
+  put('STATE.md', 'hand edited\n');
+  put('TASKS.md', '# Task board\n\n## [CART] [PAY] cart-pay · CART — Pay\n\n| Ticket | Summary |\n|---|---|\n| CART-T1 | a |\n| CART-T3 | c |\n');
+  put('ISSUES.md', '| ID | Title | Status | Item |\n|---|---|---|---|\n| I1 | a | open | – |\n| I2 | b | in-progress | gone-item |\n| I3 | c | fixed abc1234 | – |\n| I4 | d | open | cart-pay |\n');
+  const commits = [{ hash: 'def5678', subject: 'fix(cart): rounding (I1)' }, { hash: 'aaa0000', subject: 'chore: I4 prep' }];
+  const kinds = ts.driftTeam(team, { commits, hasCommit: (h) => h === 'def5678' }).map((p) => p.kind).sort();
+  assert.deepEqual(kinds, ['issue-open-committed', 'issue-unknown-hash', 'orphan-issue', 'state-stale', 'ticket-done-blocker', 'tickets-mismatch', 'unclosed-item']);
+
+  // The same board, consistent: no drift.
+  fs.rmSync(path.join(team, 'items', 'old-fix.json'));
+  put('items/cart-pay.json', JSON.stringify({ ...live, tickets: [{ id: 'CART-T1', status: 'doing' }, { id: 'CART-T3', status: 'todo' }] }));
+  put('ISSUES.md', '| ID | Title | Status | Item |\n|---|---|---|---|\n| I3 | c | fixed def5678 | – |\n| I4 | d | in-progress | cart-pay |\n');
+  ts.renderTeam(team);
+  assert.deepEqual(ts.driftTeam(team, { commits, hasCommit: (h) => h === 'def5678' }), []);
 });
