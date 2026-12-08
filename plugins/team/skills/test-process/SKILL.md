@@ -44,9 +44,9 @@ Test: did each check start from the reused state?
 | Mode | When | Scope |
 |---|---|---|
 | `smoke` | a fix, any tier, after review PASS | the screen or function it names: its regression test, the ticket's ACs, the related suite |
-| `feature` | a `feature` T1/T2 item or a `new` milestone, once every ticket is built | one E2E run of each of its flows through the real interface, then each AC, then the suite |
+| `feature` | a `feature` T1/T2 story or a `new` milestone, once every ticket is built | one E2E run of each of its flows through the real interface, then each AC, then the suite |
 | `retest` | after a fix round | the listed findings and the suite; a flow again only when the fix touched it |
-| `test` | `/technical-team:test` | the item's ACs: the missing integration, E2E and acceptance tests |
+| `test` | `/technical-team:test` | the story's ACs: the missing integration, E2E and acceptance tests |
 | `release` | `/technical-team:release` | the full suite and a smoke of the main flows |
 
 No mode runs exploratory, boundary hunting or UX heuristics. T0 gets no qa run.

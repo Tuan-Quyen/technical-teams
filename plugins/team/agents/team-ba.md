@@ -27,7 +27,7 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 1. Write the stories and ACs. → verify: each AC is Given/When/Then with concrete values, so qa can say pass or fail without asking you.
 2. Hunt edge cases: empty, limits, duplicates, permissions, failure, concurrency.
 3. Mark each fact confirmed, evidenced or assumption.
-4. When an item closes: merge what still holds into `PRODUCT.md`; delete what no longer does.
+4. When a story closes: merge what still holds into `PRODUCT.md`; delete what no longer does.
 
 ## Done when
 

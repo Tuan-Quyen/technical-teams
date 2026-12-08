@@ -13,6 +13,7 @@
 //   node tools/team-state.mjs drift [<.team>] [--json]    → board vs its views and git (exit 1 on drift)
 //   node tools/team-state.mjs from-issue <I<n>> [<.team>]  → a one-ticket story for an issue with no story
 //   node tools/team-state.mjs close-sprint [<.team>] [--delete] → archive (or delete) closed work, next sprint current
+//   node tools/team-state.mjs accept <KEY> <gate> [<.team>] → the user accepts a gate's `PASS (not run: …)` as PASS
 //   node tools/team-state.mjs migrate [<.team>] [--write] → items/ + TASKS.md + ISSUES.md (≤0.43) to stories/ + backlog
 //   node tools/team-state.mjs words <file...>             → word count, longest line, revision headings
 import { readFileSync, readdirSync, writeFileSync, existsSync, mkdirSync, renameSync, statSync, unlinkSync, appendFileSync } from 'node:fs';
@@ -326,12 +327,14 @@ export function onSpawn(team, { agent, ticket }) {
 
 // A specialist's Handoff: a builder's `Status: blocked` → blocked, `done` → built; a gate's `Verdict:` → the story's
 // verdicts at its round; FAIL → done tickets with an open blocking finding (or the brief's ticket) back to doing;
-// every required gate PASS at this round and no open blocker → built tickets done.
+// every required gate's last verdict PASS (code-reviewer's at this round: it reviews each fix batch's diff) and no
+// open blocker → built tickets done.
 export function onHandoff(team, { agent, ticket, story, status, verdict }, now = Date.now()) {
   const r = role(agent);
   const key = story || storyKeyOf(ticket);
   const s = key && loadStory(team, key);
   if (!s) return [];
+  if (storyStatus(s) === 'done' && verdict !== 'FAIL') return []; // a closed story only reopens on a FAIL
   const out = [];
   const t = ticket && arr(s.tickets).find((x) => x.id === ticket);
   if (BUILDERS.includes(r) && t && !GATES.includes(r)) {
@@ -350,7 +353,7 @@ export function onHandoff(team, { agent, ticket, story, status, verdict }, now =
     }
   }
   const gates = arr(s.gates).length ? s.gates : ['code-reviewer'];
-  const passed = gates.every((g) => s.verdicts?.[g]?.v === 'PASS' && s.verdicts[g].round === (s.round || 0));
+  const passed = gates.every((g) => s.verdicts?.[g]?.v === 'PASS' && (g !== 'code-reviewer' || s.verdicts[g].round === (s.round || 0)));
   if (passed && !openBlocking(s).length) {
     for (const x of arr(s.tickets)) if (x.status === 'doing' && x.built) { closeTicket(s, x, now); out.push(`${x.id} doing → done`); }
     if (storyStatus(s) === 'done') { compactStory(s, now); out.push(`${s.key} done`); }
@@ -483,7 +486,7 @@ export function fromIssue(team, id, now = Date.now()) {
   if (existsSync(storyPath(team, id))) throw new Error(`stories/${id}.json exists`);
   const t = { id: `${id}-T1`, title: i.title, owner: 'developer', status: 'todo', files: [] };
   if (b.sprint?.current) t.sprint = b.sprint.current.id;
-  const s = { v: 2, key: id, title: i.title, area: i.area, status: 'todo', round: 0, gates: ['code-reviewer'], tickets: [t], issues: [{ ...i, ticket: t.id }] };
+  const s = { v: 2, key: id, title: i.title, area: i.area, status: 'todo', round: 0, gates: ['code-reviewer', 'qa'], tickets: [t], issues: [{ ...i, ticket: t.id }] };
   if (!s.area) delete s.area;
   b.issues = b.issues.filter((x) => x.id !== id);
   writeStory(team, s); writeBacklog(team, b); renderTeam(team);
@@ -708,6 +711,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     } else if (cmd === 'from-issue') {
       const s = fromIssue(team(1), pos[0]);
       console.log(`stories/${s.key}.json: ${s.tickets[0].id} todo`);
+    } else if (cmd === 'accept') {
+      const [key, gate] = pos;
+      if (!KEY_RE.test(key || '') || !GATES.includes(gate)) throw new Error(`usage: accept <KEY> <${GATES.join('|')}>`);
+      console.log(onHandoff(team(2), { agent: `technical-team:team-${gate}`, story: key, status: 'done', verdict: 'PASS' }).join('\n') || 'no change');
     } else if (cmd === 'close-sprint') {
       console.log(JSON.stringify(closeSprint(team(), { remove: rest.includes('--delete') })));
     } else if (cmd === 'migrate') {
@@ -715,7 +722,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     } else if (cmd === 'words') {
       for (const f of pos) console.log(JSON.stringify({ file: f, ...stats(readFileSync(f, 'utf8')) }));
     } else {
-      console.error('usage: team-state.mjs render | check | report [--json] | drift [--json] | from-issue <I<n>> | close-sprint [--delete] | migrate [--write] [<.team>] | words <file...>');
+      console.error('usage: team-state.mjs render | check | report [--json] | drift [--json] | from-issue <I<n>> | accept <KEY> <gate> | close-sprint [--delete] | migrate [--write] [<.team>] | words <file...>');
       process.exit(2);
     }
   } catch (x) { console.error(String(x.message || x)); process.exit(1); }

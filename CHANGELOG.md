@@ -2,6 +2,27 @@
 
 Format: each release lists **Breaking**, **Deprecated**, **Removed**, **Migration** when they apply. Public names and paths are pinned in `tests/contract.json`.
 
+## 0.44.0 — 2026-12-08 (the board is JSON, statuses move on events)
+
+Phase 1 of the "mercenary" refactor. The 0.43 baseline showed the board drifting: the orchestrator wrote item JSON by shell 153 times in 30 days, so the post-write hook never ran and `STATE.md` went stale. Now agents never write a status: hooks move it from what happens.
+
+### Breaking
+
+- **Board source of truth**: `.team/stories/<KEY>.json` (one story = epic: run state, `tickets[]`, `issues[]`) and `.team/backlog.json` (`nextIssue`, `sprint`, issues with no story, risks as `type: risk`). `.team/items/`, `STATE.md` and the hand-written tables are gone; `TASKS.md` (with a **Running** section, the resume point) and `ISSUES.md` are generated views, and a write to them is refused.
+- **Statuses are the hooks'** (`hooks/guard.mjs` → `tools/team-state.mjs`): a builder spawn with `Ticket: <KEY>-T<n>` → `doing` (its issues `in-progress`); Handoff `Status: blocked` → `blocked`; every gate in the story's `gates` with `- Verdict: PASS` at the current `round` and no open blocking finding → tickets `done`, issues `fixed`, the story compacted; `FAIL` → back to `doing`; a commit naming `CART-T2` / `I3` → its hash, an open issue `fixed`. A Write/Edit that changes a status, verdict, `closed` or `commit` is refused (`checkWrite`); so is a shell write to the board.
+- **Handoff**: gates (code-reviewer, security, dba as reviewer, qa) add `- Verdict: PASS | FAIL | PASS (not run: …)`. `PASS (not run)` is not a PASS: on the user's yes, `team-state.mjs accept <KEY> <gate>`.
+- **Briefs**: `Story: <KEY>` replaces `Item: <slug> · Key:`; a builder's brief carries `Ticket:`.
+- **Every code change has a story and a ticket**, a one-line fix too (a one-ticket story, gate `code-reviewer`).
+- **No estimates**: no `Est (d)`, capacity or burn; sprint progress = tickets done / total.
+- **standup**: `team-state.mjs report` (code); pm only on its signals (blocked, stalled 24 h, sprint ended, open risks). `close` = pm's review, then `close-sprint` (`archive/<S>.jsonl`, or `--delete`). `tidy`, the board audit and the `close-item` step are gone.
+- **Evals removed** (`plugins/team/evals/`, `npm run eval*`): low signal for their cost. Code is covered by `npm test`; prompts by dogfooding and the retro miner on real sessions.
+
+### Tools
+
+- `migrate .team` (dry run), then `--write`: items, TASKS.md tickets and ISSUES.md rows become stories and the backlog; closed issues go to `archive/migrated.jsonl`, old files to `archive/v1/`. SessionStart points a ≤0.43 workspace to it.
+- `team-state.mjs` commands: `render`, `check`, `report`, `drift`, `from-issue I<n>`, `accept <KEY> <gate>`, `close-sprint [--delete]`, `migrate`. SessionStart prints commits made elsewhere, stalled tickets and drift.
+- The retro miner reads `stories/<KEY>.json` writes and `Story:` / `Ticket:` brief lines (still `items/` for older sessions).
+
 ## 0.43.1 — 2026-12-08 (measure before cutting: outcome metrics and evals, no pipeline change)
 
 Phase 0 of the "mercenary" refactor: the baseline for 0.43.0 must measure outcomes (bugs that escape, board that lies, cost per item), not only process compliance. No pipeline, tier or agent behaviour changes, except one qa triage rule that marks escaped bugs.

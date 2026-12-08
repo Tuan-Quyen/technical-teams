@@ -1,61 +1,91 @@
 # run-kit §4 · Workspace `.team/`
 
-> Used by: the orchestrating session · Read when: creating or checking a `.team/` file, the item JSON, an ID or a compaction; working in a git worktree
+> Used by: the orchestrating session · Read when: creating or checking a `.team/` file, a story, an issue, an ID or a compaction; working in a git worktree
 
 Every file, its one owner and template (`${CLAUDE_PLUGIN_ROOT}/templates/…`).
 
 Spec files and their owners: run-kit §1 Writes; templates under `requirements/`, `design/`, `core/`, `adr/`, `reports/`. Besides those:
 
-| File | Kind | Owner |
+| File | Kind | Who writes |
 |---|---|---|
-| `items/<slug>.json` — step, next action, round, findings, verdicts, questions | state | the orchestrating session (§ Item state) |
-| `STATE.md` — open items, resume point | view, generated from `items/` | nobody writes it |
+| `stories/<KEY>.json` — one story (epic): run state, `tickets[]`, its `issues[]` | source of truth | the orchestrating session (plan fields), pm (tickets, priority, sprint), qa (its issues); **statuses: the hooks** |
+| `backlog.json` — `nextIssue`, `sprint`, issues with no story (escaped bugs, risks `type: risk`) | source of truth | qa (issues, triage statuses), pm (risks, priority, sprint); **statuses: the hooks** |
+| `TASKS.md`, `ISSUES.md` | views, generated on every board write | nobody: a write is refused |
+| `archive/<sprint>.jsonl` — one line per ticket / issue closed in that sprint | written by `close-sprint` | agents never read it, unless tracing a bug |
 | `reports/<slug>/qa.md`, `review.md`, `security.md`, `debug.md` | T2 only | qa, code-reviewer, security, debugger |
-| `ISSUES.md` — the project's issue list (bugs, enhancements, debt), ranked; open rows only | backlog, template `core/ISSUES.md` | qa (triage, test, tidy, an item's final qa run, which also removes closed rows); pm sets only `Priority` and the order (triage); the orchestrator sets only `item` and `in-progress` when an item starts from a row |
 | `test-env.md` — how to reach a test state: accounts (no secrets), saved session paths, deep links, seeds | setup, template `core/test-env.md` | qa; developer and debugger read it |
-| `archive/<slug>/` — files of a closed item; agents never read it unless a brief names it | — | orchestrator |
+| `archive/<slug>/` — spec files of a closed story | — | orchestrator |
 
-**Board audit** — `node ${CLAUDE_PLUGIN_ROOT}/tools/team-state.mjs audit .team` (read-only) lists what the views still show of closed work: a `TASKS.md` section or open risk of a closed item, a sprint past its end, closed or orphan `ISSUES.md` rows, rows naming a closed item, a hand-written `STATE.md`, a `done` item whose close was cut off, an item untouched 14 days, a board row over 300 characters. It runs at an item's close (the hook prints it when the item is set `done`), a resume (`run`) and each `standup`; its owners clean up in `standup tidy`.
+Write the board with Write or Edit only. A shell write (`>`, heredoc, `sed -i`, python, `node -e`) to `stories/`, `backlog.json` or a view is refused: it would skip the checks. The CLI is the way round: `node ${CLAUDE_PLUGIN_ROOT}/tools/team-state.mjs <cmd> .team`.
 
-**Ticket check** — saving `TASKS.md` (or an item with `tickets`) prints the plan rules it breaks to the writer (`team-state.mjs tickets .team`: ids, owner role, files, ACs, estimate, dependencies exist, no cycle, no file overlap or dependency inside one parallel group); it never blocks.
+## Statuses move on events, never by hand
 
-**Closing by hook** — no review step: an item set `done` → the hook sets its tickets `done` and its `ISSUES.md` rows (Item = the slug) `fixed`. A fix outside the team names its issue ID anywhere in the commit subject (`fix(chat): drop stale socket (I86)`): after a `git commit` in Claude, and at session start for commits made elsewhere (since the hash in `.team/.last-commit`; first scan: 90 days), an open row matching `\bI<n>\b` becomes `fixed <hash>` and the hook prints `I<n> closed by <hash>`. Reopen = qa sets it back to `open`. A commit without the ID is not seen (no diff guessing); requiring IDs in commits is the project's policy.
+| Event | Move | Hook |
+|---|---|---|
+| spawn of developer / dba / devops with `Ticket: <KEY>-T<n>` in the brief | ticket → `doing`, its issues → `in-progress` | PreToolUse Agent |
+| builder Handoff `Status: blocked` | `doing` → `blocked` | SubagentStop |
+| builder Handoff `Status: done` | ticket built (stays `doing`) | SubagentStop |
+| gate Handoff `- Verdict: FAIL` (brief has `Story: <KEY>`) | the story's verdict; built tickets owning an open blocking finding → rebuild; a `done` one → `doing` | SubagentStop |
+| every gate in `gates` with `PASS` as its last verdict (code-reviewer's at the story's `round`), no open blocking finding | built tickets → `done`, their issues → `fixed`; all done → story compacted | SubagentStop |
+| `git commit` whose subject names `CART-T2` / `I3` | ticket `commit`; an open issue → `fixed <hash>` | PostToolUse Bash, SessionStart |
 
-Evidence (test output, repro steps, round details) lives in handoffs and test files, never in a `.team/` document.
+- A write that changes a ticket, story or issue `status`, `verdicts`, `closed`, `commit` or `built` is refused, and so is a new ticket that is not `todo`. Issues: qa may set `new`, `open`, `needs-info`, `duplicate`, `not-a-bug`, `wontfix` (not on one `in-progress`).
+- `Verdict: PASS (not run: …)` is not a PASS: ask the user; on their yes, `team-state.mjs accept <KEY> <gate>`.
+- Story `status` is derived from its tickets (any blocked → blocked, all done → done, any started → doing).
+- SessionStart prints: commits made elsewhere, `doing` tickets whose story is untouched 24 h (stalled), drift (a view edited by hand, a status that disagrees with its tickets, a done ticket with an open blocker, a duplicate or reused issue ID, an open issue a commit names), and a ≤0.43 workspace to migrate.
 
-## Item state
+## Story
 
-`.team/items/<slug>.json`, written only by the orchestrating session. Each save regenerates `STATE.md` (hook). Check it after each write: `node ${CLAUDE_PLUGIN_ROOT}/tools/team-state.mjs check <file>`.
+`.team/stories/<KEY>.json`, one owning session (§ Worktree sessions). Every builder ticket of the story is in it; a one-step job still has one ticket.
 
 ```json
-{ "v": 1, "slug": "fix-discount", "key": "CART", "title": "Fix full discount total", "pipeline": "fix",
-  "tier": "T1", "step": "qa", "status": "running", "next": "Retest F1", "round": 1,
-  "findings": [{ "id": "F1", "title": "Full discount adds one cent", "by": "qa", "severity": "major",
-    "blocking": true, "status": "fixed", "test": "test/cart.test.js::100% off is 0", "file": "src/cart.js" }],
-  "verdicts": { "qa": "FAIL · r0" }, "questions": [], "decisions": [], "notes": [] }
+{ "v": 2, "key": "CART", "slug": "fix-discount", "title": "Fix full discount total", "status": "doing",
+  "step": "review", "next": "Fix F1 in CART-T1", "round": 1, "gates": ["code-reviewer", "qa"],
+  "verdicts": { "qa": { "v": "FAIL", "round": 0 } },
+  "findings": [{ "id": "F1", "title": "Full discount adds one cent", "by": "qa", "severity": "major", "blocking": true,
+    "status": "open", "test": "test/cart.test.js::100% off is 0", "owner": "CART-T1" }],
+  "tickets": [{ "id": "CART-T1", "title": "Round the discount", "owner": "developer", "status": "doing", "files": ["src/cart.js"] }],
+  "issues": [{ "id": "I3", "title": "Full discount adds a cent", "type": "bug", "status": "in-progress", "ticket": "CART-T1" }],
+  "questions": [], "decisions": [], "notes": [] }
 ```
-Optional: `area` (the module in capitals, `STORE`; default the slug's first word; STATE.md shows `[AREA] [FEATURE]`); `ticket` (a `fix` on a board ticket, `CART-T3`); `tickets` (`[{id, status}]`, an item with tickets on `TASKS.md`, below); `files`, `reopened`, `detail`, `owner` (a ticket) on a finding; `questions` `{q, options}`; `decisions` `{date, by, text}`.
 
-- `title` ≤8 words / 60 characters, verb + object, stored once; elsewhere the bare ID. `next` ≤30 words. `detail` ≤40 words. `notes` ≤5.
-- `status`: `running`, `waiting-for-user`, `blocked`, `paused`, `done`.
-- `tickets` — live status, shown in `STATE.md`; `TASKS.md` holds only the plan. Set after the build and each gate round, from the findings: not built → `todo`; built, or holds an open or reopened blocking finding (its `owner`, else the ticket whose Files hold its `file`) → `doing`; a stuck finding at the cap or stalled → `blocked`; the item set `done` → the hook sets every ticket `done`.
-- Closed item → move its spec files to `archive/<slug>/` and delete its JSON. A project whose CLAUDE.md/AGENTS.md says closed work is deleted from `.team/`: the `close-item` mode line adds `Delete the item's section; no Closed items line.`, and the spec and report files are deleted instead of archived.
-- An older project (hand-written `STATE.md` with § QA-Fix state, `reports/<slug>/findings.md`): `node ${CLAUDE_PLUGIN_ROOT}/tools/team-state.mjs migrate .team` (dry run), then `--write`: one item per open row, `CART-B3` → `F3`, old files kept in `archive/`.
+- The orchestrating session writes `slug` (spec files, branch), `pipeline`, `step`, `next` (≤30 words), `round` (+1 after each fix batch), `gates` (every gate this story needs, set before the first gate runs: an early PASS of a partial list closes it; default `code-reviewer`), `findings`, `questions` `{q, options}`, `decisions` `{date, by, text}`, `notes` (≤5).
+- Optional: `area` (module in capitals, `STORE`; the views show `[AREA] KEY`); on a ticket `desc` (≤25 words), `priority`, `sprint`, `files`, `depends`, `acs`, `group`; on a finding `detail` (≤40 words), `file`, `reopened`, `challenge`.
+- `title` ≤8 words / 60 characters everywhere. A blocking finding needs `test` (a failing test `path::name` or a repro command) and `owner` (its ticket).
+- Before a builder spawn the ticket exists (`todo`), and the brief carries `Story: <KEY>` and `Ticket: <KEY>-T<n>`; a gate's brief carries `Story: <KEY>`.
+- Done → the hook drops the run state (`findings`, `round`, `step`, `next`, `verdicts`, …) and adds `closed`. The story stays on `TASKS.md` until the sprint closes. Move its spec files to `archive/<slug>/` (a project whose CLAUDE.md/AGENTS.md says closed work is deleted: delete them).
+
+## Issues and the backlog
+
+- IDs `I<n>`, project-wide, never reused: take `nextIssue` from `backlog.json` and raise it in the same write.
+- An issue lives in the story that fixes it (`ticket` = its ticket), else in `backlog.json`. A bug in code a closed story changed: `escaped: <KEY>` (the retro counts escaped bugs).
+- Fix a backlog issue: `team-state.mjs from-issue I3 .team` → story `I3` with ticket `I3-T1`. An issue of an open story: add a ticket to that story and set the issue's `ticket`.
+- Risks are issues with `type: risk` in `backlog.json`, written by pm; one that no longer applies → `wontfix`.
+
+## Sprint
+
+`backlog.json` `sprint: {current, next}`, each `{id: S<n>, goal, start, end}`; a ticket in it has `sprint: S<n>`. Progress = tickets done / tickets in the sprint; no estimates. Close: `team-state.mjs close-sprint .team` writes the done stories' tickets and issues and the closed backlog issues to `archive/<S>.jsonl`, deletes them, and makes `next` current (`--delete`: no archive, for a project that deletes closed work).
+
+## Commands
+
+`node ${CLAUDE_PLUGIN_ROOT}/tools/team-state.mjs <cmd> [.team]`: `report` (standup: done, doing, blocked, stalled, sprint progress, signals; `--json`) · `check` (schema and plan rules: files, dependencies, cycles, overlap in a parallel group) · `drift` · `from-issue I<n>` · `accept <KEY> <gate>` · `close-sprint [--delete]` · `render` · `migrate` (a ≤0.43 workspace: `items/`, `STATE.md`, TASKS/ISSUES tables → stories and backlog; dry run, then `--write` on the user's OK; old files kept in `archive/v1/`).
+
+Evidence (test output, repro steps, round details) lives in handoffs and test files, never in a `.team/` document.
 
 ## Worktree sessions
 
 - `.team/` untracked (gitignored) → link it, never copy back and forth: `ln -s <main checkout>/.team <worktree>/.team` before the first brief; briefs name `.team/` paths through the link. Writes through the link refused → use the worktree's own `.team/` and give the user the exact `cp` back at the close. `.team/` tracked → the worktree's copy rides on its branch.
-- One item, one owning session: only the session that opened `items/<slug>.json` writes it; another session reads it and works on its own item.
-- Branch name `<type>/<slug>` (`feat/`, `fix/`, `docs/`, `chore/`), the item's slug.
+- One story, one owning session: only the session that opened `stories/<KEY>.json` writes it; another session reads it and works on its own story.
+- Branch name `<type>/<slug>` (`feat/`, `fix/`, `docs/`, `chore/`), the story's slug.
 
 ## Spec rules
 
-In `specialist-rules` (preloaded into every specialist); compaction checks them in code. Feedback during the loop is a finding in the item, not a spec edit.
+In `specialist-rules` (preloaded into every specialist); compaction checks them in code. Feedback during the loop is a finding in the story, not a spec edit.
 
 ## Compaction
 
-At a milestone close, and to migrate a `.team/` over budget: the owner rewrites each file to its current truth; an independent read-only agent compares it with the git version and the code; `node ${CLAUDE_PLUGIN_ROOT}/tools/team-state.mjs words <file>` checks words after ≤ before, each file ≤4,000 words, lines ≤300, no revision headings; at most 3 rounds. `ISSUES.md` (owner qa) drops its closed rows there.
+At a milestone close, and to migrate a `.team/` over budget: the owner rewrites each file to its current truth; an independent read-only agent compares it with the git version and the code; `node ${CLAUDE_PLUGIN_ROOT}/tools/team-state.mjs words <file>` checks words after ≤ before, each file ≤4,000 words, lines ≤300, no revision headings; at most 3 rounds. Closed issues leave at the sprint close (`close-sprint`).
 
 ## IDs people can read
 
-Item **key**: 2–6 capitals or digits from the slug (`cart-checkout` → `CART`), in the item and its TASKS.md heading; it never changes. People read an item as its label `[AREA] [FEATURE]` (`[CART] [CHECKOUT]`; `area` defaults to the slug's first word): use it in reports and questions, the slug only for files. Tickets `CART-T1`, milestones `CART-M1` (pm); ACs `CART-AC1`, edge cases `CART-E1`, decisions `CART-D1` (ba, designer, architect); findings `F1` in the item (`CART#F1` elsewhere); `BR-1`, `G-1` in PRODUCT.md. To the user, an ID comes with its short title once per line: `F3 (save fails on second click)`. Old IDs (`T-1`, `AC1`…): `node ${CLAUDE_PLUGIN_ROOT}/skills/run-kit/scripts/migrate-ids.mjs <project>`.
+Story **key**: 2–6 capitals or digits from the slug (`cart-checkout` → `CART`); the file name; it never changes. People read a story as `[AREA] KEY` with its title. Tickets `CART-T1`, milestones `CART-M1` (pm); ACs `CART-AC1`, edge cases `CART-E1`, decisions `CART-D1` (ba, designer, architect); findings `F1` in the story (`CART#F1` elsewhere); issues `I3`; `BR-1`, `G-1` in PRODUCT.md. To the user, an ID comes with its short title once per line: `F3 (save fails on second click)`. Old IDs (`T-1`, `AC1`…): `node ${CLAUDE_PLUGIN_ROOT}/skills/run-kit/scripts/migrate-ids.mjs <project>`.

@@ -4,11 +4,11 @@
 
 Plugin Claude Code gồm một team kỹ thuật gọn nhẹ:
 
-- **Orchestrator (`team-orchestrator`)**: điều phối — phân loại yêu cầu, chọn pipeline, spawn agent tuần tự hoặc song song, giữ trạng thái từng item trong `.team/items/<slug>.json` (`.team/STATE.md` được sinh ra từ đó) để làm tiếp được khi session bị limit hoặc mở session mới.
+- **Orchestrator (`team-orchestrator`)**: điều phối — phân loại yêu cầu, chọn pipeline, spawn agent tuần tự hoặc song song, giữ trạng thái chạy của từng story trong `.team/stories/<KEY>.json` để làm tiếp được khi session bị limit hoặc mở session mới. Trạng thái ticket/issue do hook ghi theo sự kiện, không agent nào ghi tay.
 - **13 agent chuyên môn**: mỗi agent một vai trò, prompt ngắn, ghi đúng file của mình theo template.
 - **11 lệnh**: `run` (giao cho orchestrator tự phân loại) + `triage` (xếp hạng issue) + `standup` (báo cáo tiến độ sprint) + `retrospect` (nhìn lại các phiên đã chạy, đề xuất sửa team) + 7 pipeline. `run`, `feature`, `new` là pipeline **cha**; `fix`, `review`, `test`, `infra`, `release`, `standup` là **khối**: chạy riêng được, và được pipeline cha ghép vào làm một bước (`review` (as a step: gate), `fix` (as a step: findings), `standup` (as a step: close-item) để dọn Task board khi đóng item…).
 - **Màu phân loại agent**: mỗi agent có một `color:` trong frontmatter (nhãn trong UI + badge khi orchestrator spawn).
-- **15 template** trong `plugins/team/templates/`, chia folder theo loại (`core/`, `requirements/`, `design/`, `adr/`, `reports/`).
+- **13 template** trong `plugins/team/templates/`, chia folder theo loại (`core/`, `requirements/`, `design/`, `adr/`, `reports/`).
 - **`run-kit`**: tài liệu tra cứu khi chạy team — roster, các lệnh pipeline, cách viết brief, workspace `.team/`, handoff. Orchestrator nạp khi cần; không tự spawn ai.
 - **3 skill** nạp khi cần: `plan` (thiết kế + ticket + lập sprint: ai tham gia bước nào, xếp theo priority, vừa capacity, board), `test-process` (dev-test của qa: phạm vi từng mode, dựng và dùng lại trạng thái test), `retrospect` (playbook audit team: nguồn, ngưỡng tín hiệu, luật evidence, report, tự phản biện; kèm script `retro-miner.mjs` đọc transcript).
 
@@ -39,7 +39,7 @@ Repo private: máy cài cần quyền đọc repo qua git (ví dụ `gh auth log
 
 Orchestrator phải chạy ở session chính: subagent không spawn được subagent khác.
 
-**Tiếp tục sau khi bị limit hoặc mở session mới:** gõ `/technical-team:run` (không tham số). Orchestrator đọc `.team/STATE.md` (sinh từ `.team/items/`) và làm tiếp từ cột **Next**.
+**Tiếp tục sau khi bị limit hoặc mở session mới:** gõ `/technical-team:run` (không tham số). Orchestrator đọc mục **Running** của `.team/TASKS.md` (sinh từ `.team/stories/`) và làm tiếp từ cột **Next**.
 
 ## Lệnh
 
@@ -77,7 +77,7 @@ Orchestrator phải chạy ở session chính: subagent không spawn được su
 
 **Phạm vi QA (dev-test):** bug fix → smoke đúng màn/chức năng bug nêu; `feature` T1/T2 và mỗi milestone `new` → E2E một lần khi mọi ticket xong; T0 không có qa. Tier chọn ai tham gia, không quyết độ sâu test. Ngoài phạm vi: qa không test, không ghi `ISSUES.md`; crash/mất dữ liệu thấy tình cờ → một dòng `Noticed:` để bạn quyết. Test bài bản (exploratory, UX, test plan) không thuộc plugin này.
 
-**Vòng QA-Fix:** finding = một test fail hoặc lệnh repro, tiêu đề ≤8 từ, ID `F1`, `F2`… trong `.team/items/<slug>.json` (ngoài item: `CART#F3`); chỉ chặn PASS khi vi phạm AC, regression hoặc rủi ro nghiêm trọng *và* có test. Mọi blocker của một vòng sửa một lô; một bộ đếm `round` cho cả review lẫn qa, tối đa 3; finding mở lại hai lần thì dừng hỏi bạn; mỗi vòng báo số vòng; hết 3 vòng thì hỏi bạn tiếp / dừng / chấp nhận — không bao giờ tự PASS. Check không chạy được → `PASS (not run: …)` và hỏi bạn một lần (chấp nhận / tự chạy / giữ item mở). Finding không chặn không mở vòng sửa, không tự thành dòng `ISSUES.md`: liệt kê một lần lúc đóng, bạn chọn cái nào thành issue. **Phản biện:** developer có thể `challenged` một finding sai (kèm bằng chứng: dòng AC/spec, lệnh + output), mỗi finding một lần; bên tìm ra concede → `rejected`, giữ ý → một trọng tài read-only phân xử (upheld / refuted / spec → hỏi owner). Mọi role khác phản biện input sai bằng `needs-input` + dòng `Challenge:`. Dưới T2 không gate nào ghi file report. **Chất lượng chia ba lớp:** developer viết và chạy unit test; code-reviewer review diff; qa kiểm chứng độc lập (integration/E2E, live preview) và ra verdict. Ghi ADR: nói với orchestrator "ghi quyết định …". Không lệnh nào tự commit, push hay deploy.
+**Vòng QA-Fix:** finding = một test fail hoặc lệnh repro, tiêu đề ≤8 từ, ID `F1`, `F2`… trong `.team/stories/<KEY>.json` (ngoài story: `CART#F3`); chỉ chặn PASS khi vi phạm AC, regression hoặc rủi ro nghiêm trọng *và* có test. Mọi blocker của một vòng sửa một lô; một bộ đếm `round` cho cả review lẫn qa, tối đa 3; finding mở lại hai lần thì dừng hỏi bạn; mỗi vòng báo số vòng; hết 3 vòng thì hỏi bạn tiếp / dừng / chấp nhận — không bao giờ tự PASS. Check không chạy được → `PASS (not run: …)` và hỏi bạn một lần (chấp nhận / tự chạy / giữ story mở). Finding không chặn không mở vòng sửa, không tự thành issue: liệt kê một lần lúc đóng, bạn chọn cái nào thành issue. **Phản biện:** developer có thể `challenged` một finding sai (kèm bằng chứng: dòng AC/spec, lệnh + output), mỗi finding một lần; bên tìm ra concede → `rejected`, giữ ý → một trọng tài read-only phân xử (upheld / refuted / spec → hỏi owner). Mọi role khác phản biện input sai bằng `needs-input` + dòng `Challenge:`. Dưới T2 không gate nào ghi file report. **Chất lượng chia ba lớp:** developer viết và chạy unit test; code-reviewer review diff; qa kiểm chứng độc lập (integration/E2E, live preview) và ra verdict. Ghi ADR: nói với orchestrator "ghi quyết định …". Không lệnh nào tự commit, push hay deploy.
 
 Mọi pipeline chạy một đường duy nhất: session điều phối spawn từng agent (không còn Workflow tool). Luật của mỗi bước nằm trong file của agent thực hiện nó; brief chỉ mang dữ liệu của item và quyết định của bạn (nguyên văn). Lưu `TASKS.md` thì code kiểm ticket (ID, owner, phụ thuộc, vòng lặp, file trùng trong nhóm song song) và báo lại cho người ghi, không chặn.
 
@@ -148,16 +148,16 @@ Orchestrator đọc `.claude/agents/*.md` khi bắt đầu, so `description` c�
 - **replace**: agent của project làm cả bước thay agent của team (vd `prisma-expert` thay `team-dba` cho migration).
 - **consult**: agent của project góp ý trước (`Write: none`), orchestrator chuyển nguyên văn vào brief của agent team.
 
-Gate không đổi: code của agent project vẫn qua code-reviewer, qa, security. Orchestrator báo bạn đã chọn agent nào; nói "không dùng X" là orchestrator bỏ X cho item đó. Viết `description` rõ lĩnh vực (vd "Prisma schema và migration của repo này") để orchestrator chọn đúng.
+Gate không đổi: code của agent project vẫn qua code-reviewer, qa, security. Orchestrator báo bạn đã chọn agent nào; nói "không dùng X" là orchestrator bỏ X cho story đó. Viết `description` rõ lĩnh vực (vd "Prisma schema và migration của repo này") để orchestrator chọn đúng.
 
 ## Workspace `.team/`
 
 ```
 .team/
-├── items/<slug>.json           session điều phối (orchestrator, hoặc session tự gọi agent): bước, việc tiếp, round, finding, verdict, câu hỏi
-├── STATE.md                    sinh tự động từ items/ (điểm resume), không ai ghi tay
-├── TASKS.md                    pm: Task board (kế hoạch) — sprint, ticket (ước tính ngày công, owner, file), rủi ro, status report; trạng thái ticket nằm ở item/STATE.md; item đóng → 1 dòng Closed items
-├── ISSUES.md                   qa (`triage`, `tidy`): issue, severity, chỉ dòng còn mở (dòng đóng bị gỡ khi đóng item); pm: priority; orchestrator đặt item/in-progress khi item bắt đầu từ một dòng
+├── stories/<KEY>.json          một story: trạng thái chạy (bước, việc tiếp, round, gate, finding), tickets[], issues[]; session điều phối + pm (ticket) + qa (issue); trạng thái do hook ghi
+├── backlog.json                nextIssue, sprint, issue chưa thuộc story (bug lọt, rủi ro)
+├── TASKS.md                    view sinh tự động: Running (điểm resume), ticket từng story, tiến độ sprint (done/tổng); ghi tay bị chặn
+├── ISSUES.md                   view sinh tự động: mọi issue, xếp theo priority; ghi tay bị chặn
 ├── test-env.md                 qa: cách vào nhanh trạng thái test — tài khoản (không mật khẩu), file session đã gitignore, deep link, lệnh seed
 ├── retrospect/<YYYY-MM-DD>/    retrospector (`retrospect`): `retrospect.md` (≤ 600 từ, ngôn ngữ của bạn), `changes.md` (diff), `drafts/<agents|skills|commands>/` (file đầy đủ), `evidence/` (digest, gitignore), `drafts/`
 ├── PRODUCT.md                  ba: sự thật hiện hành của sản phẩm
@@ -172,23 +172,23 @@ Gate không đổi: code của agent project vẫn qua code-reviewer, qa, securi
 ├── reports/<slug>/security.md  security, chỉ T2
 ├── reports/<slug>/debug.md     debugger, chỉ T2
 ├── docs/**                     writer
-└── archive/<slug>/             mọi file của item đã đóng
+└── archive/                    `<slug>/` spec của story đã đóng · `<sprint>.jsonl` ticket/issue đóng trong sprint
 ```
 
 Mỗi file (trừ `docs/**`) được viết theo template trong `plugins/team/templates/`:
 
 ```
 templates/
-├── core/          TASKS.md · PRODUCT.md · ARCHITECTURE.md · ISSUES.md · RETROSPECT.md · test-env.md
+├── core/          PRODUCT.md · ARCHITECTURE.md · RETROSPECT.md · test-env.md
 ├── requirements/  requirements.md
 ├── design/        system-design.md · DESIGN.md · frontend-design.md
 ├── adr/           adr.md
 └── reports/       qa.md · review.md · security.md · debug.md
 ```
 
- agent đọc template trước rồi điền, không tự đặt cấu trúc. Spec chỉ ghi sự thật hiện hành: đổi gì thì viết lại mục đó, quyết định ghi một dòng dưới `## Decision log`. Report T2 chỉ tham chiếu finding theo ID của item. Khi đóng item, orchestrator chuyển các file của item vào `archive/<slug>/` và xóa JSON của nó. Hết mỗi milestone (`new`), owner viết gọn spec của mình, một agent độc lập kiểm không mất gì, code đếm số từ.
+ agent đọc template trước rồi điền, không tự đặt cấu trúc. Spec chỉ ghi sự thật hiện hành: đổi gì thì viết lại mục đó, quyết định ghi một dòng dưới `## Decision log`. Report T2 chỉ tham chiếu finding theo ID của story. Story xong (hook đóng khi mọi gate PASS), orchestrator chuyển spec của story vào `archive/<slug>/`; `standup close` gom ticket/issue đã đóng vào `archive/<sprint>.jsonl` rồi xóa. Hết mỗi milestone (`new`), owner viết gọn spec của mình, một agent độc lập kiểm không mất gì, code đếm số từ.
 
-**ID dễ đọc:** mỗi item có một *key* ngắn lấy từ slug (`cart-checkout` → `CART`), ghi trong item JSON và tiêu đề của item trong `TASKS.md`. Người đọc thấy item qua **nhãn** `[AREA] [FEATURE]` (`[CART] [CHECKOUT]`, `[STORE] [BANNER]`) trong `STATE.md`, tiêu đề `TASKS.md` và báo cáo; `area` mặc định là chữ đầu của slug, đặt riêng khi slug không bắt đầu bằng module. Key không bao giờ thêm số (`CART2`): trùng thì lấy thêm chữ của slug (`cart-charges` → `CARTCH`), hết cách thì hỏi bạn. ID gắn key: `CART-T1` ticket · `CART-AC1` acceptance criterion · `CART-E1` edge case · `CART-M1` milestone; finding là `F1` trong item (`CART#F1` khi nhắc từ nơi khác). `BR-1`, `G-1` là quy tắc/mục tiêu của cả sản phẩm (`PRODUCT.md`), không cần key. Báo cáo gửi bạn luôn kèm tiêu đề ngắn bên cạnh ID, ví dụ `CART#F3 (lưu form lỗi lần 2)`.
+**ID dễ đọc:** mỗi story có một *key* ngắn lấy từ slug (`cart-checkout` → `CART`), là tên file `stories/<KEY>.json`. Người đọc thấy story qua **nhãn** `[AREA] KEY` kèm tiêu đề trong `TASKS.md` và báo cáo; `area` mặc định là chữ đầu của slug, đặt riêng khi slug không bắt đầu bằng module. Key không bao giờ thêm số (`CART2`): trùng thì lấy thêm chữ của slug (`cart-charges` → `CARTCH`), hết cách thì hỏi bạn. ID gắn key: `CART-T1` ticket · `CART-AC1` acceptance criterion · `CART-E1` edge case · `CART-M1` milestone; finding là `F1` trong story (`CART#F1` khi nhắc từ nơi khác); issue `I3` toàn dự án. `BR-1`, `G-1` là quy tắc/mục tiêu của cả sản phẩm (`PRODUCT.md`), không cần key. Báo cáo gửi bạn luôn kèm tiêu đề ngắn bên cạnh ID, ví dụ `CART#F3 (lưu form lỗi lần 2)`.
 
 Dự án cũ còn `T-1`, `F-001`, `AC1` thì chuyển bằng script đi kèm plugin:
 
@@ -237,8 +237,8 @@ technical-team/
     ├── .claude-plugin/plugin.json
     ├── agents/          team-orchestrator + 13 agent
     ├── commands/        run + triage + standup + retrospect + 7 pipeline
-    ├── hooks/           guard.mjs: commit/push, Handoff, STATE.md, kiểm ticket, đóng ticket/issue
-    ├── tools/           team-state.mjs (item JSON, view, migrate, audit board, drift board, kiểm ticket) — dùng chung (hook, orchestrator, tests)
+    ├── hooks/           guard.mjs: commit/push, Handoff, chặn ghi tay board, trạng thái theo sự kiện (spawn, Handoff, verdict, commit)
+    ├── tools/           team-state.mjs (schema story/backlog, state machine, view, report, drift, close-sprint, migrate) — dùng chung (hook, orchestrator, tests)
     ├── templates/       core · requirements · design · adr · reports
     └── skills/          run-kit (+ scripts/migrate-ids.mjs) · specialist-rules · plan · test-process · retrospect
 ```

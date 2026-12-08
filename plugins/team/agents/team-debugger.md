@@ -31,10 +31,11 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 ## Done when
 
 - The Handoff gives the root cause in one sentence, `file:line` evidence, a fix direction precise enough not to re-diagnose, the risk, and a regression-test idea.
+- No `Verdict:` line: you are not a gate.
 
 ## Stop and report
 
-- Cannot reproduce → what you tried and what information is missing.
+- Cannot reproduce → what you tried and what information is missing; for an issue `I<n>`, `Next: qa` (`needs-info` or `not-a-bug` is its call). Never set an issue's status.
 
 ## Writes
 

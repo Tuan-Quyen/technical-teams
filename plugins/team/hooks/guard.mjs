@@ -219,7 +219,8 @@ async function handoffEvent() {
   try {
     const ts = await board();
     const status = (msg.match(/-\s*Status:\s*(done|blocked|needs-input)\b/i) || [])[1]?.toLowerCase();
-    const verdict = (msg.match(/-\s*Verdict:\s*\**\s*(PASS|FAIL)\b/i) || [])[1]?.toUpperCase();
+    // `PASS (not run: …)` is no PASS: the user decides (team-state.mjs accept).
+    const verdict = (msg.match(/-\s*Verdict:\s*\**\s*(PASS|FAIL)\b(?!\s*\**\s*\(not run)/i) || [])[1]?.toUpperCase();
     const lines = ts.onHandoff(team, { agent: type, ticket, story, status, verdict });
     ts.renderTeam(team);
     if (lines.length) process.stderr.write(`technical-team board: ${lines.join(' · ')}\n`);

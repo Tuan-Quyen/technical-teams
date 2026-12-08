@@ -18,20 +18,20 @@ Load `technical-team:run-kit` and run this per its §2 *Running a pipeline*. Slu
 
 | Mode | Parent step | Runs | Hands back |
 |---|---|---|---|
-| `gate` | `feature` 7, `fix` 4, `infra` 3 | step 2 on the parent item's diff; each brief carries the item's tier and its known findings of that reviewer; security and dba as the parent step says; no skeptics, no step 3–4 | the verdict (`verdicts.review`) and findings in the parent item; FAIL → the parent's `fix` (findings) |
+| `gate` | `feature` 7, `fix` 4, `infra` 3 | step 2 on the parent story's diff; each brief carries `Story: <KEY>`, the tier and that reviewer's known findings; security and dba as the parent step says; no skeptics, no step 3–4 | each reviewer's `Verdict:` line (the hook records it per gate) and findings in the parent story; FAIL → the parent's `fix` (findings) |
 
 ## Steps
 
 | # | Step | Agent | Gate / verify |
 |---|---|---|---|
 | 1 | Scope | – (`git status`, `git diff --stat`) | the same scope goes into every brief |
-| 2 | Review, in parallel | `technical-team:team-code-reviewer` · `technical-team:team-security` · `technical-team:team-dba` if the diff has migrations | each reviewer's PASS / FAIL |
+| 2 | Review, in parallel | `technical-team:team-code-reviewer` · `technical-team:team-security` · `technical-team:team-dba` if the diff has migrations | each reviewer's `- Verdict:` line |
 | 3 | Report | – | one verdict (PASS only if both pass), the de-duplicated findings by severity with `file:line`, and a fix order |
 | 4 | Close | – | as run-kit §2 *Check-only* |
 
-- Findings on a diff that no open item owns → offer `${CLAUDE_PLUGIN_ROOT}/commands/triage.md` with them as its list (qa imports and ranks them; source `review-<branch or date>`; disputed ones stay in the report only); an open item's findings stay with that item.
+- Findings on a diff that no open story owns → offer `${CLAUDE_PLUGIN_ROOT}/commands/triage.md` with them as its list (qa imports and ranks them; source `review-<branch or date>`; disputed ones stay in the report only); an open story's findings stay with that story.
 
 ## Done when
 
-- As a step: the gate's verdict and findings are in the parent item.
-- One verdict with findings by severity and a fix order; no code changed; open items untouched.
+- As a step: each gate's verdict and findings are in the parent story.
+- One verdict with findings by severity and a fix order; no code changed; open stories untouched.

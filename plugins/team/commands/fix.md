@@ -1,5 +1,5 @@
 ---
-description: "Fix a bug by tier: debugger → developer → review → qa smoke (T2 adds security and reports); a bug in a board ticket tracks that ticket's status"
+description: "Fix a bug by tier: debugger → developer → review → qa smoke (T2 adds security and reports); every fix is a ticket on the board"
 argument-hint: "<bug, error message, failing test, issue ID (I3) or ticket ID (CART-T3)> [--tier T1|T2]"
 ---
 
@@ -15,14 +15,15 @@ Load `technical-team:run-kit` and run this per its §2 *Running a pipeline*.
 
 - A bug, an error, a failing test, wrong behaviour. Empty request → ask for the bug or symptom, then stop.
 - **Tier**: T1 or T2 (run-kit §2). Below T2 no gate writes a report file: the debugger's brief says `Write: –` and its reproduction and root cause stay in its handoff; pass them to the next briefs verbatim.
-- **Board ticket** — the request names a ticket (`CART-T3`), or step 1's root cause lies in the `Files` of a ticket on `.team/TASKS.md` → set the item's `ticket` to its ID: it is the fix's ticket in step 3, and the item's `tickets` tracks it (a `done` ticket goes back to `doing` until this fix passes). The bug is in an open item's ticket → no new item: it is that item's finding, fixed by its own loop.
+- **Story** — `I<n>` → run-kit §2 *Issue ID*. The bug lies in a ticket of an open story (named, `CART-T3`, or step 1's root cause in its `files`) → no new story: it is that story's finding, fixed by its own loop. Otherwise, before step 1, a one-ticket story (`<KEY>-T1`, owner developer, dba for a data fix).
+- **Gates** — `code-reviewer`, `qa`, plus `security` when step 4 runs it.
 
 ## As a step
 
 | Mode | Parent step | Runs | Hands back |
 |---|---|---|---|
-| `findings` | the review/test loop of `feature`, `new`, `infra` and this command | step 3 only, for the parent item's open blocking findings as one batch (run-kit `qa-loop.md`): one developer (devops for infra) per owner ticket, each finding's test is its regression test, the finding lines; no debugger, no step 2 | `round` + 1, each finding `fixed` or `challenged`; the parent's next `review` and `test` gates re-check them |
-| `symptom` | a parent step meets a failure with an unclear cause, or a `stalled` finding the user sent to the debugger | steps 1–3 for that symptom in the parent item | as `findings` |
+| `findings` | the review/test loop of `feature`, `new`, `infra` and this command | step 3 only, for the parent story's open blocking findings as one batch (run-kit `qa-loop.md`): one developer (devops for infra) per owner ticket, each finding's test is its regression test, the finding lines; no debugger, no step 2 | `round` + 1 after the batch, each finding `fixed` or `challenged`; the parent's next `review` and `test` gates re-check them |
+| `symptom` | a parent step meets a failure with an unclear cause, or a `stalled` finding the user sent to the debugger | steps 1–3 for that symptom in the parent story | as `findings` |
 
 ## Steps
 
@@ -37,6 +38,5 @@ Load `technical-team:run-kit` and run this per its §2 *Running a pipeline*.
 
 ## Done when
 
-- The regression test fails on the unfixed code and passes after; review and qa PASS; the item is closed per orchestrator §6.
-- With a ticket: the item's `tickets` shows it `done` after PASS.
-- As a step: the batch's findings are `fixed` or `challenged` in the parent item.
+- The regression test fails on the unfixed code and passes after; every gate in `gates` PASS (the hook closes the ticket, its issue and the story); orchestrator §6 is done.
+- As a step: the batch's findings are `fixed` or `challenged` in the parent story.

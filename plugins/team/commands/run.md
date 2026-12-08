@@ -1,5 +1,5 @@
 ---
-description: "Hand any request to the orchestrator: it classifies the request, picks the pipeline and runs it; empty = resume from .team/STATE.md"
+description: "Hand any request to the orchestrator: it classifies the request, picks the pipeline and runs it; empty = resume from the Running section of .team/TASKS.md"
 argument-hint: "<request> (empty = resume)"
 ---
 
@@ -17,7 +17,7 @@ $ARGUMENTS
 
 Read `${CLAUDE_PLUGIN_ROOT}/agents/team-orchestrator.md` and follow it: resume or classify (§1–§2), then run the chosen pipeline with its bookkeeping (§3–§6).
 
-Empty request → also run `node ${CLAUDE_PLUGIN_ROOT}/tools/team-state.mjs audit .team`; anything listed → one line to the user and offer `standup tidy` (or the migrate a `legacy-state` line names) before other work. Empty request and no open item in `.team/STATE.md` → open rows in `.team/ISSUES.md`: follow `${CLAUDE_PLUGIN_ROOT}/commands/triage.md` (rank only with 5 or more `new` rows, else read it as it is) and offer the top ones; none → ask what to work on.
+Empty request and no open story in the Running section of `.team/TASKS.md` → open issues in `.team/ISSUES.md`: follow `${CLAUDE_PLUGIN_ROOT}/commands/triage.md` (rank only with 5 or more `new` issues, else read it as it is) and offer the top ones; none → ask what to work on.
 
 ## Done when
 

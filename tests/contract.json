@@ -90,18 +90,19 @@
     }
   },
   "workspace": {
-    ".team/STATE.md": {
+    ".team/stories/": {
       "status": "stable",
-      "role": "resume entry point: /run with no arguments reads it; generated from .team/items/ since 0.33.0"
+      "since": "0.44.0",
+      "role": "one JSON per story (run state, tickets, issues): the board's source of truth; statuses moved by hooks"
     },
-    ".team/items/": {
+    ".team/backlog.json": {
       "status": "stable",
-      "since": "0.33.0",
-      "role": "item state (JSON), the source STATE.md is generated from"
+      "since": "0.44.0",
+      "role": "nextIssue, sprint, issues with no story, risks"
     },
     ".team/TASKS.md": {
       "status": "stable",
-      "role": "tickets (may become a generated view)"
+      "role": "generated view: Running stories, tickets per story, sprint progress; resume entry point since 0.44.0"
     },
     ".team/PRODUCT.md": {
       "status": "stable",
@@ -114,7 +115,7 @@
     ".team/ISSUES.md": {
       "status": "stable",
       "since": "0.38.0",
-      "role": "ranked issue list (qa rows and severity; pm priority; lead sets status/item)"
+      "role": "generated view of every issue, ranked"
     },
     ".team/test-env.md": {
       "status": "stable",
@@ -148,7 +149,7 @@
     },
     ".team/archive/": {
       "status": "stable",
-      "role": "closed items"
+      "role": "closed stories' spec files; <sprint>.jsonl of closed tickets and issues"
     }
   },
   "handoff": {
@@ -159,6 +160,7 @@
     ],
     "fields": [
       "Status",
+      "Verdict",
       "Evidence",
       "Reusable state"
     ]

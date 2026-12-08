@@ -2,7 +2,7 @@
 
 Follows: `frontend-design/DESIGN.md`
 
-> **Budget:** ≤ 150 lines per item. One row per screen state; big work → one file per milestone (`<slug>-m2.md`).
+> **Budget:** ≤ 150 lines per story. One row per screen state; big work → one file per milestone (`<slug>-m2.md`).
 
 ## Users and tasks
 | User | Task | Frequency |

@@ -85,7 +85,7 @@ test('events: spawn → doing; Handoff blocked; done is built; every gate PASS a
   ts.onSpawn(team, { agent: DEV, ticket: 'CART-T1' });
   ts.onHandoff(team, { agent: DEV, ticket: 'CART-T1', status: 'done' });
   ts.onHandoff(team, { agent: SEC, story: 'CART', status: 'done', verdict: 'PASS' });
-  assert.equal(load(team).tickets[0].status, 'doing', 'the reviewer PASS was at round 0, this is round 1');
+  assert.equal(load(team).tickets[0].status, 'doing', 'the reviewer PASS was at round 0, this is round 1: the fix diff is unreviewed');
   const out = ts.onHandoff(team, { agent: REV, story: 'CART', status: 'done', verdict: 'PASS' }, Date.parse('2026-12-08T10:00:00Z'));
   assert.ok(out.includes('CART-T1 doing → done') && out.includes('CART done'));
   const done = load(team);

@@ -7,7 +7,7 @@ argument-hint: "[days 7-30, default 14] [--project <name part>] [--exclude-proje
 
 Retrospect: $ARGUMENTS
 
-Load `technical-team:run-kit` and run this per its §2 *Running a pipeline*. No item, no edits to the plugin; one retrospector spawn.
+Load `technical-team:run-kit` and run this per its §2 *Running a pipeline*. No story, no edits to the plugin; one retrospector spawn.
 
 ## When to use
 

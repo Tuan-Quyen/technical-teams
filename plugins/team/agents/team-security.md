@@ -31,11 +31,12 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 
 ## Done when
 
-- Every boundary in scope was checked against its classes; scanner output is in the Handoff; a verdict PASS / FAIL.
+- Every boundary in scope was checked against its classes; scanner output is in the Handoff.
+- The Handoff has `- Verdict: PASS` (no open blocking finding), `- Verdict: FAIL`, or `- Verdict: PASS (not run: <checks>)` when a scanner or class could not be checked; the hook reads it, the orchestrator records your findings in the story.
 
 ## Stop and report
 
-- A scanner that needs an install → name it as not run.
+- A scanner that needs an install → name it as not run (at best `PASS (not run: …)`, never a clean PASS).
 
 ## Writes
 

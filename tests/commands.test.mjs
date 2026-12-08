@@ -39,10 +39,10 @@ const REPO_URL = 'https://github.com/Tuan-Quyen/technical-teams';
 
 // The .team/ layout documented in the README; `<slug>` and `NNNN-<…>` are placeholders.
 const LAYOUT = [
-  /^\.team\/?$/, /^\.team\/STATE\.md$/, /^\.team\/\.last-commit$/, /^\.team\/items\/(<slug>\.json|\*\.json)?$/, /^\.team\/ISSUES\.md$/, /^\.team\/test-env\.md$/, /^\.team\/retrospect\/(<YYYY-MM-DD>\/((retrospect\.md|changes\.md|evidence\/?|drafts\/.*))?|\.gitignore)?$/, /^\.team\/TASKS\.md$/, /^\.team\/PRODUCT\.md$/, /^\.team\/ARCHITECTURE\.md$/,
+  /^\.team\/?$/, /^\.team\/\.last-commit$/, /^\.team\/items\/$/, /^\.team\/stories\/(<KEY>\.json|\*\.json)?$/, /^\.team\/backlog\.json$/, /^\.team\/ISSUES\.md$/, /^\.team\/test-env\.md$/, /^\.team\/retrospect\/(<YYYY-MM-DD>\/((retrospect\.md|changes\.md|evidence\/?|drafts\/.*))?|\.gitignore)?$/, /^\.team\/TASKS\.md$/, /^\.team\/PRODUCT\.md$/, /^\.team\/ARCHITECTURE\.md$/,
   /^\.team\/requirements\/(<slug>\.md)?$/, /^\.team\/system-design\/(<slug>\.md)?$/,
   /^\.team\/frontend-design\/(DESIGN\.md|<slug>\.md)?$/, /^\.team\/adr\/(NNNN-<[a-z-]+>\.md)?$/,
-  /^\.team\/reports\/<slug>\/((qa|review|security|debug)\.md)?$/, /^\.team\/docs\/.*$/, /^\.team\/archive\/(<slug>\/)?$/,
+  /^\.team\/reports\/<slug>\/((qa|review|security|debug)\.md)?$/, /^\.team\/docs\/.*$/, /^\.team\/archive\/(<slug>\/|<sprint>\.jsonl|v1\/)?$/,
 ];
 
 test('command, agent and skill sets are exactly the documented ones', () => {
@@ -147,19 +147,19 @@ test('every skill file stays under 150 lines; longer content goes to a reference
   }
 });
 
-test('item state belongs to the orchestrating session, with or without the orchestrator; STATE.md is generated', () => {
+test('the board: stories and backlog are the truth, the views are generated, statuses are the hooks\'', () => {
   const kit = read('skills/run-kit/SKILL.md');
   assert.match(kit, /^### Orchestrating without the orchestrator$/m, 'run-kit covers direct orchestration');
   assert.match(frontmatter('skills/run-kit/SKILL.md'), /spawning team agents yourself/, 'run-kit loads for direct orchestration');
-  assert.match(kit, /Spawned agents never write item state \(specialist-rules\)/);
-  assert.match(read('agents/team-orchestrator.md'), /You write only `\.team\/items\/`/, 'the orchestrator writes the item JSON');
-  assert.match(read('skills/run-kit/references/workspace.md'), /\| `STATE\.md` — open items, resume point \| view, generated from `items\/` \| nobody writes it \|/);
-  for (const a of WORKERS) assert.doesNotMatch(read(`agents/${a}.md`), /write[^\n]*`?\.team\/(STATE\.md|items)/i, `${a}: never writes item state`);
-});
-
-test('TASKS.md belongs to pm alone', () => {
-  for (const f of DOCS) assert.doesNotMatch(read(f), /Status column|orchestrator \(Status\)/, `${f}: only pm writes TASKS.md`);
-  assert.doesNotMatch(read('agents/team-orchestrator.md'), /You write only[^\n]*TASKS/, 'orchestrator does not write TASKS.md');
+  assert.match(kit, /Spawned agents never write run state or statuses \(specialist-rules\)/);
+  assert.match(kit, /Story: <KEY>[^\n]*Ticket: <<KEY>-T<n>/, 'the brief carries the lines the hooks read');
+  assert.match(read('agents/team-orchestrator.md'), /You write only `\.team\/stories\/<KEY>\.json` plan fields/);
+  assert.match(read('skills/run-kit/references/workspace.md'), /\| `TASKS\.md`, `ISSUES\.md` \| views, generated on every board write \| nobody: a write is refused \|/);
+  assert.match(read('skills/specialist-rules/SKILL.md'), /- Verdict: PASS \| FAIL \| PASS \(not run: <checks>\)/, 'gates end with the line the hook reads');
+  for (const f of DOCS) {
+    assert.doesNotMatch(read(f), /\.team\/STATE\.md|team-state\.mjs (audit|tickets)|standup tidy|Est \(d\)/, `${f}: no 0.43 board`);
+    assert.doesNotMatch(read(f), /write[^\n]*`?(\.team\/)?(TASKS|ISSUES)\.md`?[^\n]*(row|section|column)/i, `${f}: nobody writes a view`);
+  }
 });
 
 test('every referenced agent, skill and plugin file exists', () => {

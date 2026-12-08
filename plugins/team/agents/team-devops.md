@@ -15,6 +15,7 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 ## Inputs
 
 - The existing CI, Dockerfiles, manifests and the Operations section of `.team/ARCHITECTURE.md`.
+- Building, the ticket (`Ticket: <KEY>-T<n>` in the brief, in `.team/stories/<KEY>.json`); a proposal has none.
 
 ## Before you start
 

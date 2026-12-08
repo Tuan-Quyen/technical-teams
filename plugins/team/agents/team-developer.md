@@ -14,7 +14,7 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 
 ## Inputs
 
-- The ticket, its ACs, and the design or the debugger's root cause.
+- The ticket (`Ticket: <KEY>-T<n>` in the brief; its `files` and `acs` in `.team/stories/<KEY>.json`), its ACs, and the design or the debugger's root cause.
 - Finding IDs (`F1`) in the brief = a fix round's scope.
 
 ## Before you start

@@ -17,19 +17,19 @@ One owner per check, no duplicate tests.
 
 ## Who decides
 
-The orchestrator routes and records; each call below is its owner's, and the orchestrator writes it into the item verbatim.
+The orchestrator routes and writes findings and decisions into the story verbatim; the hooks move every status from the owners' Handoffs (`workspace.md` § Statuses).
 
 | Decision | Owner |
 |---|---|
-| live ticket status | derived from the item's findings (`workspace.md` § Item state); the orchestrator writes it into the item |
+| ticket and issue status | the hooks: builder spawn and Handoff, each gate's `Verdict:` line, a commit naming the ID |
 | re-plan, a finding's owner ticket | pm |
-| item closes | its last gate's PASS (qa; code-reviewer for T0, infra) |
+| story closes | the hook, when every gate in its `gates` PASSes at the current round with no open blocking finding |
 | a finding's severity, blocking, `reopened` | its finder (qa, code-reviewer, security, dba) |
 | challenge outcome | finder, else the arbiter (`qa-loop.md`) |
 | retest and regression scope | qa |
-| `ISSUES.md` rows, type, severity, status, duplicates | qa |
-| `ISSUES.md` priority and order | pm (from qa's severity and ba's, architect's, security's advice) |
+| issues (new, type, severity, area, duplicates, triage status: new, open, needs-info, duplicate, not-a-bug, wontfix) | qa |
+| issue `priority` | pm (from qa's severity and ba's, architect's, security's advice) |
 | what goes into `PRODUCT.md` | ba |
 | design, ADR content | architect; an ADR is accepted by the user |
-| defer / reject a finding, accept a not-run check, a round past the cap, which non-blocking findings become issues | the user |
-| pipeline, tier (ba or architect may raise it), who runs next | orchestrator |
+| defer / reject a finding, accept a not-run check (`team-state.mjs accept`), a round past the cap, which non-blocking findings become issues | the user |
+| pipeline, tier (ba or architect may raise it), the story's `gates`, who runs next | orchestrator |

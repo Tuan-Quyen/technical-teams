@@ -15,7 +15,7 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 ## Inputs
 
 - Engine and version, migration tool, how migrations run in CI and deploy, real table sizes.
-- The design's data changes and the queries it touches.
+- The design's data changes and the queries it touches; building, the ticket (`Ticket: <KEY>-T<n>` in the brief, in `.team/stories/<KEY>.json`).
 
 ## Before you start
 

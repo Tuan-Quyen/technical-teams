@@ -166,6 +166,9 @@ test('subagent-stop: builder blocked / done, then the gate verdict closes the ti
   stopAs('technical-team:team-code-reviewer', 'Story: CART\nReview the diff', '### Handoff\n- Status: done\n- Verdict: FAIL\n- Evidence: F1');
   assert.equal(readStory(d).tickets[0].status, 'doing');
   stopAs(dev, brief, '### Handoff\n- Status: done\n- Evidence: npm test 6/6');
+  stopAs('technical-team:team-code-reviewer', 'Story: CART', '### Handoff\n- Status: done\n- Verdict: PASS (not run: e2e)\n- Evidence: x');
+  assert.equal(readStory(d).tickets[0].status, 'doing', 'PASS (not run) is not a PASS');
+  assert.equal(readStory(d).verdicts['code-reviewer'].v, 'FAIL');
   stopAs('technical-team:team-code-reviewer', 'Story: CART\nReview the diff', '### Handoff\n- Status: done\n- Verdict: PASS\n- Evidence: clean');
   const s = readStory(d);
   assert.deepEqual([s.tickets[0].status, s.issues[0].status, s.status], ['done', 'fixed', 'done']);

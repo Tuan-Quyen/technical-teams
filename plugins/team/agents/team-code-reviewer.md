@@ -34,6 +34,7 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 
 ## Done when
 
+- The Handoff has `- Verdict: PASS` (no open blocking finding), `- Verdict: FAIL`, or `- Verdict: PASS (not run: <checks>)` when a check could not run; the hook reads it, the orchestrator records your findings in the story.
 - Every known finding is `fixed` or `failing`.
 - The build, lint and test summary lines are cited.
 - Each blocking finding has a test or repro.
