@@ -136,6 +136,17 @@ test('drop: the user ends a story with nothing to fix; tickets dropped, issues c
   assert.doesNotMatch(fs.readFileSync(path.join(team, 'TASKS.md'), 'utf8'), /\| \[[A-Z-]+\] I3 \|.*\| doing \|/, 'not running any more');
 });
 
+test('accept: the user\'s PASS for a not-run gate closes the story and re-renders TASKS.md', () => {
+  const team = tmpTeam();
+  ts.writeStory(team, story({ status: 'doing', gates: ['code-reviewer', 'qa'], tickets: [tk({ status: 'doing', built: true })],
+    verdicts: { 'code-reviewer': { v: 'PASS', round: 0 } } }));
+  ts.renderTeam(team);
+  assert.match(fs.readFileSync(path.join(team, 'TASKS.md'), 'utf8'), /CART/, 'running before accept');
+  assert.deepEqual(ts.acceptGate(team, 'CART', 'qa'), ['CART qa PASS at round 0', 'CART-T1 doing → done', 'CART done']);
+  assert.equal(load(team).status, 'done');
+  assert.deepEqual(ts.driftTeam(team, { commits: [] }).filter((d) => d.kind === 'view-stale'), [], 'the view matches the board');
+});
+
 test('from-issue makes a one-ticket story; close-sprint archives done work (or deletes it) and opens the next sprint', () => {
   const team = tmpTeam({ v: 2, nextIssue: 5, sprint: { current: { id: 'S1' }, next: { id: 'S2' } },
     issues: [{ id: 'I3', title: 'Total wrong', type: 'bug', status: 'open', area: 'CART' }, { id: 'I4', title: 'Dup', type: 'bug', status: 'duplicate' }] });

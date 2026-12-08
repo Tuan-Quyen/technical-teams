@@ -92,13 +92,13 @@ test('blocks: an As a step table of modes; every "<block> (as a step: <mode>)" a
   }
   let uses = 0;
   for (const f of md('commands')) {
-    for (const m of read(`commands/${f}`).matchAll(/`([\w-]+)` \(as a step: ([\w-]+)\)/g)) {
+    for (const m of read(`commands/${f}`).matchAll(/Skill `technical-team:([\w-]+)` \(as a step: ([\w-]+)\)/g)) {
       uses++;
       assert.ok(BLOCKS.includes(m[1]), `${f}: ${m[1]} is not a block`);
       assert.ok(modes[m[1]].includes(m[2]), `${f}: ${m[1]} has no mode ${m[2]}`);
     }
   }
   assert.ok(uses >= 10, 'parents compose blocks');
-  for (const p of ['feature', 'new']) assert.match(read(`commands/${p}.md`), /`review` \(as a step: gate\)|`feature\.md`/, `${p}: composes review`);
+  for (const p of ['feature', 'new']) assert.match(read(`commands/${p}.md`), /Skill `technical-team:review` \(as a step: gate\)/, `${p}: composes review`);
   assert.match(read('skills/run-kit/SKILL.md'), /\*\*Composing commands\*\*/, 'run-kit §2 holds the composition rule');
 });
