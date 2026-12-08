@@ -148,7 +148,11 @@ test('pre-agent: a builder spawned with a Ticket line moves it doing and its iss
   const s = readStory(d);
   assert.deepEqual([s.tickets[0].status, s.issues[0].status, s.status], ['doing', 'in-progress', 'doing']);
   assert.match(fs.readFileSync(path.join(d, '.team', 'TASKS.md'), 'utf8'), /\| CART-T1 \| Round the discount \| developer \| doing \|/);
-  assert.match(spawn(dev, 'Ticket: CART-T9').hookSpecificOutput.additionalContext, /not a ticket/);
+  assert.equal(decision(spawn(dev, 'Ticket: CART-T9')), 'deny', 'a ticket not in its story');
+  assert.match(spawn(dev, 'Ticket: CART-T9').hookSpecificOutput.permissionDecisionReason, /not a ticket/);
+  assert.match(spawn(dev, 'Ticket: NOPE-T1').hookSpecificOutput.permissionDecisionReason, /no \.team\/stories\/NOPE\.json/);
+  fs.writeFileSync(path.join(d, '.team', 'stories', 'BAD.json'), '{"v":2,"key":"BAD"');
+  assert.match(spawn(dev, 'Ticket: BAD-T1').hookSpecificOutput.permissionDecisionReason, /BAD\.json is invalid/);
 });
 
 test('pre-agent: a builder spawn for a story with no contract.accept is denied; the ticket stays todo', () => {

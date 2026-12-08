@@ -412,10 +412,16 @@ export function dropStory(team, key, as, now = Date.now()) {
 // Before a builder's spawn: its story needs a contract (the acceptance tests the build must pass). null = go.
 export function spawnBlock(team, ticket) {
   const key = storyKeyOf(ticket);
-  const s = key && loadStory(team, key);
-  if (!s) return null;
+  if (!key) return null;
+  const f = storyPath(team, key);
+  if (!existsSync(f)) return `${ticket}: no .team/stories/${key}.json — create the story and its ticket (status todo) before a builder's spawn`;
+  const raw = readJson(f);
+  const errs = raw ? validateStory(raw, f) : ['not valid JSON'];
+  if (errs.length) return `.team/stories/${key}.json is invalid (${errs.slice(0, 3).join('; ')}): fix it before a builder's spawn`;
+  const s = raw;
   const t = arr(s.tickets).find((x) => x.id === ticket);
-  if (t?.status === 'dropped') return `${ticket} was dropped by the user: open a new issue (and story) for new work`;
+  if (!t) return `${ticket}: not a ticket of .team/stories/${key}.json — add it there (status todo) before a builder's spawn`;
+  if (t.status === 'dropped') return `${ticket} was dropped by the user: open a new issue (and story) for new work`;
   if (storyStatus(s) === 'done') return null;
   if (!arr(s.contract?.accept).length) return `.team/stories/${key}.json has no contract.accept: write the contract (scope; accept = the behaviour the user sees, checked by a test; out) before a builder's spawn`;
   return null;
