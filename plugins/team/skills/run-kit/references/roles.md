@@ -21,7 +21,7 @@ The orchestrator routes and writes findings and decisions into the story verbati
 
 | Decision | Owner |
 |---|---|
-| ticket and issue status | the hooks: builder spawn and Handoff, each gate's `Verdict:` line, a commit naming the ID |
+| ticket and issue status | the hooks: builder spawn and Handoff, each gate's `Verdict:` line |
 | re-plan, a finding's owner ticket | pm |
 | story closes | the hook, when every gate in its `gates` PASSes at the current round with no open blocking finding |
 | a bug with nothing to fix (no repro, wrong premise) | the debugger shows it; the user drops the story (`team-state.mjs drop`) |

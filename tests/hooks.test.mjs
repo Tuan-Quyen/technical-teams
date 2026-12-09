@@ -97,14 +97,14 @@ const putStory = (d, s) => { const f = path.join(d, '.team', 'stories', `${s.key
 const readStory = (d, k = 'CART') => JSON.parse(fs.readFileSync(path.join(d, '.team', 'stories', `${k}.json`), 'utf8'));
 const decision = (r) => r?.hookSpecificOutput?.permissionDecision;
 
-test('hooks.json wires pre-shell, pre-handback, pre-write, pre-agent, post-write, post-bash, subagent-stop and session-start', () => {
+test('hooks.json wires pre-shell, pre-handback, pre-write, pre-agent, post-write, subagent-stop and session-start', () => {
   const h = JSON.parse(fs.readFileSync(path.join(ROOT, 'hooks/hooks.json'), 'utf8')).hooks;
   const pre = Object.fromEntries(h.PreToolUse.map((e) => [e.hooks[0].command.match(/guard\.mjs" (\S+)$/)[1], e.matcher]));
   assert.match(pre['pre-write'], /Write\|Edit\|MultiEdit/);
   assert.equal(pre['pre-agent'], '^(Agent|Task)$');
   const post = Object.fromEntries(h.PostToolUse.map((e) => [e.hooks[0].command.match(/guard\.mjs" (\S+)$/)[1], e.matcher]));
   assert.match(post['post-write'], /Write\|Edit/);
-  assert.equal(post['post-bash'], '^Bash$');
+  assert.equal(post['post-bash'], undefined, 'no hook after a shell command: a commit moves nothing');
   assert.match(h.SessionStart[0].hooks[0].command, /guard\.mjs" session-start$/);
 });
 
@@ -274,7 +274,7 @@ test('post-write: a board write regenerates TASKS.md and ISSUES.md and tells pla
   assert.equal(run('post-write', { cwd: d, tool_input: { file_path: path.join(d, 'src', 'a.js') } }), null, 'other files untouched');
 });
 
-test('post-bash after git commit and session-start: a subject naming an issue fixes it, a ticket gets its commit; once', () => {
+test('session-start: a commit moves nothing and leaves no file; an open issue it names is drift; an old workspace is told to migrate', () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-commit-'));
   made.push(d);
   gitIn(d, 'init', '-q');
@@ -286,18 +286,13 @@ test('post-bash after git commit and session-start: a subject naming an issue fi
     { id: 'I3', title: 'Total wrong', type: 'bug', status: 'open' }, { id: 'I30', title: 'Other', type: 'bug', status: 'open' }] }));
   putStory(d, story());
   assert.equal(run('session-start', { cwd: d }), null, 'no commit names anything');
+  gitIn(d, 'add', '-A'); gitIn(d, 'commit', '-qm', 'board');
   fs.writeFileSync(path.join(d, 'a.js'), '2\n');
   gitIn(d, 'commit', '-qam', 'fix(cart): first line (I3, CART-T1)');
-  const hash = gitIn(d, 'rev-parse', '--short', 'HEAD').stdout.trim();
-  assert.equal(run('post-bash', { cwd: d, tool_input: { command: 'git status' } }), null, 'only after git commit');
-  const r = run('post-bash', { cwd: d, tool_input: { command: 'git commit -am x' } });
-  assert.match(r.systemMessage, new RegExp(`I3 fixed by ${hash}`));
-  assert.equal(readStory(d).tickets[0].commit, hash);
-  assert.match(fs.readFileSync(path.join(d, '.team', 'ISSUES.md'), 'utf8'), new RegExp(`\\| I3 \\|[^\\n]*\\| fixed ${hash} \\|`));
-  fs.writeFileSync(path.join(d, 'a.js'), '3\n');
-  gitIn(d, 'commit', '-qam', 'fix: I30 outside Claude');
-  assert.match(run('session-start', { cwd: d }).systemMessage, /I30 fixed by/, 'session start catches commits made elsewhere');
-  assert.equal(run('session-start', { cwd: d }), null, 'scanned once: the last hash is kept in .team/.last-commit');
+  assert.equal(run('post-bash', { cwd: d, tool_input: { command: 'git commit -am x' } }), null, 'no hook after git commit');
+  assert.match(run('session-start', { cwd: d }).systemMessage, /issue-open-committed — I3 open/, 'a commit naming an open issue is reported, not believed');
+  assert.equal(gitIn(d, 'status', '--porcelain').stdout, '', 'the tree is clean after a commit: no .last-commit, no hash on the board');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(d, '.team', 'backlog.json'), 'utf8')).issues[0].status, 'open');
   fs.mkdirSync(path.join(d, '.team', 'items'));
   assert.match(run('session-start', { cwd: d }).systemMessage, /≤0\.43 workspace/);
 });

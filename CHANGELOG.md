@@ -2,6 +2,20 @@
 
 Format: each release lists **Breaking**, **Deprecated**, **Removed**, **Migration** when they apply. Public names and paths are pinned in `tests/contract.json`.
 
+## 0.46.0 — 2026-12-10 (a commit moves nothing on the board)
+
+In a project that tracks `.team/`, the tree was dirty after every commit: the hook wrote `.team/.last-commit` and the new hash into the story once the commit existed, so each commit needed another one (seen on PromptStore, `DEPLOY-T1` / `DEPLOY-T2`). After a squash merge the stored hash is on no branch. And a commit subject that names an ID is a claim, not evidence: `wip I12` or `revert I12` set `I12` to `fixed` with no test and no gate.
+
+### Breaking
+
+- **A commit moves nothing.** The PostToolUse `Bash` hook after `git commit` and the SessionStart commit scan are gone (`onCommits`, `newCommits`, `scanCommits`). A commit naming an issue no longer sets it `fixed`; an issue fixed outside a pipeline stays open until a gate passes it or the user drops it.
+- **No `commit` on tickets and issues**: the hook no longer writes it, and it is out of `ISSUES.md`, the archive lines and `migrate`. `.team/.last-commit` is no longer written. The hash of a ticket or issue is `git log --grep=<ID>`.
+- Drift kind `unknown-hash` is gone; `driftTeam()` takes `{ commits }` only.
+
+### Changed
+
+- SessionStart prints stalled tickets, drift and a ≤0.43 workspace to migrate. The read-only drift `issue-open-committed` (an open issue a commit subject names) stays as the hint to run it through a pipeline.
+
 ## 0.45.2 — 2026-12-08 (`run` runs the command it picks; blocks run as written)
 
 Transcripts of `/technical-team:run` (0.20–0.41.1, ~20 sessions) show the lead almost never Read `team-orchestrator.md` or `commands/*.md`: it loaded run-kit and ran pipelines from the §2 summary table, so blocks such as `triage`, `review` and `test` never ran their own steps. Two dogfood runs on `example/pomodoro-timer` checked the fix.

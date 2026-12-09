@@ -1,5 +1,5 @@
 {
-  "description": "technical-team guards and board: specialists never commit or push, reports carry the Handoff block, no temporary data patch is left; the board (.team/stories/*.json, backlog.json) is written with Write/Edit only, statuses are moved by hooks (a builder spawn → doing, a Handoff → blocked or built, a gate verdict → done or doing, a commit naming a ticket or issue), TASKS.md and ISSUES.md are regenerated; session start reports stalled tickets and drift. Warnings, and refusals only for board writes that break its rules.",
+  "description": "technical-team guards and board: specialists never commit or push, reports carry the Handoff block, no temporary data patch is left; the board (.team/stories/*.json, backlog.json) is written with Write/Edit only, statuses are moved by hooks (a builder spawn → doing, a Handoff → blocked or built, a gate verdict → done or doing), TASKS.md and ISSUES.md are regenerated; session start reports stalled tickets and drift. Warnings, and refusals only for board writes that break its rules.",
   "hooks": {
     "PreToolUse": [
       { "matcher": "Bash|PowerShell", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs\" pre-shell", "timeout": 10 }] },
@@ -8,8 +8,7 @@
       { "matcher": "^(Agent|Task)$", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs\" pre-agent", "timeout": 10 }] }
     ],
     "PostToolUse": [
-      { "matcher": "Write|Edit|MultiEdit", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs\" post-write", "timeout": 15 }] },
-      { "matcher": "^Bash$", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs\" post-bash", "timeout": 15 }] }
+      { "matcher": "Write|Edit|MultiEdit", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs\" post-write", "timeout": 15 }] }
     ],
     "SubagentStop": [
       { "matcher": "^technical-team:team-", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs\" subagent-stop", "timeout": 15 }] }

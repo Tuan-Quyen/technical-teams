@@ -115,7 +115,7 @@ Mọi pipeline chạy một đường duy nhất: session điều phối spawn t
 | `team-writer` | README, API docs, CHANGELOG, runbook | docs sản phẩm, `.team/docs/**` | 🩵 ✍️ |
 | `team-retrospector` | retro + audit chính team: theo skill `retrospect`: transcript local (`retro-miner.mjs`), `.team/`, git, định nghĩa agent; đối chiếu từng tín hiệu với file của plugin, đề xuất sửa kèm evidence; không sửa plugin | `retrospect/<YYYY-MM-DD>/` | 🟪 🔭 |
 
-Quy tắc chung + mẫu `### Handoff` của 13 agent chuyên môn nằm ở **một chỗ**: skill `specialist-rules`, mỗi agent preload qua `skills:` trong frontmatter. Ba quy tắc được **hook** cưỡng chế (`hooks/hooks.json`, chỉ áp cho subagent `technical-team:team-*`, không chạm session của bạn hay orchestrator): specialist không được `git commit`/`git push`, báo cáo thiếu `### Handoff` (Status + Evidence) bị trả lại, và không được bàn giao khi cây làm việc còn dòng patch data tạm (marker `TEAM-TEMP-PATCH`, xem `test-process/references/data-patching.md`). Board do hook ghi: spawn developer kèm `Ticket:` → `doing`; Handoff `blocked` → `blocked`; dòng `- Verdict:` của gate → khi mọi gate PASS thì ticket `done`, issue `fixed`; diff của builder → thêm gate theo trigger; commit nhắc `CART-T2`/`I3` → ghi hash, issue mở thành `fixed`. Ghi tay trạng thái, ghi `TASKS.md`/`ISSUES.md` hay ghi board bằng shell đều bị chặn. Lúc mở phiên, hook báo ticket treo quá 24 giờ và chỗ board lệch. Luật chung của mọi pipeline (luồng, trigger, task list, không commit/push) nằm **một chỗ**: run-kit §2.
+Quy tắc chung + mẫu `### Handoff` của 13 agent chuyên môn nằm ở **một chỗ**: skill `specialist-rules`, mỗi agent preload qua `skills:` trong frontmatter. Ba quy tắc được **hook** cưỡng chế (`hooks/hooks.json`, chỉ áp cho subagent `technical-team:team-*`, không chạm session của bạn hay orchestrator): specialist không được `git commit`/`git push`, báo cáo thiếu `### Handoff` (Status + Evidence) bị trả lại, và không được bàn giao khi cây làm việc còn dòng patch data tạm (marker `TEAM-TEMP-PATCH`, xem `test-process/references/data-patching.md`). Board do hook ghi: spawn developer kèm `Ticket:` → `doing`; Handoff `blocked` → `blocked`; dòng `- Verdict:` của gate → khi mọi gate PASS thì ticket `done`, issue `fixed`; diff của builder → thêm gate theo trigger. Ghi tay trạng thái, ghi `TASKS.md`/`ISSUES.md` hay ghi board bằng shell đều bị chặn. Lúc mở phiên, hook báo ticket treo quá 24 giờ và chỗ board lệch. Luật chung của mọi pipeline (luồng, trigger, task list, không commit/push) nằm **một chỗ**: run-kit §2.
 
 ## Màu agent
 
@@ -215,8 +215,8 @@ Test và validate nằm ngoài plugin, ở `tests/` của repo (Node ≥ 21):
 
 | Test | Kiểm |
 |---|---|
-| `tests/team-state.test.mjs` | schema story/backlog, luật ghi (`checkWrite`: trạng thái là của hook), sự kiện spawn/Handoff/verdict/commit, view `TASKS.md`/`ISSUES.md`, `from-issue`, `close-sprint`, `report`, drift, `migrate` từ ≤0.43 |
-| `tests/hooks.test.mjs` | chặn commit/push của specialist, Handoff bắt buộc, không còn patch data tạm, chặn ghi tay view và trạng thái (Write/Edit và shell), spawn → `doing`, Handoff/verdict → `blocked`/`done`, commit nhắc `I<n>` → `fixed` (sau commit, lúc mở phiên) |
+| `tests/team-state.test.mjs` | schema story/backlog, luật ghi (`checkWrite`: trạng thái là của hook), sự kiện spawn/Handoff/verdict, view `TASKS.md`/`ISSUES.md`, `from-issue`, `close-sprint`, `report`, drift, `migrate` từ ≤0.43 |
+| `tests/hooks.test.mjs` | chặn commit/push của specialist, Handoff bắt buộc, không còn patch data tạm, chặn ghi tay view và trạng thái (Write/Edit và shell), spawn → `doing`, Handoff/verdict → `blocked`/`done` |
 | `tests/retrospect.test.mjs` | `skills/retrospect/scripts/retro-miner.mjs` trên transcript giả: lọc phiên plugin/probe, cửa sổ ngày, usage, work inventory, correction, health (Status/Next, StructuredOutput), guard, evidence ref đúng dòng, `--show`, che secret |
 | `tests/structure.test.mjs` | khung section của từng loại file: agent, command, skill, reference (CLAUDE.md § Document format) |
 | `tests/contract.test.mjs` | tên lệnh, agent, đường dẫn `.team/` công khai (`tests/contract.json`) |
@@ -236,7 +236,7 @@ technical-team/
     ├── .claude-plugin/plugin.json
     ├── agents/          team-orchestrator + 13 agent
     ├── commands/        run + triage + standup + retrospect + 7 pipeline
-    ├── hooks/           guard.mjs: commit/push, Handoff, chặn ghi tay board, trạng thái theo sự kiện (spawn, Handoff, verdict, commit)
+    ├── hooks/           guard.mjs: commit/push, Handoff, chặn ghi tay board, trạng thái theo sự kiện (spawn, Handoff, verdict)
     ├── tools/           team-state.mjs (schema story/backlog, state machine, view, report, drift, close-sprint, migrate) — dùng chung (hook, orchestrator, tests)
     ├── templates/       core · requirements · design · adr
     └── skills/          run-kit · specialist-rules · plan · test-process · retrospect
