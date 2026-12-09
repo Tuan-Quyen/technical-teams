@@ -14,8 +14,7 @@
 //                  a builder's done → its diff adds gates to the story (team-state.mjs triggersFrom)
 //   post-write     PostToolUse Write|Edit|MultiEdit (any session): a board write → TASKS.md and ISSUES.md regenerated, plan
 //                  rules and drift told to the writer (never a block)
-//   post-bash      PostToolUse Bash after `git commit` → a subject naming a ticket sets its commit, naming an issue → fixed
-//   session-start  SessionStart → the same for commits made elsewhere, stalled tickets, drift, a ≤0.43 workspace to migrate
+//   session-start  SessionStart → stalled tickets, drift, a ≤0.43 workspace to migrate
 // Exit 0 with no output = no opinion. Any internal error also exits 0: a broken guard must not block work.
 import { readFileSync, statSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -281,28 +280,23 @@ if (mode === 'post-write') {
         const s = JSON.parse(readFileSync(filePath, 'utf8'));
         lines.push(...ts.planProblems(s).map((p) => `${p.ticket} ${p.rule}: ${p.detail}`));
       }
-      lines.push(...ts.driftTeam(bm[1], { commits: [], hasCommit: () => true }).filter((p) => p.kind !== 'view-stale').map((p) => `${p.file} ${p.kind} — ${p.text}`));
+      lines.push(...ts.driftTeam(bm[1], { commits: [] }).filter((p) => p.kind !== 'view-stale').map((p) => `${p.file} ${p.kind} — ${p.text}`));
     } catch { /* views and warnings only */ }
     tell('PostToolUse', lines);
   }
 }
 
-// ---- a commit naming a ticket or an issue: after `git commit` in Claude, and at session start for the rest ----
-async function commitScan(event) {
+// ---- session start: stalled tickets, drift, an old workspace ----
+if (mode === 'session-start') {
   const team = teamDir();
-  if (!team) return;
-  try {
-    const ts = await board();
-    const lines = ts.scanCommits(team);
-    if (event === 'SessionStart') {
-      const b = ts.readBoard(team);
-      lines.push(...ts.stalled(b).map((x) => `${x.ticket} stalled: doing, its story untouched ${x.hours}h`));
+  if (team) {
+    try {
+      const ts = await board();
+      const lines = ts.stalled(ts.readBoard(team)).map((x) => `${x.ticket} stalled: doing, its story untouched ${x.hours}h`);
       lines.push(...ts.driftTeam(team).map((p) => `${p.file} ${p.kind} — ${p.text}`));
       if (existsSync(`${team}/items`) || existsSync(`${team}/STATE.md`)) lines.push(`a ≤0.43 workspace (items/, STATE.md): node \${CLAUDE_PLUGIN_ROOT}/tools/team-state.mjs migrate .team, then --write on the user's OK`);
-    }
-    if (lines.length) out({ systemMessage: `technical-team: ${lines.slice(0, 5).join(' · ')}${lines.length > 5 ? ` (+${lines.length - 5})` : ''}`, hookSpecificOutput: { hookEventName: event, additionalContext: `technical-team board:\n${lines.join('\n')}` } });
-  } catch { /* never block */ }
+      if (lines.length) out({ systemMessage: `technical-team: ${lines.slice(0, 5).join(' · ')}${lines.length > 5 ? ` (+${lines.length - 5})` : ''}`, hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: `technical-team board:\n${lines.join('\n')}` } });
+    } catch { /* never block */ }
+  }
 }
-if (mode === 'post-bash' && /\bgit\b[^\n|;&]*\bcommit\b/.test(String(input.tool_input?.command || ''))) await commitScan('PostToolUse');
-if (mode === 'session-start') await commitScan('SessionStart');
 process.exit(0);

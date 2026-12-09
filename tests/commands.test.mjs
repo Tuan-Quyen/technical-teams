@@ -39,7 +39,7 @@ const REPO_URL = 'https://github.com/Tuan-Quyen/technical-teams';
 
 // The .team/ layout documented in the README; `<slug>` and `NNNN-<…>` are placeholders.
 const LAYOUT = [
-  /^\.team\/?$/, /^\.team\/\.last-commit$/, /^\.team\/items\/$/, /^\.team\/stories\/(<KEY>\.json|\*\.json)?$/, /^\.team\/backlog\.json$/, /^\.team\/ISSUES\.md$/, /^\.team\/test-env\.md$/, /^\.team\/retrospect\/(<YYYY-MM-DD>\/((retrospect\.md|changes\.md|evidence\/?|drafts\/.*))?|\.gitignore)?$/, /^\.team\/TASKS\.md$/, /^\.team\/PRODUCT\.md$/, /^\.team\/ARCHITECTURE\.md$/,
+  /^\.team\/?$/, /^\.team\/items\/$/, /^\.team\/stories\/(<KEY>\.json|\*\.json)?$/, /^\.team\/backlog\.json$/, /^\.team\/ISSUES\.md$/, /^\.team\/test-env\.md$/, /^\.team\/retrospect\/(<YYYY-MM-DD>\/((retrospect\.md|changes\.md|evidence\/?|drafts\/.*))?|\.gitignore)?$/, /^\.team\/TASKS\.md$/, /^\.team\/PRODUCT\.md$/, /^\.team\/ARCHITECTURE\.md$/,
   /^\.team\/requirements\/(<slug>\.md)?$/, /^\.team\/system-design\/(<slug>\.md)?$/,
   /^\.team\/frontend-design\/(DESIGN\.md|<slug>\.md)?$/, /^\.team\/adr\/(NNNN-<[a-z-]+>\.md)?$/,
   /^\.team\/team\.json$/, /^\.team\/docs\/.*$/, /^\.team\/archive\/(<slug>\/|<sprint>\.jsonl|v1\/)?$/,

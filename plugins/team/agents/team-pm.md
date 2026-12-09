@@ -49,6 +49,6 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 
 ## Never
 
-- Write a `status`, `closed`, `commit` or verdict, `TASKS.md` or `ISSUES.md` (generated views), or a status report.
+- Write a `status`, `closed` or verdict, `TASKS.md` or `ISSUES.md` (generated views), or a status report.
 - Change requirements or design.
 - Invent progress or a risk without a source (a handoff, a story, an issue, a brief).

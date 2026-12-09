@@ -48,7 +48,7 @@ test('story status is derived from its tickets', () => {
   assert.equal(st('done', 'done'), 'done');
 });
 
-test('checkWrite: statuses, verdicts, closed and commit are the hooks\'; plan fields and triage statuses are the writer\'s', () => {
+test('checkWrite: statuses, verdicts and closed are the hooks\'; plan fields and triage statuses are the writer\'s', () => {
   const b = story();
   const w = (fn) => { const a = structuredClone(b); fn(a); return ts.checkWrite(b, a).join('\n'); };
   assert.equal(w((a) => { a.next = 'Build CART-T1'; a.tickets.push(tk({ id: 'CART-T2' })); a.round = 1; }), '');
@@ -58,7 +58,7 @@ test('checkWrite: statuses, verdicts, closed and commit are the hooks\'; plan fi
   assert.match(w((a) => { a.tickets.push(tk({ id: 'CART-T2', status: 'doing' })); }), /a new ticket starts todo/);
   assert.match(w((a) => { a.issues[0].status = 'fixed'; }), /in-progress and fixed are the hook's/);
   assert.equal(w((a) => { a.issues[0].status = 'needs-info'; }), '', 'a triage status');
-  assert.match(w((a) => { a.issues[0].commit = 'abc1234'; }), /I1 commit: written by the hook/);
+  assert.match(w((a) => { a.issues[0].closed = '2026-12-07'; }), /I1 closed: written by the hook/);
   const doing = structuredClone(b); doing.tickets[0].status = 'doing';
   assert.match(ts.checkWrite(doing, { ...doing, tickets: [] }).join('\n'), /only a todo ticket can be removed/);
   assert.match(ts.checkWrite(null, story({ status: 'doing' })).join('\n'), /a new story starts with status todo/);
@@ -113,7 +113,7 @@ test('views: TASKS.md has the sprint progress, Running, questions and every stor
   assert.ok(issues.indexOf('| I7 |') < issues.indexOf('| I5 |') && issues.indexOf('| I5 |') < issues.indexOf('| I1 |'), 'P1, P3, then untriaged');
   assert.match(issues, /\| I7 \|[^\n]*\| escaped TAX \|/);
   assert.match(issues, /\| I1 \|[^\n]*\| open \| CART \|/);
-  assert.deepEqual(ts.driftTeam(team, { commits: [], hasCommit: () => true }), [], 'a board just rendered has no drift');
+  assert.deepEqual(ts.driftTeam(team, { commits: [] }), [], 'a board just rendered has no drift');
 });
 
 test('drop: the user ends a story with nothing to fix; tickets dropped, issues closed, story done and compact', () => {
@@ -154,12 +154,12 @@ test('from-issue makes a one-ticket story; close-sprint archives done work (or d
   assert.deepEqual([s.key, s.tickets[0].id, s.tickets[0].sprint, s.issues[0].ticket], ['I3', 'I3-T1', 'S1', 'I3-T1']);
   assert.ok(!JSON.parse(fs.readFileSync(ts.backlogPath(team), 'utf8')).issues.some((i) => i.id === 'I3'), 'moved out of the backlog');
   assert.throws(() => ts.fromIssue(team, 'I3'), /not in \.team\/backlog\.json/);
-  ts.writeStory(team, story({ tickets: [tk({ status: 'done', closed: '2026-12-07', commit: 'abc1234' })] }));
+  ts.writeStory(team, story({ tickets: [tk({ status: 'done', closed: '2026-12-07' })] }));
   const r = ts.closeSprint(team);
   assert.deepEqual(r, { sprint: 'S1', closed: 3, archived: true });
   const lines = fs.readFileSync(path.join(team, 'archive', 'S1.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   assert.deepEqual(lines.map((l) => l.id), ['CART-T1', 'I1', 'I4']);
-  assert.equal(lines[0].commit, 'abc1234');
+  assert.equal(lines[0].closed, '2026-12-07');
   assert.equal(lines[0].status, 'done', 'a ticket line keeps its status (done or dropped)');
   assert.ok(!fs.existsSync(ts.storyPath(team, 'CART')) && fs.existsSync(ts.storyPath(team, 'I3')), 'done story gone, open story kept');
   const b = JSON.parse(fs.readFileSync(ts.backlogPath(team), 'utf8'));
@@ -179,13 +179,13 @@ test('report and stalled: done / doing / blocked, sprint progress and signals', 
   assert.deepEqual(ts.report(team).stalled, [], 'touched just now');
 });
 
-test('drift: views edited by hand, a status that disagrees, a done ticket with a blocker, ids, unknown hash, a committed open issue', () => {
-  const team = tmpTeam({ v: 2, nextIssue: 1, sprint: { current: null, next: null }, issues: [{ id: 'I1', title: 'Dup id', type: 'bug', status: 'open', commit: 'deadbee' }] });
+test('drift: views edited by hand, a status that disagrees, a done ticket with a blocker, ids, a committed open issue', () => {
+  const team = tmpTeam({ v: 2, nextIssue: 1, sprint: { current: null, next: null }, issues: [{ id: 'I1', title: 'Dup id', type: 'bug', status: 'open' }] });
   const s = story({ findings: [finding()], tickets: [tk({ status: 'done' })] });
   fs.writeFileSync(ts.storyPath(team, 'CART'), JSON.stringify(s));
   fs.writeFileSync(path.join(team, 'TASKS.md'), 'by hand\n');
-  const kinds = ts.driftTeam(team, { commits: [{ hash: 'abc1234', subject: 'fix: I1 total' }], hasCommit: (h) => h !== 'deadbee' }).map((p) => p.kind).sort();
-  assert.deepEqual(kinds, ['duplicate-id', 'issue-open-committed', 'issue-open-committed', 'next-id', 'story-status', 'ticket-done-blocker', 'unknown-hash', 'view-stale']);
+  const kinds = ts.driftTeam(team, { commits: [{ hash: 'abc1234', subject: 'fix: I1 total' }] }).map((p) => p.kind).sort();
+  assert.deepEqual(kinds, ['duplicate-id', 'issue-open-committed', 'issue-open-committed', 'next-id', 'story-status', 'ticket-done-blocker', 'view-stale']);
   assert.deepEqual(ts.driftTeam(tmpTeam(), { commits: [] }).filter((p) => p.kind !== 'view-stale'), []);
 });
 
@@ -230,15 +230,6 @@ test('applyTriggers: the diff adds gates (not the skipped ones) and suggestions;
   assert.match(ts.validateStory(story({ skip: ['code-reviewer'] })).join('\n'), /never code-reviewer/);
   assert.match(ts.validateStory(story({ contract: { scope: 'x', accept: [] } })).join('\n'), /contract\.accept/);
   assert.deepEqual(ts.validateStory(story({ contract: { scope: 'Full discount totals 0', accept: ['test/cart.test.js::100% off is 0'], out: ['coupons'] } })), []);
-});
-
-test('commits: a subject naming a ticket sets its commit; naming an open issue fixes it; one in progress waits for its ticket', () => {
-  const team = tmpTeam({ v: 2, nextIssue: 4, sprint: { current: null, next: null }, issues: [{ id: 'I3', title: 'Total wrong', type: 'bug', status: 'open' }] });
-  const s = story(); s.issues[0].status = 'in-progress'; ts.writeStory(team, s);
-  const out = ts.onCommits(team, [{ hash: 'abc1234', subject: 'fix(cart): CART-T1 rounding (I1, I3)' }, { hash: 'bcd2345', subject: 'chore: I30 unrelated' }]);
-  assert.deepEqual(out, ['CART-T1 commit abc1234', 'I3 fixed by abc1234']);
-  assert.equal(load(team).issues[0].status, 'in-progress', 'I1 closes with its ticket, not with a commit');
-  assert.equal(load(team).issues[0].commit, 'abc1234');
 });
 
 test('deriveKey: readable, never taken, never a digit suffix', () => {

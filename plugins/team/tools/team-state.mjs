@@ -5,7 +5,7 @@
 //   .team/backlog.json        nextIssue, the sprint, issues with no story (escaped bugs, risks)
 //   .team/archive/<S>.jsonl   one line per ticket / issue closed in sprint <S> (written at sprint close)
 //   .team/TASKS.md, ISSUES.md views generated from the JSON; nobody edits them
-// Statuses are the hooks' (hooks/guard.mjs): a spawn, a Handoff, a gate's verdict or a commit moves them. A write by an
+// Statuses are the hooks' (hooks/guard.mjs): a spawn, a Handoff or a gate's verdict moves them. A write by an
 // agent that changes a status is refused (checkWrite). Used by the hook, the orchestrator's shell and the tests:
 //   node tools/team-state.mjs render [<.team>]            → rewrite TASKS.md and ISSUES.md
 //   node tools/team-state.mjs check [<.team>]             → schema + plan rules of every story and the backlog (exit 1)
@@ -31,7 +31,7 @@ export const ISSUE_ID_RE = /^I[1-9][0-9]*$/;
 export const TICKET_STATUSES = ['todo', 'doing', 'blocked', 'done', 'dropped'];
 // A story ends without a fix (no bug, won't fix, a duplicate) only on the user's word: `team-state.mjs drop`.
 export const DROP_AS = ['not-a-bug', 'wontfix', 'duplicate'];
-// in-progress and fixed are the hooks' (a ticket starts, is done, or a commit names the issue); the rest are qa's triage calls.
+// in-progress and fixed are the hooks' (a ticket starts or is done); the rest are qa's triage calls.
 export const ISSUE_STATUSES = ['new', 'open', 'needs-info', 'in-progress', 'fixed', 'duplicate', 'not-a-bug', 'wontfix'];
 export const ISSUE_AGENT_STATUSES = ['new', 'open', 'needs-info', 'duplicate', 'not-a-bug', 'wontfix'];
 export const ISSUE_CLOSED = ['fixed', 'duplicate', 'not-a-bug', 'wontfix'];
@@ -50,7 +50,6 @@ export const TICKET_MOVES = { todo: ['doing'], doing: ['blocked', 'done'], block
 export const LIMITS = { titleWords: 8, title: 60, desc: 25, next: 30, detail: 40, notes: 5, line: 300, specWords: 4000, story: 20000, scope: 40 };
 export const STALL_HOURS = 24;
 export const SCAN_DAYS = 90;
-export const LAST_SCAN = '.last-commit';
 
 const words = (s) => String(s || '').trim().split(/\s+/).filter(Boolean).length;
 const str = (v) => typeof v === 'string';
@@ -221,7 +220,7 @@ export function checkWrite(before, after) {
     const o = bt.get(t?.id);
     if (!o && t?.status !== 'todo') e.push(`${t?.id}: a new ticket starts todo`);
     if (o && o.status !== t.status) e.push(`${t.id} status ${o.status} → ${t.status}: the hook moves tickets (spawn, Handoff, gate verdict)`);
-    for (const k of ['closed', 'commit', 'built']) if (o && (o[k] ?? null) !== (t[k] ?? null)) e.push(`${t.id} ${k}: written by the hook`);
+    for (const k of ['closed', 'built']) if (o && (o[k] ?? null) !== (t[k] ?? null)) e.push(`${t.id} ${k}: written by the hook`);
   }
   const at = new Set(arr(after?.tickets).map((t) => t?.id));
   for (const t of bt.values()) if (!at.has(t.id) && t.status !== 'todo') e.push(`${t.id} is ${t.status}: only a todo ticket can be removed`);
@@ -230,7 +229,7 @@ export function checkWrite(before, after) {
     const o = bi.get(i?.id);
     if (!o && !['new', 'open', 'needs-info'].includes(i?.status)) e.push(`${i?.id}: a new or moved issue starts new, open or needs-info`);
     if (o && o.status !== i.status && !(ISSUE_AGENT_STATUSES.includes(i.status) && o.status !== 'in-progress')) e.push(`${i.id} status ${o.status} → ${i.status}: in-progress and fixed are the hook's`);
-    for (const k of ['closed', 'commit']) if (o && (o[k] ?? null) !== (i[k] ?? null)) e.push(`${i.id} ${k}: written by the hook`);
+    if (o && (o.closed ?? null) !== (i.closed ?? null)) e.push(`${i.id} closed: written by the hook`);
   }
   const ai = new Set(arr(after?.issues).map((i) => i?.id));
   for (const i of bi.values()) if (!ai.has(i.id) && i.status === 'in-progress') e.push(`${i.id} is in-progress: it stays with its story until fixed`);
@@ -369,7 +368,7 @@ export function renderIssues(board) {
   const rows = allIssues(board).sort((a, b) => (PRI[a.priority] ?? 9) - (PRI[b.priority] ?? 9) || (SEV[a.severity] ?? 9) - (SEV[b.severity] ?? 9) || Number(a.id.slice(1)) - Number(b.id.slice(1)));
   const L = ['# Issues', '', GENERATED, '', `Next ID: I${board.backlog?.nextIssue ?? 1}`, ''];
   L.push('| ID | Title | Type | Severity | Priority | Area | Status | Story | Source |', '|---|---|---|---|---|---|---|---|---|');
-  for (const i of rows) L.push(`| ${i.id} | ${cell(i.title, 60)} | ${i.type} | ${i.severity || '–'} | ${i.priority || '–'} | ${i.area || '–'} | ${i.status}${i.commit ? ` ${i.commit}` : ''} | ${i.story || (i.escaped ? `escaped ${i.escaped}` : '–')} | ${cell(i.source, 60)} |`);
+  for (const i of rows) L.push(`| ${i.id} | ${cell(i.title, 60)} | ${i.type} | ${i.severity || '–'} | ${i.priority || '–'} | ${i.area || '–'} | ${i.status} | ${i.story || (i.escaped ? `escaped ${i.escaped}` : '–')} | ${cell(i.source, 60)} |`);
   if (!rows.length) L.push('| – | none | | | | | | | |');
   return `${L.join('\n')}\n`;
 }
@@ -488,54 +487,6 @@ export function acceptGate(team, key, gate, now = Date.now()) {
   return out;
 }
 
-// Commits (newest scan): a subject naming a ticket sets its commit; naming an issue not in running work → fixed <hash>.
-export function onCommits(team, commits, now = Date.now()) {
-  const out = [];
-  const named = (id) => commits.filter((c) => new RegExp(`(^|[^A-Za-z0-9-])${id}(?![0-9A-Za-z-])`).test(c.subject)).at(-1);
-  const board = readBoard(team);
-  const fix = (i, c, where) => {
-    if (i.commit === c.hash) return false;
-    i.commit = c.hash;
-    if (!ISSUE_CLOSED.includes(i.status) && i.status !== 'in-progress') { i.status = 'fixed'; i.closed = today(now); delete i.desc; out.push(`${i.id} fixed by ${c.hash}${where}`); }
-    return true;
-  };
-  for (const x of board.stories) {
-    const s = x.data;
-    if (!s || validateStory(s).length) continue;
-    let changed = false;
-    for (const t of arr(s.tickets)) { const c = named(t.id); if (c && t.commit !== c.hash) { t.commit = c.hash; changed = true; out.push(`${t.id} commit ${c.hash}`); } }
-    for (const i of arr(s.issues)) { const c = named(i.id); if (c) changed = fix(i, c, '') || changed; }
-    if (changed) writeStory(team, s);
-  }
-  const b = board.backlog;
-  if (b && !validateBacklog(b).length) {
-    let changed = false;
-    for (const i of arr(b.issues)) { const c = named(i.id); if (c) changed = fix(i, c, '') || changed; }
-    if (changed) writeBacklog(team, b);
-  }
-  return out;
-}
-
-// Commits since the last scan (hash kept in .team/.last-commit; first scan: the last SCAN_DAYS days), oldest first.
-export function newCommits(team, { now = Date.now() } = {}) {
-  const git = (args) => execFileSync('git', args, { cwd: dirname(team), encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] });
-  try {
-    const mark = join(team, LAST_SCAN);
-    const last = existsSync(mark) ? readFileSync(mark, 'utf8').trim() : '';
-    const range = last && /^[0-9a-f]{7,40}$/.test(last) ? [`${last}..HEAD`] : [`--since=${new Date(now - SCAN_DAYS * 86400000).toISOString()}`];
-    const commits = git(['log', ...range, '--format=%h%x09%s', '-n', '1000']).split('\n').filter(Boolean)
-      .map((l) => { const [hash, ...s] = l.split('\t'); return { hash, subject: s.join('\t') }; }).reverse();
-    return { commits, head: git(['rev-parse', 'HEAD']).trim() };
-  } catch { return { commits: [], head: '' }; }
-}
-export function scanCommits(team, opts) {
-  const { commits, head } = newCommits(team, opts);
-  const out = commits.length ? onCommits(team, commits, opts?.now) : [];
-  if (head) writeFileSync(join(team, LAST_SCAN), `${head}\n`);
-  if (out.length) renderTeam(team);
-  return out;
-}
-
 // ---- reports ----
 export function stalled(board, now = Date.now()) {
   return board.stories.flatMap((x) => arr(x.data?.tickets).filter((t) => t.status === 'doing' && now - x.mtime > STALL_HOURS * 3600e3)
@@ -559,7 +510,7 @@ export function report(team, now = Date.now()) {
 }
 
 // Where the board disagrees with its views, its own rules or git, now. Read-only.
-export function driftTeam(team, { commits, hasCommit } = {}) {
+export function driftTeam(team, { commits } = {}) {
   const out = [];
   const add = (file, kind, text) => out.push({ file, kind, text });
   const board = readBoard(team);
@@ -590,11 +541,7 @@ export function driftTeam(team, { commits, hasCommit } = {}) {
         .split('\n').filter(Boolean).map((l) => { const [hash, ...s] = l.split('\t'); return { hash, subject: s.join('\t') }; });
     } catch { return null; }
   })();
-  const known = hasCommit ?? ((h) => {
-    try { execFileSync('git', ['cat-file', '-e', `${h}^{commit}`], { cwd: dirname(team), timeout: 5000, stdio: 'ignore' }); return true; } catch { return log === null; }
-  });
   for (const i of allIssues(board)) {
-    if (i.commit && !known(i.commit)) add('ISSUES.md', 'unknown-hash', `${i.id} commit ${i.commit}: no such commit`);
     if (!ISSUE_CLOSED.includes(i.status) && i.status !== 'in-progress') {
       const hit = (log || []).find((c) => new RegExp(`(^|[^A-Za-z0-9-])${i.id}(?![0-9A-Za-z-])`).test(c.subject));
       if (hit) add('ISSUES.md', 'issue-open-committed', `${i.id} ${i.status}, commit ${hit.hash} names it`);
@@ -627,12 +574,12 @@ export function closeSprint(team, { remove = false, now = Date.now() } = {}) {
   for (const x of board.stories) {
     const s = x.data;
     if (!s || storyStatus(s) !== 'done') continue;
-    for (const t of arr(s.tickets)) lines.push({ id: t.id, story: s.key, title: t.title, status: t.status, priority: t.priority, closed: t.closed, commit: t.commit });
-    for (const i of arr(s.issues)) lines.push({ id: i.id, story: s.key, title: i.title, type: i.type, priority: i.priority, status: i.status, closed: i.closed, commit: i.commit });
+    for (const t of arr(s.tickets)) lines.push({ id: t.id, story: s.key, title: t.title, status: t.status, priority: t.priority, closed: t.closed });
+    for (const i of arr(s.issues)) lines.push({ id: i.id, story: s.key, title: i.title, type: i.type, priority: i.priority, status: i.status, closed: i.closed });
     unlinkSync(x.file);
   }
   const keep = [];
-  for (const i of arr(b.issues)) (ISSUE_CLOSED.includes(i.status) ? lines.push({ id: i.id, title: i.title, type: i.type, priority: i.priority, status: i.status, closed: i.closed, commit: i.commit }) : keep.push(i));
+  for (const i of arr(b.issues)) (ISSUE_CLOSED.includes(i.status) ? lines.push({ id: i.id, title: i.title, type: i.type, priority: i.priority, status: i.status, closed: i.closed }) : keep.push(i));
   b.issues = keep;
   if (!remove && lines.length) {
     mkdirSync(join(team, 'archive'), { recursive: true });
@@ -767,7 +714,6 @@ export function migrateTeam(team, { write = false, now = Date.now() } = {}) {
       if (!ISSUE_ID_RE.test(r.id || '')) continue;
       maxId = Math.max(maxId, Number(r.id.slice(1)));
       const st = firstWord(r.status);
-      const hash = (r.status.match(/\b([0-9a-f]{7,40})\b/) || [])[1];
       const i = { id: r.id, title: cut(r.title, LIMITS.titleWords) || r.id, type: oldType(r.type), status: ISSUE_STATUSES.includes(st) ? st : 'open' };
       if (SEVERITIES.includes(firstWord(r.severity))) i.severity = firstWord(r.severity);
       if (PRIORITIES.includes((r.priority || '').trim())) i.priority = r.priority.trim();
@@ -776,7 +722,6 @@ export function migrateTeam(team, { write = false, now = Date.now() } = {}) {
       if (r.source && !/^[–-]$/.test(r.source.trim())) i.source = cut(r.source, 8);
       const esc = String(r.source || '').match(/escaped\s+([a-z0-9][a-z0-9-]*)/);
       if (esc) { const k = slugToKey.get(esc[1]) || deriveKey(esc[1]); if (k) i.escaped = k; }
-      if (hash) i.commit = hash;
       if (ISSUE_CLOSED.includes(i.status)) { archived.push(i); continue; }
       const key = slugToKey.get((r.item || '').trim());
       const s = key && stories.get(key);
