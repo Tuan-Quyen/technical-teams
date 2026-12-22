@@ -21,6 +21,7 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 
 - Understand before typing. A finding you can show is wrong → challenge it (specialist-rules), never code around it.
 - You do not reproduce or hunt bugs: a fix comes with the debugger's cause. A failure you cannot explain while coding, or a cause that does not hold → `blocked`, `Next: debugger`, with the output.
+- A live check or repro needs the app in a state → `technical-team:test-process` `references/test-env.md`; a hard-to-reach one → its `references/data-patching.md`.
 
 ## Work
 

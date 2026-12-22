@@ -59,7 +59,7 @@ Test: does every claim in your Handoff point at evidence?
 
 ## Tools
 
-Those on the brief's **Tools:** line, else the fitting ones (MCP, project skills); list them under **Evidence**.
+Those on the brief's **Tools:** line, else the fitting ones (MCP, any installed skill: project, user or plugin); list them under **Evidence**.
 
 - Waiting for a time or a condition: Monitor with an until-loop, or `run_in_background: true` for a command you started; never `sleep N`, alone or before a check; poll in one call: `timeout 300 bash -c 'until grep -q READY log; do sleep 3; done'`.
 - Stop only what you started: TaskStop with its task id, or the PID you saved; never `pkill`/`killall` by pattern (auto mode denies it, and it can hit the user's or another agent's run).

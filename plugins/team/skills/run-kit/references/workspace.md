@@ -2,7 +2,7 @@
 
 > Used by: the orchestrating session · Read when: creating or checking a `.team/` file, a story, an issue or an ID; working in a git worktree
 
-Every file, its one owner and template (`${CLAUDE_PLUGIN_ROOT}/templates/…`).
+Every file, its one owner and template (`${CLAUDE_PLUGIN_ROOT}/templates/…`). `${CLAUDE_PLUGIN_ROOT}` here is not a shell variable: it is run-kit's base directory (shown when the skill loads) without `/skills/run-kit`; substitute that path before running a command.
 
 Spec files and their owners: run-kit §1 Writes; templates under `requirements/`, `design/`, `core/`, `adr/`. Besides those:
 
