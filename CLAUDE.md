@@ -10,6 +10,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - "Building a feature" here means changing how the team behaves (an agent's prompt, a pipeline, a hook rule, a template), not writing application code.
 - The team's own pipelines (`/technical-team:feature`, `fix`, `review`, …) may be run on this repo. They come from the *installed* copy of this plugin, which may differ from the source being edited: to dogfood the working copy, start with `claude --plugin-dir plugins/team`. The run's `.team/` workspace stays local (gitignored), and the rules below still apply to whatever the pipeline changes.
 - `example/pomodoro-timer/` is a sample product the plugin built (`BRIEF.md` = the run's brief, `PLUGIN-REPORT.md` = findings about the plugin). It is evidence of plugin behaviour, not code to develop; it has its own `package.json` and CI (`.github/workflows/pomodoro-timer.yml`).
+- `example/android-platform/` is an Android platform squad (consult-only agents, their skills, a `team.json`, a README) that users copy into an Android service repo next to the plugin. Unlike the pomodoro sample it is maintained: keep it in step with the plugin; tested by `tests/android-example.test.mjs`.
 - Root `.team/` and `docs/` are gitignored on purpose (local scratch / redesign notes). Never commit them.
 
 User-facing docs (README, CHANGELOG) are written in Vietnamese/English as they already are; agent/skill/command prompts are in English.

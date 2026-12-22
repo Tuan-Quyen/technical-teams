@@ -1,0 +1,22 @@
+{
+  "gates": {
+    "paths": {
+      "security": [
+        "**/sepolicy/**",
+        "**/*.te",
+        "**/*_contexts",
+        "**/*.aidl",
+        "**/*.c",
+        "**/*.cc",
+        "**/*.cpp",
+        "**/*.h",
+        "**/AndroidManifest.xml",
+        "**/*.rc",
+        "**/Android.bp",
+        "**/*Service.kt",
+        "**/*Provider.kt",
+        "**/*Receiver.kt"
+      ]
+    }
+  }
+}

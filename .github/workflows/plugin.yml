@@ -5,6 +5,7 @@ on:
     paths:
       - 'plugins/**'
       - 'tests/**'
+      - 'example/android-platform/**'
       - '.claude-plugin/**'
       - 'package.json'
       - 'README.md'
@@ -13,6 +14,7 @@ on:
     paths:
       - 'plugins/**'
       - 'tests/**'
+      - 'example/android-platform/**'
       - '.claude-plugin/**'
       - 'package.json'
       - 'README.md'
