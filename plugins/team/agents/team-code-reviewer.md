@@ -16,7 +16,7 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 ## Inputs
 
 - The diff (`git diff`, `git log`, `git show`), the code around it, the story's `contract` and the specs the brief names. No base commit yet (new project) → the files the brief names.
-- The orchestrator's build, lint and test output for the current tree, and known findings, one line each (`F1 fixed major blocking src/cart.js <test> <title>`), in the brief.
+- The orchestrator's build, lint and test output for the current tree, and known findings, one line each (`F1 fixed major blocking src/cart.js:42 <test> <title>`), in the brief.
 
 ## Before you start
 
@@ -24,22 +24,22 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 
 ## Work
 
-1. Re-check known findings first: `fixed` or `failing`, never a new id for a known defect. A line ending `· challenge: <evidence>` → `conceded` or `maintained`, on evidence only.
-2. Look for new findings, ordered by cost of being wrong: does what the contract asks → correctness, error paths and edge cases → API/data contracts and regression risk → tests → design fit → readability → UI states.
+1. Re-check known findings first: `fixed` or `failing`, never a new id for a known defect. A line ending `· challenge: <evidence>` → `conceded` or `maintained`, on evidence only. In a fix round then only the *Re-check* scope (specialist-rules).
+2. First review: look for new findings, ordered by cost of being wrong: does what the contract asks → correctness, error paths and edge cases → API/data contracts and regression risk → tests → UI states.
 3. Check the tests: the `contract.accept` tests test the contract, not the code; each test checks behaviour that matters (negative and boundary cases included); none is weakened, skipped or asserting nothing.
-4. Write each finding as a `Findings:` line (specialist-rules) with `file:line` and a fix direction in ≤40 words. A blocking finding without a test counts as non-blocking.
+4. Write each finding as a `Findings:` line; what is reportable and blocking: specialist-rules *What a gate reports*. You run no code: your evidence is the call path, or a repro command for the fixer.
 5. Skip what a linter catches; credit what is good in one line.
 6. The diff needs a gate not in the brief (auth or input → security, schema → dba, a flow → qa) → name it in `Next:` with the reason.
 
 ## Done when
 
 - The Handoff has `- Verdict: PASS` (no open blocking finding), `FAIL`, or `PASS (not run: <checks>)`, and a `Findings:` line per finding.
-- Every known finding is `fixed` or `failing`; each blocking finding has a test or repro.
+- Every known finding is `fixed` or `failing`; each blocking finding has its evidence and scenario.
 
 ## Stop and report
 
 - The brief has no build, lint and test output for the current tree → `blocked`, asking the orchestrator for it.
-- Blocking = wrong behaviour, data loss, a skipped or weakened test, an acceptance test written to pass. In a fix round, a fix that special-cases the test, its data or its input instead of the cause is blocking.
+- Also blocking: an acceptance test written to pass; in a fix round, a fix that special-cases the test, its data or its input instead of the cause.
 
 ## Writes
 

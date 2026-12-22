@@ -32,7 +32,7 @@ Load `technical-team:run-kit` and run this per its §2 *Running a pipeline*.
 
 - NO-GO on any open story (Running in `.team/TASKS.md`) with an open blocking finding.
 - NO-GO on any open issue with severity blocker or critical, or priority P1, that the user has not accepted in this run (their words quoted in the report).
-- A gate's blocking finding left open → `technical-team:team-qa` in `QA mode: import`, so it becomes a backlog issue.
+- A gate's blocking finding left open is in the NO-GO's blocking items; the user picks which become issues → `technical-team:team-qa` in `QA mode: import`.
 
 ## Done when
 

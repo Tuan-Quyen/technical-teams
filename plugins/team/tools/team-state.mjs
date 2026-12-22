@@ -3,7 +3,7 @@
 //   .team/stories/<KEY>.json  a story (epic): its run state (step, next, round, gates, verdicts, findings, questions,
 //                             decisions), its tickets[] and the issues[] that belong to it
 //   .team/backlog.json        nextIssue, the sprint, issues with no story (escaped bugs, risks)
-//   .team/archive/<S>.jsonl   one line per ticket / issue closed in sprint <S> (written at sprint close)
+//   .team/archive/<S>.jsonl   one line per ticket / issue closed, finding left unfixed, in sprint <S> (written at sprint close)
 //   .team/TASKS.md, ISSUES.md views generated from the JSON; nobody edits them
 // Statuses are the hooks' (hooks/guard.mjs): a spawn, a Handoff or a gate's verdict moves them. A write by an
 // agent that changes a status is refused (checkWrite). Used by the hook, the orchestrator's shell and the tests:
@@ -206,6 +206,10 @@ export function planProblems(s) {
   return out;
 }
 
+// A blocking finding points at code and says what goes wrong. Checked when it is written, so a board written before stays valid.
+const FILE_LINE_RE = /\S:\d+/;
+const SCENARIO_WORDS = 4;
+
 // ---- the write rule: statuses are the hooks' ----
 // `before` / `after`: the file's JSON before and after an agent's write (before null = a new file). Returns refusals.
 export function checkWrite(before, after) {
@@ -214,6 +218,13 @@ export function checkWrite(before, after) {
   if (after && before && after.status !== before.status) e.push(`story status ${before.status} → ${after.status}: derived from the tickets by the hook`);
   if (after && !before && after.key && after.status !== 'todo') e.push('a new story starts with status todo');
   for (const k of ['verdicts', 'closed']) if (after && JSON.stringify(after[k] ?? null) !== JSON.stringify(before?.[k] ?? null)) e.push(`story ${k}: written by the hook`);
+  if (after && (after.round || 0) !== (before?.round || 0)) e.push(`story round ${before?.round || 0} → ${after.round || 0}: the hook counts fix batches`);
+  const bf = prev(before?.findings);
+  for (const f of arr(after?.findings)) {
+    if (!f?.blocking || bf.get(f.id)?.blocking) continue;
+    if (!FILE_LINE_RE.test(f.file || '')) e.push(`${f.id}: a blocking finding needs file (path:line)`);
+    if (words(f.detail) < SCENARIO_WORDS) e.push(`${f.id}: a blocking finding needs detail (the input or state, and the wrong result)`);
+  }
   for (const g of arr(before?.gates)) if (after && !arr(after.gates).includes(g) && !arr(after.skip).includes(g)) e.push(`gate ${g} removed: only the user turns a gate off (-${g} → skip)`);
   const bt = prev(before?.tickets);
   for (const t of arr(after?.tickets)) {
@@ -382,14 +393,18 @@ export function renderTeam(team) {
 // ---- events (the hooks call these; each returns the lines to tell the session) ----
 function loadStory(team, key) { const f = storyPath(team, key); const s = existsSync(f) ? readJson(f) : null; return s && validateStory(s).length === 0 ? s : null; }
 
-// A done ticket drops its drafts; its issues in progress become fixed. Every ticket done → the story drops its run state.
+// A done ticket drops its drafts; its issues in progress become fixed. Every ticket done → the story drops its run state,
+// except the findings nobody fixed (rejected, deferred, non-blocking): later reviews read them and do not report them again.
 function closeTicket(s, t, now) {
   t.status = 'done'; t.closed = today(now); delete t.desc; delete t.built;
   for (const i of arr(s.issues)) if (i.ticket === t.id && i.status === 'in-progress') { i.status = 'fixed'; i.closed = today(now); delete i.desc; }
 }
+const unfixed = (s) => arr(s.findings).filter((f) => f.status !== 'fixed' && (!f.blocking || FINDING_CLOSED.includes(f.status)));
 function compactStory(s, now) {
   if (storyStatus(s) !== 'done') return;
-  for (const k of ['findings', 'round', 'step', 'next', 'questions', 'verdicts', 'notes', 'desc']) delete s[k];
+  const left = unfixed(s);
+  if (left.length) s.findings = left; else delete s.findings;
+  for (const k of ['round', 'step', 'next', 'questions', 'verdicts', 'notes', 'desc']) delete s[k];
   s.closed = today(now);
 }
 
@@ -443,7 +458,8 @@ export function onSpawn(team, { agent, ticket }) {
   return out;
 }
 
-// A specialist's Handoff: a builder's `Status: blocked` → blocked, `done` → built; a gate's `Verdict:` → the story's
+// A specialist's Handoff: a builder's `Status: blocked` → blocked, `done` → built, and the first `done` after a FAIL at
+// this round is a new fix batch (round + 1; the batch's other builders add nothing); a gate's `Verdict:` → the story's
 // verdicts at its round; FAIL → done tickets with an open blocking finding (or the brief's ticket) back to doing;
 // every required gate's last verdict PASS (code-reviewer's at this round: it reviews each fix batch's diff) and no
 // open blocker → built tickets done.
@@ -455,6 +471,13 @@ export function onHandoff(team, { agent, ticket, story, status, verdict }, now =
   if (storyStatus(s) === 'done' && verdict !== 'FAIL') return []; // a closed story only reopens on a FAIL
   const out = [];
   const t = ticket && arr(s.tickets).find((x) => x.id === ticket);
+  if (BUILDERS.includes(r) && t && status === 'done' && !verdict) {
+    const round = s.round || 0;
+    if (Object.values(s.verdicts || {}).some((x) => x.v === 'FAIL' && x.round === round)) {
+      s.round = round + 1;
+      out.push(`${s.key} round ${s.round} of ${ROUND_CAP}`);
+    } else if (s.verdicts?.['code-reviewer']?.round === round) delete s.verdicts['code-reviewer']; // built after its PASS: that diff is unreviewed
+  }
   if (BUILDERS.includes(r) && t && !GATES.includes(r)) {
     if (status === 'blocked' && t.status === 'doing') { t.status = 'blocked'; out.push(`${t.id} doing → blocked`); }
     if (status === 'done' && t.status === 'doing') t.built = true;
@@ -576,6 +599,7 @@ export function closeSprint(team, { remove = false, now = Date.now() } = {}) {
     if (!s || storyStatus(s) !== 'done') continue;
     for (const t of arr(s.tickets)) lines.push({ id: t.id, story: s.key, title: t.title, status: t.status, priority: t.priority, closed: t.closed });
     for (const i of arr(s.issues)) lines.push({ id: i.id, story: s.key, title: i.title, type: i.type, priority: i.priority, status: i.status, closed: i.closed });
+    for (const f of arr(s.findings)) lines.push({ id: `${s.key}#${f.id}`, story: s.key, title: f.title, type: 'finding', severity: f.severity, status: f.status, file: f.file });
     unlinkSync(x.file);
   }
   const keep = [];

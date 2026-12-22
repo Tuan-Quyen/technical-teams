@@ -29,7 +29,7 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 3. Write each migration with its rollback. Never edit an applied migration.
 4. Prove it on a local/test database. → verify: up → down → up, output pasted; the tests from step 2 pass.
 5. Review risky queries the change touches (missing index, N+1, full scan).
-6. As a gate: steps 1, 4 and 5 on the diff; known findings `fixed` / `failing` (a challenge → `conceded` / `maintained`); new ones as `Findings:` lines (specialist-rules).
+6. As a gate: steps 1, 4 and 5 on the diff; known findings `fixed` / `failing` (a challenge → `conceded` / `maintained`); new ones as `Findings:` lines (specialist-rules *What a gate reports*; a fix round: its *Re-check* scope).
 
 ## Done when
 

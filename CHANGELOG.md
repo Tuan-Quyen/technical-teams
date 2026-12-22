@@ -2,6 +2,24 @@
 
 Format: each release lists **Breaking**, **Deprecated**, **Removed**, **Migration** when they apply. Public names and paths are pinned in `tests/contract.json`.
 
+## 0.47.0 — 2026-12-22 (the loop converges)
+
+176 review and QA findings of recent stories (PromptStore, o2o `mobile`), classified by hand: 86 were not worth fixing, 13 came from an earlier fix, and 41 of the 62 real bugs the diffs caused were tagged non-blocking. Leftovers were imported as issues without being asked for, and `round` stayed 0 through a dozen FAILs because the orchestrator had to raise it.
+
+### Breaking
+
+- **`round` is the hook's**: the first builder `done` after a FAIL at the current round raises it, once per batch. A write that changes `round` is refused.
+- **A blocking finding needs `file` (`path:line`) and `detail`** (the scenario) besides `test`; checked when it is written, so existing stories stay valid. `test` may be the call path where the code cannot be run.
+- **Nothing becomes an issue unless the user picks it**: check-only `review` and `test` no longer import what is left open, `/test` failures and `release` blockers included.
+
+### Changed
+
+- What a gate reports and what blocks has one home, `specialist-rules` *What a gate reports*: a concrete failure or nothing; blocking = caused or exposed by the diff and breaks an AC, gives a wrong result, loses data, opens a security hole or weakens a test; pre-existing never blocks; `PASS` with no finding is a good result.
+- From round 2 a gate checks the known findings, the batch's diff and the same root cause elsewhere; qa also continues a flow a listed finding had cut short.
+- A closed story keeps its rejected, deferred and open non-blocking findings (the sprint archive too), so later reviews do not report them again.
+- A builder's `done` after code-reviewer's PASS at the same round drops that PASS: the new diff is unreviewed.
+- Risk and known-limit sections are left out when there is nothing to say.
+
 ## 0.46.0 — 2026-12-10 (a commit moves nothing on the board)
 
 In a project that tracks `.team/`, the tree was dirty after every commit: the hook wrote `.team/.last-commit` and the new hash into the story once the commit existed, so each commit needed another one (seen on PromptStore, `DEPLOY-T1` / `DEPLOY-T2`). After a squash merge the stored hash is on no branch. And a commit subject that names an ID is a claim, not evidence: `wip I12` or `revert I12` set `I12` to `fixed` with no test and no gate.

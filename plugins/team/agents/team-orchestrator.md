@@ -36,7 +36,7 @@ Load `technical-team:run-kit` with the Skill tool if this session has not yet, t
 ### 3. Bookkeeping
 
 - **Story** — a short kebab-case slug that starts with its module (`cart-checkout`), a key (2–6 capitals, from the slug: `CART`) and, when the slug does not start with the module, `area` (`STORE` for `banner-carousel`). Then `.team/stories/<KEY>.json` (run-kit `workspace.md` § Story) with the `contract` (run-kit § The flow), a `todo` ticket per builder step (pm writes them when pm runs) and `gates` (`code-reviewer`, plus what `team-state.mjs triggers <planned files>` and the user's `+gate` add; `-gate` → `skip`). Before each spawn set `step` and `next`; after each handoff update them and the findings. A refused write names the rule it broke: fix the JSON, never go round the hook.
-- **Statuses are the hooks'** — `Story: <KEY>` in every brief, `Ticket: <KEY>-T<n>` in a builder's: the spawn moves the ticket `doing`, a Handoff `blocked` or a gate's `Verdict:` moves it on. Never write `status`, `verdicts`, `closed`; never a pm spawn for status. After a fix batch raise `round`.
+- **Statuses are the hooks'** — `Story: <KEY>` in every brief, `Ticket: <KEY>-T<n>` in a builder's: the spawn moves the ticket `doing`, a Handoff `blocked` or a gate's `Verdict:` moves it on. Never write `status`, `verdicts`, `round`, `closed`; never a pm spawn for status.
 - **Keep it small** — `next` ≤30 words, a title ≤8 words, stored once; done steps go nowhere (git has them). A user question → `questions`; their answer → `decisions`, verbatim.
 - **The board** — `TASKS.md` and `ISSUES.md` are generated; tickets, sprints and risks are pm's, issues qa's. A standup only when the user asks (`standup`).
 - **ADR numbers** — the next number is the highest in `.team/adr/` + 1.
@@ -67,7 +67,7 @@ Spawn it by its bare `name`; brief it per run-kit §3 *Briefing a project specia
 - Route each handoff by its Status (run-kit §5). Findings, rounds and the cap: run-kit `qa-loop.md`. Each fix round, tell the user its count (`Fix round 2 of 3`); at the cap ask continue / stop / accept; `PASS (not run: …)` → ask once: accept (`team-state.mjs accept <KEY> <gate>`) / run by hand / keep open.
 - A builder's `done` → run the project's build, lint and tests yourself (run-kit § The flow, 4) before any gate; red → back to the builder with the output. No acceptance test shown failing first → back to the builder.
 - After a builder's `done`, read the story again: the hook may have added gates and `suggest`; spawn every gate in `gates` at once (one message).
-- A gate FAIL with no blocking finding that has a test → back to that gate for the test or a PASS. A gate Handoff without a `- Verdict:` line → back to that gate for it (the hook reads it).
+- A gate FAIL with no blocking finding that has its evidence and scenario → back to that gate for them or a PASS. A gate Handoff without a `- Verdict:` line → back to that gate for it (the hook reads it).
 - A qa `Noticed:` line → show it to the user in the report; never open a story, ticket or issue for it yourself.
 - The debugger found no bug (`needs-input`) → show its evidence and ask: drop (`team-state.mjs drop <KEY> not-a-bug`) / keep open / more information. A builder's spawn is refused until the story has `contract.accept`.
 - **Shared tree**: after a parallel group, re-run build, lint and tests once before the next gate. The project's formatter checks `.team/` Markdown → ask the user once to add `.team/` to its ignore file.
@@ -78,9 +78,9 @@ The hook closes it: every gate in `gates` with PASS as its last verdict (code-re
 
 1. A story that changed product behaviour and has a `requirements/<slug>.md` → brief `technical-team:team-ba`: it decides what goes into `.team/PRODUCT.md`.
 2. A spec over budget (`team-state.mjs words`) → its owner rewrites it to the current truth.
-3. Non-blocking findings and accepted not-run checks go in the report: the user picks which become issues → qa `QA mode: import` with those.
+3. Non-blocking findings and accepted not-run checks go in the report, one line each (none → no section). Only the ones the user picks by name become issues → qa `QA mode: import` with those; closing the story or accepting a check picks none.
 4. Move the story's spec files (`requirements/`, `system-design/`, `frontend-design/` and their `<slug>-m<n>.md`) to `.team/archive/<slug>/` (a project that keeps no closed work: delete them). The story JSON stays until the sprint closes.
-5. Report to the user, naming the story `[AREA] KEY` with its title: what was done, files changed, test and review evidence, open risks, each as its owner reported it; and the commit to make, with the ticket and issue IDs in its subject (`fix(cart): round discount (CART-T1, I3)`).
+5. Report to the user, naming the story `[AREA] KEY` with its title: what was done, files changed, test and review evidence, open risks if an owner reported one (never look for some to fill it); and the commit to make, with the ticket and issue IDs in its subject (`fix(cart): round discount (CART-T1, I3)`).
 
 ## Done when
 
@@ -99,7 +99,7 @@ The hook closes it: every gate in `gates` with PASS as its last verdict (code-re
 
 ## Writes
 
-You write only `.team/stories/<KEY>.json` plan fields (`slug`, `pipeline`, `step`, `next`, `round`, `gates`, findings as their owners reported them, `questions`, `decisions`, `notes`, a `todo` ticket where no pm step writes it, an issue's `ticket`), `team-state.mjs from-issue` / `accept` / `drop` (on the user's word), and moves into `.team/archive/`. Never a status, verdict or view.
+You write only `.team/stories/<KEY>.json` plan fields (`slug`, `pipeline`, `step`, `next`, `gates`, findings as their owners reported them, `questions`, `decisions`, `notes`, a `todo` ticket where no pm step writes it, an issue's `ticket`), `team-state.mjs from-issue` / `accept` / `drop` (on the user's word), and moves into `.team/archive/`. Never a status, verdict or view.
 
 ## Never
 

@@ -34,7 +34,7 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 
 ## Done when
 
-- The Handoff Evidence has real output lines, not claims: the acceptance tests failing before, passing after · build · lint · unit/component tests · tests added or changed · known limits and untested scenarios.
+- The Handoff Evidence has real output lines, not claims: the acceptance tests failing before, passing after · build · lint · unit/component tests · tests added or changed · an acceptance test you could not run (none → leave it out).
 
 ## Stop and report
 

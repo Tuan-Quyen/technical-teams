@@ -24,11 +24,11 @@ Write the board with Write or Edit only. A shell write (`>`, heredoc, `sed -i`, 
 |---|---|---|
 | spawn of developer / dba / devops with `Ticket: <KEY>-T<n>` in the brief | ticket → `doing`, its issues → `in-progress` | PreToolUse Agent |
 | builder Handoff `Status: blocked` | `doing` → `blocked` | SubagentStop |
-| builder Handoff `Status: done` | ticket built (stays `doing`); the diff's gates join `gates` (minus `skip`), devops / writer / designer go to `suggest` | SubagentStop |
+| builder Handoff `Status: done` | ticket built (stays `doing`); after a FAIL at this `round`: `round` + 1, once per batch; the diff's gates join `gates` (minus `skip`), devops / writer / designer go to `suggest` | SubagentStop |
 | gate Handoff `- Verdict: FAIL` (brief has `Story: <KEY>`) | the story's verdict; built tickets owning an open blocking finding → rebuild; a `done` one → `doing` | SubagentStop |
 | every gate in `gates` with `PASS` as its last verdict (code-reviewer's at the story's `round`), no open blocking finding | built tickets → `done`, their issues → `fixed`; all done → story compacted | SubagentStop |
 
-- A write that changes a ticket, story or issue `status`, `verdicts`, `closed` or `built` is refused, and so is a new ticket that is not `todo`. Issues: qa may set `new`, `open`, `needs-info`, `duplicate`, `not-a-bug`, `wontfix` (not on one `in-progress`).
+- A write that changes a ticket, story or issue `status`, `verdicts`, `round`, `closed` or `built` is refused, and so is a new blocking finding without `file:line` and `detail`, and a new ticket that is not `todo`. Issues: qa may set `new`, `open`, `needs-info`, `duplicate`, `not-a-bug`, `wontfix` (not on one `in-progress`).
 - `Verdict: PASS (not run: …)` is not a PASS: ask the user; on their yes, `team-state.mjs accept <KEY> <gate>`.
 - Story `status` is derived from its tickets (any blocked → blocked, all done → done, any started → doing).
 - SessionStart prints: `doing` tickets whose story is untouched 24 h (stalled), drift (a view edited by hand, a status that disagrees with its tickets, a done ticket with an open blocker, a duplicate or reused issue ID, an open issue a commit names: it stays open until a gate passes it), and a ≤0.43 workspace to migrate.
@@ -42,17 +42,17 @@ Write the board with Write or Edit only. A shell write (`>`, heredoc, `sed -i`, 
   "step": "review", "next": "Fix F1 in CART-T1", "round": 1, "gates": ["code-reviewer", "qa"],
   "verdicts": { "qa": { "v": "FAIL", "round": 0 } },
   "findings": [{ "id": "F1", "title": "Full discount adds one cent", "by": "qa", "severity": "major", "blocking": true,
-    "status": "open", "test": "test/cart.test.js::100% off is 0", "owner": "CART-T1" }],
+    "status": "open", "file": "src/cart.js:42", "test": "test/cart.test.js::100% off is 0", "detail": "100% off rounds up: total is 0.01, not 0", "owner": "CART-T1" }],
   "tickets": [{ "id": "CART-T1", "title": "Round the discount", "owner": "developer", "status": "doing", "files": ["src/cart.js"] }],
   "issues": [{ "id": "I3", "title": "Full discount adds a cent", "type": "bug", "status": "in-progress", "ticket": "CART-T1" }],
   "questions": [], "decisions": [], "notes": [] }
 ```
 
-- The orchestrating session writes `contract` (`scope` ≤40 words, `accept` the acceptance tests, `out`), `slug` (spec files, branch), `pipeline`, `step`, `next` (≤30 words), `round` (+1 after each fix batch), `gates` (every gate this story needs, set before the first gate runs: an early PASS of a partial list closes it; default `code-reviewer`; the diff adds more, and a gate leaves only through `skip`, the user's `-<gate>`), `suggest` (clear an agent once it ran), `findings`, `questions` `{q, options}`, `decisions` `{date, by, text}`, `notes` (≤5).
-- Optional: `area` (module in capitals, `STORE`; the views show `[AREA] KEY`); on a ticket `desc` (≤25 words), `priority`, `sprint`, `files`, `depends`, `acs`, `group`; on a finding `detail` (≤40 words), `file`, `reopened`, `challenge`.
-- `title` ≤8 words / 60 characters everywhere. A blocking finding needs `test` (a failing test `path::name` or a repro command) and `owner` (its ticket).
+- The orchestrating session writes `contract` (`scope` ≤40 words, `accept` the acceptance tests, `out`), `slug` (spec files, branch), `pipeline`, `step`, `next` (≤30 words), `gates` (every gate this story needs, set before the first gate runs: an early PASS of a partial list closes it; default `code-reviewer`; the diff adds more, and a gate leaves only through `skip`, the user's `-<gate>`), `suggest` (clear an agent once it ran), `findings`, `questions` `{q, options}`, `decisions` `{date, by, text}`, `notes` (≤5).
+- Optional: `area` (module in capitals, `STORE`; the views show `[AREA] KEY`); on a ticket `desc` (≤25 words), `priority`, `sprint`, `files`, `depends`, `acs`, `group`; on a finding `detail` (≤40 words), `file` (`path:line`), `reopened`, `challenge`.
+- `title` ≤8 words / 60 characters everywhere. A blocking finding needs `file`, `test` (a failing test `path::name`, a repro command or the call path), `detail` (the scenario) and `owner` (its ticket).
 - Before a builder spawn the ticket exists (`todo`), and the brief carries `Story: <KEY>` and `Ticket: <KEY>-T<n>`; a gate's brief carries `Story: <KEY>`.
-- Done → the hook drops the run state (`findings`, `round`, `step`, `next`, `verdicts`, …) and adds `closed`. The story stays on `TASKS.md` until the sprint closes. Move its spec files to `archive/<slug>/` (a project whose CLAUDE.md/AGENTS.md says closed work is deleted: delete them).
+- Done → the hook drops the run state (fixed `findings`, `round`, `step`, `next`, `verdicts`, …) and adds `closed`. The story stays on `TASKS.md` until the sprint closes. Move its spec files to `archive/<slug>/` (a project whose CLAUDE.md/AGENTS.md says closed work is deleted: delete them).
 
 ## Issues and the backlog
 

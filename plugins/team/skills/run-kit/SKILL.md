@@ -69,7 +69,7 @@ contract ──▶ [ba? designer? architect (+ your OK)? pm?] ──▶ develope
 4. **Checks** — the orchestrator runs the project's own build, lint and tests itself (from its CLAUDE.md / AGENTS.md / package scripts) on the tree; red → back to the builder with the output. A builder's claim without output never counts.
 5. **Gates, once, in parallel, on one diff** — the hook adds gates from the diff (`triggersFrom`: security on auth, input, secrets, payment, uploads; dba on schema, migrations, models; qa on screens, routes, APIs, integrations); code-reviewer always; `.team/team.json` adds or removes some for the project. The user forces with `+security`, `+qa` (add to `gates`) or `-qa` (`skip`; never code-reviewer). code-reviewer may ask for another gate: add it. Blocking findings of all gates → one fix batch (`references/qa-loop.md`).
 6. **After** — the story's `suggest` (devops, writer: usage, API or operations changed) runs before the report.
-7. **Handoff** to the user — one screen: what was done, evidence (real output), out of scope seen, open risks, the commit to make.
+7. **Handoff** to the user — one screen: what was done, evidence (real output), out of scope seen, open risks (none → leave it out), the commit to make.
 
 ### Running a pipeline
 
@@ -79,7 +79,7 @@ contract ──▶ [ba? designer? architect (+ your OK)? pm?] ──▶ develope
 - **Board** — every code change has a story and a ticket. Statuses are the hooks' (`references/workspace.md` § Statuses): put `Story: <KEY>` in every brief and `Ticket: <KEY>-T<n>` in a builder's; never write a status, verdict or `closed`; no pm spawn for status.
 - **Task list** — before the first spawn, put the command's steps on the session's task list (orchestrator §3 *Task list*). No task tool → carry on: the story is the truth.
 - **Composing commands** — `run`, `feature` and `new` are parents; `fix`, `review`, `test`, `infra`, `release` and `standup` are blocks that also run alone. A step that names a block (`` `review` (as a step: gate) ``) → invoke the block with the Skill tool (`technical-team:<block>`, args `as a step: <mode> · Story: <KEY>`) and run only that mode's row of its `## As a step`, never the gates or the fix batch from memory. As a step a block opens, closes and archives nothing and seeds no task list: it works in the parent's story (findings, round, gates), asks its own user gates, and ends by handing its verdict back to the parent's next step.
-- **Check-only** (`review`, `test`, alone) — findings still open at the end (not fixed in this run) → `technical-team:team-qa` in `QA mode: import` with those findings, so none is lost. They open no story. An open story in scope is never changed, closed or reported PASS or ready by them: only its own pipeline closes it.
+- **Check-only** (`review`, `test`, alone) — findings still open at the end are listed in the report; only the ones the user picks → `technical-team:team-qa` in `QA mode: import`. They open no story. An open story in scope is never changed, closed or reported PASS or ready by them: only its own pipeline closes it.
 - **Outside changes** — never commit, push, tag, deploy or publish unless the user asks; give the user the exact commands.
 
 ## 3. Writing a brief
@@ -99,7 +99,7 @@ State: <qa live/E2E reuse: the last qa Handoff's Reusable state> · Rebuild: <wh
 
 - Don't restate project docs, code or the agent's own rules: point to the file.
 - Never widen a step's scope: a qa brief carries no "optional" check, other ticket or other flow. A format, contract or ID shape → its `file:line`.
-- Name files, not "the findings above": the agent cannot see the conversation. A finding line: `F1 fixed major blocking src/cart.js <test> <title>`.
+- Name files, not "the findings above": the agent cannot see the conversation. A finding line: `F1 fixed major blocking src/cart.js:42 <test> <title>`.
 - Parallel agents never share a file in **Write**, nor tree-wide state (installs, whole-tree formatters): name them under **Constraints** (`parallel with: qa, devops`).
 
 **Briefing a project specialist** — it has none of the team's Rules, so the brief carries them. Use the format above, then add:
