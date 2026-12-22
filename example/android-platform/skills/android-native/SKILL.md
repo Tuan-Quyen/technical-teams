@@ -61,7 +61,7 @@ Test: does an early return skip a release?
 - No `finalize()`. A backstop is `java.lang.ref.Cleaner` (API 33+), whose action does not reference the owner.
 - A handle never arrives from another process or an untrusted caller.
 
-Test: call after `close()`, `close()` twice, `close()` during a call: an exception each time, never a crash.
+Test: a call after `close()` throws; a second `close()` does nothing; `close()` during a call waits for it or defers the free. Never a crash.
 
 ### 6. Native input is untrusted
 
