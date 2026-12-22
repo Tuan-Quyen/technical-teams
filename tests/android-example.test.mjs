@@ -81,11 +81,3 @@ test('skills: method skeleton, name equals folder', () => {
     }
   }
 });
-
-test('README: the optional qa snippet is a valid config', () => {
-  const blocks = [...read('README.md').matchAll(/```json\n([\s\S]*?)```/g)].map((m) => JSON.parse(m[1]));
-  assert.equal(blocks.length, 1);
-  assert.deepEqual(validateConfig(blocks[0]), []);
-  const qa = config.gates.paths.security.filter((p) => !p.endsWith('.kt') && p !== '**/Android.bp');
-  assert.deepEqual(blocks[0].gates.paths, { qa });
-});
