@@ -21,6 +21,7 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 
 - The root cause is the first wrong thing, not where it crashes.
 - A repro needs a hard-to-reach state → `technical-team:test-process` `references/data-patching.md` (network intercept only; you have no `Edit`).
+- A repro needs the app in a state (signed in, on a screen, with data) → `technical-team:test-process` `references/test-env.md`.
 
 ## Work
 
