@@ -37,7 +37,7 @@ Test: does the caller still behave correctly if the work fails or has not run ye
 
 - After a hop (coroutine dispatch, `Handler.post`, executor) they return this process's own ids, so a late check passes for everyone. Check permission and capture the uid before the hop.
 - Calling into the system on the service's own authority: `val token = Binder.clearCallingIdentity()`, then `try { } finally { Binder.restoreCallingIdentity(token) }`. Check the caller before clearing.
-- Every exported entry point checks: a `signature` or `signature|privileged` permission defined by the service, enforced with `enforceCallingPermission(...)` in each method. `enforceCallingOrSelfPermission` also passes for the service itself. `android:permission` on `<service>` guards start and bind, not individual methods.
+- Every exported entry point checks: a `signature` or `signature|privileged` permission defined by the service, enforced in each method with `enforceCallingPermission(...)` or `enforcePermission(perm, callingPid, callingUid, msg)` on the captured ids. `enforceCallingOrSelfPermission` also passes for the service itself. `android:permission` on `<service>` guards start and bind, not individual methods.
 - `signature|privileged` also admits privileged apps signed with another key; use `signature` if only same-key clients may call.
 - A package name from the caller is untrusted: compare it with `packageManager.getPackagesForUid(uid)` (several packages can share a uid). Pin a signer with `hasSigningCertificate`.
 - uid identifies app and Android user: decide what a caller from a secondary user or work profile may do.
@@ -59,6 +59,7 @@ Test: kill the client, then the service, mid-call: what leaks and what recovers?
 **The transaction buffer is about 1 MB, shared by all transactions in progress in the process.**
 
 - Large or unbounded data (lists of apps, logs, bitmaps) → paging, `ParcelFileDescriptor` or `SharedMemory`; else `TransactionTooLargeException`.
+- A received file descriptor shares its offset with the sender, who can also change the file: read with `pread` from an explicit offset, bound the size, close it.
 - Only some exceptions reach the caller as themselves (`SecurityException`, `IllegalArgumentException`, `IllegalStateException`, `NullPointerException`, `UnsupportedOperationException`, `BadParcelableException`, `ServiceSpecificException` where the API is available). Map other failures to one of these or to a result code; no secrets or internal paths in messages.
 
 Test: what is the largest payload, and what does the client receive for each failure?
@@ -100,7 +101,7 @@ Test: does any code path or library assume Play services or a role the app may n
 1. List entry points: AIDL methods, provider operations, broadcast actions, lifecycle callbacks.
 2. For each: thread (1), oneway (2), caller check (3), death (4), size and errors (5).
 3. For the interface and manifest: compatibility (6), exposure (7), role (8).
-4. Tests: a denied caller, an allowed caller, parallel calls, a dead client, an oversized or malformed input. Logic behind the stub is unit tested with the uid passed in; real caller and death behaviour needs a device (instrumentation test) and is otherwise listed as not run.
+4. Tests: a denied caller, an allowed caller, parallel calls, a dead client, an oversized or malformed input. Logic behind the stub is unit tested with the uid passed in. Robolectric's `checkCallingPermission` / `enforceCallingPermission` check the test process itself (seen in 4.18.1): use `enforcePermission` with the calling ids there, and set the caller with `ShadowBinder.setCallingIdentityForCurrentThread`; real caller and death behaviour needs a device (instrumentation test) and is otherwise listed as not run.
 
 ## Done when
 
