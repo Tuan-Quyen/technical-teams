@@ -384,11 +384,17 @@ function dropMoved(team) {
   renderTeam(team);
   return gone;
 }
+// Unfinished issues whose story was begun are not in the backlog any more: `plan` keeps them by this list.
+const keepBegun = (t, all, ids) => { t.resume = uniq([...arr(t.resume), ...ids.filter((i) => all.get(i)?.story && !ISSUE_CLOSED.includes(all.get(i).status))]); };
 // A shared (git-ignored) .team/ says `fixed` before the code is merged: only the run record knows it is not.
 function reset(team, t, id, discard) {
   const b = batch(t, id), all = issuesOf(team);
   const fixed = b.issues.filter((i) => all.get(i)?.status === 'fixed');
-  if (!ACTIVE.includes(b.run?.state) || (!fixed.length && !discard)) { delete b.run; return [`${id} reset`]; }
+  if (!ACTIVE.includes(b.run?.state) || (!fixed.length && !discard)) {
+    delete b.run;
+    keepBegun(t, all, b.issues);
+    return [`${id} reset`];
+  }
   if (b.run.branch && git(team, ['merge-base', '--is-ancestor', b.run.branch, 'HEAD']) != null && b.run.stat?.commits) fail(`${b.run.branch} is merged here: use \`merged ${id}\``);
   if (!discard) fail(`${id}: ${fixed.join(' ')} fixed but not merged. Merge the branch (\`merged ${id}\`), or \`reset ${id} --discard\` to throw the work away and reopen them`);
   const back = withLock(team, () => {
@@ -425,7 +431,7 @@ function merged(team, t, id, squashed) {
     b.issues = b.issues.filter((i) => !left.includes(i));
     for (const i of left) delete b.run.results?.[i];
     t.batches.push(rest);
-    t.resume = uniq([...arr(t.resume), ...left.filter((i) => all.get(i).story)]);
+    keepBegun(t, all, left);
   }
   const v = view(team, t);
   const out = [`${id} merged${gone.length ? `; off the backlog: ${gone.join(' ')}` : ''}`];

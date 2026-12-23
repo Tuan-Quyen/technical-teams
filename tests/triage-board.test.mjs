@@ -251,6 +251,17 @@ test('reset never turns unmerged fixes on a shared board into done work', () => 
   assert.deepEqual([b.stories.length, ts.validateBacklog(b.backlog), ts.fromIssue(p.team, 'I1').key], [0, [], 'I1'], 'it can start over');
 });
 
+test('reset after a story was begun: the issue stays runnable, also when planned again', () => {
+  const p = project([issue(1), issue(2)], { tracked: false });
+  p.run('plan', '--max', '1'); p.run('running', 'B1', '--session', 's');
+  ts.fromIssue(p.team, 'I1');
+  p.run('reset', 'B1');
+  p.run('plan', '--max', '1');
+  const b = tb.view(p.team).batches.find((x) => x.issues.includes('I1'));
+  assert.equal(b?.state, 'ready');
+  assert.match(p.run('run', b.id), /I1 → `\.team\/stories\/I1\.json`\. Resume that story/);
+});
+
 test('page: the severity order is the schema\'s', () => {
   const html = fs.readFileSync(new URL('../plugins/team/skills/triage-board/assets/board.html', import.meta.url), 'utf8');
   assert.ok(html.includes(`[${ts.SEVERITIES.map((x) => `'${x}'`).join(',')}].indexOf(i.severity)`));
