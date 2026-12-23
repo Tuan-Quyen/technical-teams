@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import * as ts from '../plugins/team/tools/team-state.mjs';
 
 const made = [];
@@ -186,6 +188,19 @@ test('from-issue with several issues: one story, one ticket, closed together; al
   assert.deepEqual(ts.validateStory(s, ts.storyPath(team, 'I3')), []);
   ts.onSpawn(team, { agent: 'technical-team:team-developer', ticket: 'I3-T1' });
   assert.deepEqual(load(team, 'I3').issues.map((i) => i.status), ['in-progress', 'in-progress']);
+});
+
+test('from-issue in parallel sessions on one shared .team/: no removal is lost', async () => {
+  const n = 8, team = tmpTeam({ v: 2, nextIssue: 99, sprint: { current: null, next: null }, issues: Array.from({ length: n }, (_, k) => ({ id: `I${k + 1}`, title: 'x', type: 'bug', status: 'open' })) });
+  const cli = fileURLToPath(new URL('../plugins/team/tools/team-state.mjs', import.meta.url));
+  const codes = await Promise.all(Array.from({ length: n }, (_, k) => new Promise((ok) => spawn(process.execPath, [cli, 'from-issue', `I${k + 1}`, team]).on('close', ok))));
+  assert.deepEqual(codes, Array(n).fill(0));
+  const b = ts.readBoard(team);
+  assert.deepEqual([b.backlog.issues.length, b.stories.length], [0, n]);
+  assert.deepEqual(fs.readdirSync(team).filter((f) => /lock|tmp/.test(f)), []);
+  fs.mkdirSync(path.join(team, '.lock'));
+  assert.throws(() => ts.withLock(team, () => 1, { wait: 50 }), /another session is writing/);
+  assert.equal(ts.withLock(team, () => 1, { stale: -1 }), 1, 'a dead session does not hold the lock');
 });
 
 test('report and stalled: done / doing / blocked, sprint progress and signals', () => {

@@ -110,6 +110,8 @@ test('run → collect → merged: results come from the stories on the branch, a
   assert.match(c, /I3 for the user to close/);
   assert.match(c, /1 commit\(s\) on batch-b1/);
   assert.equal(p.state('B1').retry, true);
+  const again = p.run('run', 'B1');
+  assert.match(JSON.parse(again.slice(again.indexOf('[')))[0].prompt, /: I2\n/, 'a retry leaves out what passed on the branch or waits for the user');
   assert.equal(p.state('B2').state, 'blocked', 'fixed on a branch is not merged');
   assert.throws(() => p.run('merged', 'B1'), /not merged into the current branch/);
   git(p.root, 'checkout', '-q', '--', '.team');
@@ -184,6 +186,19 @@ test('a failed batch runs again in its session with its open issues only; plan k
   const [b] = JSON.parse(out.slice(out.indexOf('[')));
   assert.equal(b.send_to, 'local_1');
   assert.match(b.prompt, /: I1\n/);
+});
+
+test('a new issue on a file that a running batch changes waits for that batch', () => {
+  const p = project([issue(1), issue(2)]);
+  p.run('plan'); p.run('running', 'B1', '--session', 's');
+  const b = ts.readBoard(p.team).backlog;
+  b.issues.push(issue(9, { files: ['src/f1.js:7'] }), issue(10));
+  ts.writeBacklog(p.team, b);
+  assert.match(p.run('plan', '--max', '1'), /\| B2 APP \| Blocked \| – \| I9 \| I1 \(B1, same file\)/);
+  assert.equal(p.state('B3').state, 'ready');
+  assert.match(p.run('run', 'B2'), /B2 queued: waits for I1/);
+  p.run('reset', 'B1');
+  assert.equal(p.state('B2').state, 'ready');
 });
 
 test('apply: edits first, unknown lines refused, a file conflict is warned about', () => {

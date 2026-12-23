@@ -18,7 +18,7 @@
 //   node tools/team-state.mjs migrate [<.team>] [--write] → items/ + TASKS.md + ISSUES.md (≤0.43) to stories/ + backlog
 //   node tools/team-state.mjs triggers [--diff] [<file...>] [--team <.team>] → which gates and agents the files call for
 //   node tools/team-state.mjs words <file...>             → word count, longest line, revision headings
-import { readFileSync, readdirSync, writeFileSync, existsSync, mkdirSync, renameSync, statSync, unlinkSync, appendFileSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync, existsSync, mkdirSync, renameSync, statSync, unlinkSync, rmdirSync, appendFileSync } from 'node:fs';
 import { join, basename, dirname } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -316,7 +316,26 @@ export function applyTriggers(team, key, files, added) {
 export const storyPath = (team, key) => join(team, 'stories', `${key}.json`);
 export const backlogPath = (team) => join(team, 'backlog.json');
 const readJson = (f) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return null; } };
-const writeJson = (f, o) => { mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, `${JSON.stringify(o, null, 2)}\n`); };
+// Written aside, then renamed: another session never reads half a file.
+const writeJson = (f, o) => { mkdirSync(dirname(f), { recursive: true }); const tmp = `${f}.${process.pid}.tmp`; writeFileSync(tmp, `${JSON.stringify(o, null, 2)}\n`); renameSync(tmp, f); };
+// Read-change-write of backlog.json, one process at a time: worktrees may share one git-ignored .team/ (triage batches).
+let held = false;
+export function withLock(team, fn, { wait = 10000, stale = 30000 } = {}) {
+  if (held) return fn();
+  const lock = join(team, '.lock'), end = Date.now() + wait;
+  for (;;) {
+    try { mkdirSync(lock); break; } catch (e) {
+      if (e.code !== 'EEXIST') throw e;
+      let age = 0;
+      try { age = Date.now() - statSync(lock).mtimeMs; } catch { continue; }
+      if (age > stale) { try { rmdirSync(lock); } catch { /* another process took it */ } continue; }
+      if (Date.now() > end) throw new Error(`${lock}: another session is writing the board, try again`);
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
+    }
+  }
+  held = true;
+  try { return fn(); } finally { held = false; try { rmdirSync(lock); } catch { /* already gone */ } }
+}
 export const emptyBacklog = () => ({ v: 2, nextIssue: 1, sprint: { current: null, next: null }, issues: [] });
 
 export function readBoard(team) {
@@ -557,7 +576,8 @@ export function driftTeam(team, { commits } = {}) {
 
 // ---- commands ----
 // Several issues → one story and one ticket named after the first: one build, one round of gates, closed together.
-export function fromIssue(team, ids) {
+export const fromIssue = (team, ids) => withLock(team, () => takeIssues(team, ids));
+function takeIssues(team, ids) {
   const list = [...new Set([ids].flat())], id = list[0];
   const b = readJson(backlogPath(team));
   const own = list.map((x) => {
@@ -579,7 +599,8 @@ export function fromIssue(team, ids) {
   return s;
 }
 
-export function closeSprint(team, { remove = false, now = Date.now() } = {}) {
+export const closeSprint = (team, opt) => withLock(team, () => endSprint(team, opt));
+function endSprint(team, { remove = false, now = Date.now() } = {}) {
   const board = readBoard(team);
   const b = board.backlog || emptyBacklog();
   const id = b.sprint?.current?.id || `closed-${today(now)}`;
