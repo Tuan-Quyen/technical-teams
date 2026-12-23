@@ -288,6 +288,23 @@ for (const tracked of [true, false]) test(`a partial merge leaves what did not p
   assert.deepEqual(tb.view(p.team).batches.flatMap((x) => x.issues), ['I3']);
 });
 
+test('a retry resumes the stories the batch opened on its branch or left uncommitted in its worktree', () => {
+  const p = project([issue(1), issue(2, { files: ['src/x.js'] }), issue(3, { files: ['src/x.js'] }), issue(4)]);
+  p.run('plan');
+  const wt = path.join(p.root, 'wt'), own = path.join(wt, '.team');
+  git(p.root, 'worktree', 'add', '-q', '-b', 'work', wt);
+  fixIn(own, 'I1', false);
+  git(wt, 'add', '-A'); git(wt, 'commit', '-qm', 'I1 begun');
+  p.run('running', 'B1', '--session', 's', '--branch', 'work');
+  p.run('collect', 'B1');
+  const prompt = () => { const o = p.run('run', 'B1'); return JSON.parse(o.slice(o.indexOf('[')))[0].prompt; };
+  assert.match(prompt(), /Already in a story[^\n]*: I1 → `\.team\/stories\/I1\.json`\. Resume/);
+  ts.fromIssue(own, ['I2', 'I3']);
+  assert.match(prompt(), /I1 → `[^`]*I1\.json`, I2 \+ I3 → `[^`]*I2\.json`\. Resume/);
+  git(p.root, 'worktree', 'remove', '--force', wt);
+  assert.match(prompt(), /: I1 → `[^`]*I1\.json`\. Resume/, 'from the branch alone');
+});
+
 test('apply: edits first, unknown lines refused, a file conflict is warned about', () => {
   const p = project([issue(1), issue(2, { files: ['src/f1.js'] }), issue(3)]);
   p.run('plan');

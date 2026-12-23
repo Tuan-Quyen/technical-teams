@@ -259,7 +259,9 @@ export function brief(team, t, b) {
   // Passed on the branch = still open here until the merge: a retry leaves it out.
   const past = b.run?.results || {};
   const ids = b.issues.filter((id) => all.has(id) && !ISSUE_CLOSED.includes(all.get(id).status) && !past[id]?.ok && !past[id]?.checked);
-  const groups = storyGroups(ids.map((id) => all.get(id)));
+  // A retry: with a tracked .team/ only the batch's branch, or its worktree, has the stories it opened.
+  const begun = b.run?.branch ? branchStories(team, t, b) : new Map();
+  const groups = storyGroups(ids.map((id) => ({ ...all.get(id), story: begun.get(id)?.key || all.get(id).story })));
   const sub = git(team, ['rev-parse', '--show-prefix']);
   const again = b.run?.session && retryable(b.run);
   return {
@@ -268,7 +270,7 @@ export function brief(team, t, b) {
       `First${sub ? `, in \`${sub.replace(/\/$/, '')}\` of this worktree` : ', in this worktree'}: \`node "${SELF}" pull "${main}"\` (the triaged backlog; it may not be committed yet).`,
       `In this order: ${groups.map((g) => g.map((i) => `${i.id} ${i.type} (${i.title})`).join(' + ')).join(' · ')}. Details in \`.team/backlog.json\`.`,
       ...(groups.some((g) => g.length > 1) ? ['Joined by `+` = they change the same file: one story, one ticket, one round of gates (`from-issue` with all of them).'] : []),
-      ...(groups.some((g) => g[0].story) ? [`Already in a story, left unfinished by an earlier batch: ${groups.filter((g) => g[0].story).map((g) => `${g.map((i) => i.id).join(' + ')} → \`.team/stories/${g[0].story}.json\``).join(', ')}. Resume that story from its \`step\` and \`next\`; no \`from-issue\`, no new story.`] : []),
+      ...(groups.some((g) => g[0].story) ? [`Already in a story, left unfinished by an earlier run: ${groups.filter((g) => g[0].story).map((g) => `${g.map((i) => i.id).join(' + ')} → \`.team/stories/${g[0].story}.json\``).join(', ')}. Resume that story from its \`step\` and \`next\`; no \`from-issue\`, no new story.`] : []),
       'Open every other story with `team-state.mjs from-issue` before any other agent: only an issue in a story is closed by the gates.',
       'One story failing never stops the next. Commit on this branch after each story, the ID of every issue it fixes in the subject (the user\'s go on the batch covers it): its code, and its `.team/stories/<KEY>.json` when `.team/` is tracked; never `backlog.json`, `TASKS.md`, `ISSUES.md` or a `.team` link. A doc that describes what you changed and is now wrong belongs to the change. No push, no merge.',
       'End your turn only when there is nothing left to do but wait: each end wakes the session that started you.',
@@ -319,6 +321,12 @@ function storiesOn(team, t, b) {
 function worktreeTeam(team, branch) {
   const w = (git(team, ['worktree', 'list', '--porcelain']) || '').split('\n\n').find((x) => x.split('\n').includes(`branch refs/heads/${branch}`));
   return w ? join(w.split('\n')[0].slice(9), git(team, ['rev-parse', '--show-prefix']) || '', basename(resolve(team))) : null;
+}
+// The same, with what the session has not committed yet.
+function branchStories(team, t, b) {
+  const own = worktreeTeam(team, b.run.branch), home = storiesOn(team, t, b);
+  if (own && existsSync(own)) for (const s of readBoard(own).stories) for (const i of arr(s.data?.issues)) if (b.issues.includes(i.id)) home.set(i.id, s.data);
+  return home;
 }
 // Each issue's result. `live` = the batch still runs: what is committed counts as passed, the rest shows where it is.
 function readResults(team, t, b, notes, live) {
