@@ -135,6 +135,13 @@ export function plan(team, { max = MAX_BATCH, lang, project, base } = {}) {
   let n = Math.max(0, ...arr(old?.batches).map((b) => num(b.id)));
   if (!kept.length) n = 0;
   const fresh = group(open, max).map((list) => ({ id: `B${++n}`, name: uniq(list.map((i) => i.area).filter(Boolean)).slice(0, 3).join(' + ') || 'GENERAL', issues: list.map((i) => i.id) }));
+  // The user's queued runs carry over; a group that now holds an issue they did not ask for is asked again.
+  const asked = new Set(arr(old?.batches).filter((b) => b.run?.state === 'queued').flatMap((b) => b.issues));
+  for (const b of fresh) {
+    const n = b.issues.filter((id) => asked.has(id)).length;
+    if (n && n === b.issues.length) b.run = { state: 'queued' };
+    else if (n) unknown.push(`${b.id} mixes queued issues with others, so it is not queued any more: ask the user to run it again`);
+  }
   const t = { v: 1, project: project || old?.project || basename(dirname(resolve(team))), lang: lang || old?.lang || 'en', base: base || git(team, ['branch', '--show-current']) || old?.base || null, ...(old?.page ? { page: old.page } : {}), batches: [...kept, ...fresh] };
   t.titles = Object.fromEntries(t.batches.flatMap((b) => b.issues).map((id) => [id, all.get(id)?.title || old?.titles?.[id] || id]));
   save(team, t);
@@ -223,6 +230,7 @@ function changeIssue(team, id, fn) {
   if (errs.length) fail(errs.join('; '));
   writeBacklog(team, b); renderTeam(team);
 }
+const prune = (t) => { t.batches = t.batches.filter((b) => b.issues.length); return t; };
 function move(team, t, id, to) {
   const from = t.batches.find((b) => b.issues.includes(id));
   if (from) idle(from);
@@ -236,7 +244,6 @@ function move(team, t, id, to) {
   dest.issues = inOrder([...dest.issues, id].map((x) => all.get(x) || { id: x })).map((i) => i.id);
   if (dest.run?.state === 'merged') delete dest.run;
   t.titles[id] = all.get(id).title;
-  t.batches = t.batches.filter((b) => b.issues.length);
   const clash = t.batches.filter((b) => b !== dest).flatMap((b) => b.issues).filter((x) => all.has(x) && shareFile(all.get(x), all.get(id)));
   return [`${id} → ${dest.id}`, ...(clash.length ? [`warning: ${id} shares a file with ${clash.join(', ')} in another batch: do not run them at the same time`] : [])];
 }
@@ -320,9 +327,10 @@ function readResults(team, t, b, notes, live) {
     const x = arr(s?.issues).find((y) => y.id === i) || all.get(i);
     const ok = !!x && ISSUE_CLOSED.includes(x.status), now = working.get(i);
     // `checked: …` = a check that needed no code change; the user closes it.
-    const checked = !ok && /^checked\b/i.test(notes[i] || '');
+    const was = b.run.results?.[i];
+    const checked = !ok && (notes[i] ? /^checked\b/i.test(notes[i]) : !!was?.checked);
     const said = (notes[i] || '').replace(/^(checked|fixed|failed)\s*[:—–-]\s*/i, '');
-    const note = said || (ok ? (DROP_AS.includes(x.status) ? x.status : b.run.results?.[i]?.ok ? b.run.results[i].note : '') : live ? now?.next : s ? `story ${s.status}${s.next ? `: ${s.next}` : ''}` : (TXT[t.lang] || TXT.en).none);
+    const note = said || (ok ? (DROP_AS.includes(x.status) ? x.status : was?.ok ? was.note : '') : checked ? was?.note : live ? now?.next : s ? `story ${s.status}${s.next ? `: ${s.next}` : ''}` : (TXT[t.lang] || TXT.en).none);
     out[i] = { ok, ...(checked ? { checked } : {}), ...(live && !ok ? { live: now ? storyStatus(now) : 'todo' } : {}), ...(note ? { note: note.slice(0, 300) } : {}), ...(by[i] ? { commits: by[i] } : {}) };
   }
   b.run.results = out;
@@ -398,7 +406,7 @@ export function pull(main, own) {
 
 // ---- commands ----
 const EDITS = ['name', 'move', 'priority', 'close', 'reset'];
-export function exec(team, argv) {
+export function exec(team, argv, part = false) {
   const pos = [], opt = { note: {} };
   for (let i = 1; i < argv.length; i++) {
     const a = argv[i];
@@ -421,9 +429,16 @@ export function exec(team, argv) {
   if (cmd === 'apply') {
     const lines = pos.map((l) => l.trim().split(/\s+/));
     for (const l of lines) if (![...EDITS, 'run'].includes(l[0])) fail(`apply: "${l.join(' ')}" is not ${[...EDITS, 'run'].join(', ')}`);
-    const runs = lines.filter((l) => l[0] === 'run').flatMap((l) => l.slice(1));
-    const out = lines.filter((l) => l[0] !== 'run').flatMap((l) => exec(team, l));
-    return runs.length ? [...out, ...exec(team, ['run', ...uniq(runs)])] : out;
+    const runs = uniq(lines.filter((l) => l[0] === 'run').flatMap((l) => l.slice(1)));
+    // `move … new` may create the batch that `run` names; otherwise an unknown one stops here, before any edit.
+    if (!lines.some((l) => l[0] === 'move' && l.at(-1) === 'new')) for (const id of runs) if (id !== 'all') batch(t, id);
+    // A batch the edits emptied goes away only after the last one: a later line may move an issue into it.
+    const out = lines.filter((l) => l[0] !== 'run').flatMap((l) => exec(team, l, true));
+    const now = prune(need(team));
+    save(team, now);
+    const gone = runs.filter((id) => t.batches.some((b) => b.id === id) && !now.batches.some((b) => b.id === id)), left = runs.filter((id) => !gone.includes(id));
+    if (gone.length) out.push(`${gone.join(' ')} emptied by the moves: not started`);
+    return left.length ? [...out, ...exec(team, ['run', ...left])] : out;
   }
   let out;
   if (cmd === 'render') out = [`page: ${pagePath(team)}`];
@@ -450,15 +465,15 @@ export function exec(team, argv) {
     const b = batch(t, pos[0]);
     if (ACTIVE.includes(b.run?.state) && !retryable(b.run)) fail(`${b.id} is already ${b.run.state}`);
     b.run = { state: 'running', session: opt.session || fail('--session <id>'), ...(opt.branch || b.run?.branch ? { branch: opt.branch || b.run.branch } : {}), started: new Date().toISOString(),
-      // a retry keeps what already passed
-      ...(b.run?.results ? { results: Object.fromEntries(Object.entries(b.run.results).filter(([, r]) => r.ok)) } : {}) };
+      // a retry keeps what already passed or waits for the user to close
+      ...(b.run?.results ? { results: Object.fromEntries(Object.entries(b.run.results).filter(([, r]) => r.ok || r.checked)) } : {}) };
     out = [`${b.id} running in ${opt.session}`];
   }
   else if (cmd === 'collect') out = collect(team, t, pos[0], opt.branch, opt.note);
   else if (cmd === 'progress') out = collect(team, t, pos[0], opt.branch, opt.note, true);
   else if (cmd === 'merged') out = merged(team, t, pos[0], opt.squashed);
   else fail(`unknown command ${cmd || ''}: plan summary render name move priority close run running progress collect merged reset apply published pull`);
-  save(team, t);
+  save(team, part ? t : prune(t));
   return out;
 }
 

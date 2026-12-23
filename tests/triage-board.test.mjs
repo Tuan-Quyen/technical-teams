@@ -201,6 +201,44 @@ test('a new issue on a file that a running batch changes waits for that batch', 
   assert.equal(p.state('B2').state, 'ready');
 });
 
+test('a checked issue stays checked through retries, and is never sent again', () => {
+  const p = project([issue(1), issue(2)]);
+  p.run('plan'); p.run('running', 'B1', '--session', 's');
+  p.run('collect', 'B1', '--note', 'I1=checked: works as asked', '--note', 'I2=failed: red');
+  for (let k = 0; k < 2; k++) {
+    const out = p.run('run', 'B1');
+    assert.match(JSON.parse(out.slice(out.indexOf('[')))[0].prompt, /: I2\n/, `retry ${k + 1}`);
+    p.run('running', 'B1', '--session', 's');
+    assert.match(p.run('collect', 'B1', '--note', 'I2=failed: red'), /I1 for the user to close — works as asked/);
+  }
+});
+
+test('plan again keeps a queued run, unless its group now holds something else', () => {
+  const p = project([issue(1), issue(2, { depends: ['I1'] })]);
+  p.run('plan', '--max', '1'); p.run('run', 'all'); p.run('running', 'B1', '--session', 's');
+  p.run('plan', '--max', '1');
+  const q = () => tb.view(p.team).batches.find((b) => b.issues.includes('I2'));
+  assert.deepEqual([q().state, q().queued], ['blocked', true]);
+  const b = ts.readBoard(p.team).backlog;
+  b.issues.push(issue(9, { files: ['src/f2.js'] }));
+  ts.writeBacklog(p.team, b);
+  assert.match(p.run('plan', '--max', '1'), /not queued any more: ask the user/);
+  assert.equal(q().queued, false);
+});
+
+test('apply: a batch emptied by the moves is left out of the run, and may be filled by a later move', () => {
+  const p = project([issue(1), issue(2), issue(3)]);
+  p.run('plan', '--max', '1');
+  const out = p.run('apply', 'move I1 B2', 'run B1 B2');
+  assert.match(out, /B1 emptied by the moves: not started/);
+  assert.match(out, /"batch": "B2"/);
+  assert.equal(p.state('B1'), undefined);
+  p.run('apply', 'move I3 B2', 'move I1 B3');
+  assert.deepEqual(p.state('B3').issues, ['I1']);
+  assert.throws(() => p.run('apply', 'move I1 B2', 'run B9'), /B9: no such batch/);
+  assert.deepEqual(p.state('B3').issues, ['I1'], 'nothing applied for an unknown batch');
+});
+
 test('apply: edits first, unknown lines refused, a file conflict is warned about', () => {
   const p = project([issue(1), issue(2, { files: ['src/f1.js'] }), issue(3)]);
   p.run('plan');
