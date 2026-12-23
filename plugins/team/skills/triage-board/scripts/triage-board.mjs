@@ -20,7 +20,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync, symlinkSync, realpa
 import { join, dirname, basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { readBoard, writeBacklog, renderTeam, validateBacklog, withLock, ISSUE_CLOSED, DROP_AS, PRIORITIES, SEVERITIES, storyStatus } from '../../../tools/team-state.mjs';
+import { readBoard, writeBacklog, renderTeam, validateBacklog, withLock, today, ISSUE_CLOSED, DROP_AS, PRIORITIES, SEVERITIES, storyStatus } from '../../../tools/team-state.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 const TEMPLATE = join(dirname(SELF), '..', 'assets', 'board.html');
@@ -259,7 +259,8 @@ export function brief(team, t, b) {
       `In this order: ${groups.map((g) => g.map((i) => `${i.id} ${i.type} (${i.title})`).join(' + ')).join(' · ')}. Details in \`.team/backlog.json\`.`,
       ...(groups.some((g) => g.length > 1) ? ['Joined by `+` = they change the same file: one story, one ticket, one round of gates (`from-issue` with all of them).'] : []),
       'Open every story with `team-state.mjs from-issue` before any other agent: only an issue in a story is closed by the gates.',
-      'One story failing never stops the next. Commit on this branch after each story, the ID of every issue it fixes in the subject (the user\'s go on the batch covers it): its code, and its `.team/stories/<KEY>.json` when `.team/` is tracked; never `backlog.json`, `TASKS.md`, `ISSUES.md` or a `.team` link. No push, no merge.',
+      'One story failing never stops the next. Commit on this branch after each story, the ID of every issue it fixes in the subject (the user\'s go on the batch covers it): its code, and its `.team/stories/<KEY>.json` when `.team/` is tracked; never `backlog.json`, `TASKS.md`, `ISSUES.md` or a `.team` link. A doc that describes what you changed and is now wrong belongs to the change. No push, no merge.',
+      'End your turn only when there is nothing left to do but wait: each end wakes the session that started you.',
       'A question for the user: ask it here, once; do not send it to the session that started you.',
       `\`pull\` warns about the base branch → fix that before any work: \`git switch -c <branch> ${t.base}\` when this session has not committed here yet, else stop and say so. Commits of your own from an earlier run of this batch are expected: carry on.`,
       `Only when every story is through, end with a message that has the line \`BATCH ${b.id} DONE <branch> <last commit>\` on its own (a turn that ends earlier, e.g. waiting for an agent, never has that line). Then one line per issue, \`I<n> fixed | checked | failed — <the check you ran and its result, or the reason; ≤25 words>\`. Then what you noticed outside these issues, one line each, \`NEW <bug|debt|enhancement> <file:line> — <what goes wrong; seen or inferred>\`; not in the backlog.`].join('\n'),
@@ -439,7 +440,7 @@ export function exec(team, argv) {
     if (!DROP_AS.includes(pos[1])) fail(`close <I> <${DROP_AS.join('|')}>`);
     const b = t.batches.find((x) => x.issues.includes(pos[0]));
     if (b?.run?.state === 'running') fail(`${b.id} is running: not changed`);
-    editIssue(team, pos[0], (i) => { i.status = pos[1]; i.closed = new Date().toISOString().slice(0, 10); });
+    editIssue(team, pos[0], (i) => { i.status = pos[1]; i.closed = today(); });
     if (b?.run?.results?.[pos[0]]) b.run.results[pos[0]] = { ok: true, note: pos[1] };
     out = [`${pos[0]} ${pos[1]}`];
   }

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import * as ts from '../plugins/team/tools/team-state.mjs';
 
@@ -201,6 +201,12 @@ test('from-issue in parallel sessions on one shared .team/: no removal is lost',
   fs.mkdirSync(path.join(team, '.lock'));
   assert.throws(() => ts.withLock(team, () => 1, { wait: 50 }), /another session is writing/);
   assert.equal(ts.withLock(team, () => 1, { stale: -1 }), 1, 'a dead session does not hold the lock');
+});
+
+test('today is the local date', () => {
+  const src = `import { today } from ${JSON.stringify(new URL('../plugins/team/tools/team-state.mjs', import.meta.url).href)}; console.log(today(Date.parse('2026-12-23T18:30:00Z')))`;
+  const day = (TZ) => execFileSync(process.execPath, ['--input-type=module', '-e', src], { env: { ...process.env, TZ }, encoding: 'utf8' }).trim();
+  assert.deepEqual([day('Asia/Ho_Chi_Minh'), day('UTC')], ['2026-12-24', '2026-12-23']);
 });
 
 test('report and stalled: done / doing / blocked, sprint progress and signals', () => {

@@ -54,7 +54,8 @@ export const SCAN_DAYS = 90;
 const words = (s) => String(s || '').trim().split(/\s+/).filter(Boolean).length;
 const str = (v) => typeof v === 'string';
 const arr = (v) => (Array.isArray(v) ? v : []);
-const today = (now = Date.now()) => new Date(now).toISOString().slice(0, 10);
+// The user's date, not UTC's: a ticket closed at 01:00 in Hanoi closes today.
+export const today = (now = Date.now()) => { const d = new Date(now); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const cell = (s, n = 80) => String(s ?? '–').replace(/\|/g, '/').replace(/\s+/g, ' ').trim().slice(0, n) || '–';
 const role = (agentType) => String(agentType || '').replace(/^technical-team:team-/, '');
 

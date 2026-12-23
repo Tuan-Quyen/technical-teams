@@ -16,6 +16,7 @@ From a PromptStore triage (84 issues): qa cost ~345k tokens and pm ~137k (one Ed
 - The qa gate (and the designer suggestion) also fires on a screen named by its file: `SessionPage.tsx`, `ResultView.tsx`, `cart_screen.dart`. Before, only folders counted (`screens/`, `pages/`…), so a batch that changed focus and warnings under `src/features/` ran without qa.
 - A defect the diff causes that the reviewer only infers from the code is tried by qa before the story closes (on PromptStore a second Enter cancelled the run just started; it had passed as a remark). Checks run one after the other, not in parallel, so load does not fail tests.
 - `backlog.json` is changed under a lock, so batches that share a git-ignored `.team/` do not undo each other's moves. A new issue on a file that a running or unmerged batch changes waits for that batch. A retry's prompt holds only the issues that did not pass.
+- `closed` dates are the user's local date, not UTC's.
 - `run` takes `batch B<n>: I…` and runs each story through its own command, never `triage` again.
 - **Issues on the same file share one story**: `from-issue I3 I5` makes one story with one ticket, so one debugger, one build and one round of gates for all of them; they pass or fail together. The batch's prompt groups them (same file and same command, dependencies kept in order); `collect` finds an issue in whichever story of the branch holds it.
 - Issue fields `files`, `depends`, `accept`, written by qa in triage; `from-issue` passes `files` to the ticket.

@@ -40,7 +40,7 @@ A session's turn ends several times while its agents work. The batch is over onl
 
 Only on the user's word (`merged <B>` from the page is one).
 
-1. The batch's session has stopped and this checkout is clean outside `.team/` and on the base branch, else say what is in the way. Read the diff first. `git merge --no-ff <branch>`; a conflict → abort it and report the files. Run the project's checks; red → report before anything else.
+1. The batch's session has stopped and this checkout is clean outside `.team/` and on the base branch, else say what is in the way. Read the diff first. Several branches wait → try them together before the first merge: `git merge-tree --write-tree <branch A> <branch B>` names the text conflicts (the checks after each merge find the rest). `git merge --no-ff <branch>`; a conflict → abort it and report the files. Run the project's checks; red → report before anything else.
 2. `tb merged <B>` (`--squashed` when the user squash-merged): takes the fixed issues off the backlog and prints what is now ready.
 3. `queued by the user` → start it now (§ Start); otherwise offer it. Republish.
 
