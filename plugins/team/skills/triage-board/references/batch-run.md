@@ -32,7 +32,7 @@ On `progress <B>` from the page, or when the user asks: `tb progress <B> --branc
 
 A session's turn ends several times while its agents work. The batch is over only when its last message has the line `BATCH <B> DONE` (a sentence may stand before it); no such line → leave it `running`, say nothing.
 
-- It waits for the user (a proposal, a question) → say which session and what it asks; the batch stays `running`.
+- It waits for the user (a proposal, a question) → say which session waits, never ask the question here too: the user answers there. The batch stays `running`.
 - `BATCH <B> DONE` → `tb collect <B> --branch <its branch> [--note "I5=<its line>"]…`, one note per issue from the session's last message (passed ones too: the check and its result are what the page shows as the result; the commits and the size of the diff come from git); an issue that needed no code change (an audit, a live check) → `--note "I5=checked: <result>"`, the user closes it. Republish, then report: passed, open with the reason, the branch. `0 commit(s)` or a passed issue with no story → say so.
 - Its `NEW …` lines → show them, offer to import them (`triage` with them as the list); never drop them silently.
 
@@ -50,4 +50,4 @@ Only on the user's word (`merged <B>` from the page is one).
 
 ## In the batch's session
 
-`run` with `batch B<n>: I…` (its prompt says the rest): `pull` first gives the worktree the triaged backlog, or links the board when `.team/` is git-ignored. Issues that change the same file run as one story (`I<a> + I<b>` in the prompt; the script groups them), any other is its own story, so parallel branches never write the same `.team/` file; the views and `backlog.json` stay out of the commits because every branch would change them.
+`run` with `batch B<n>: I…` (its prompt says the rest): `pull` first gives the worktree the triaged backlog, or links the board when `.team/` is git-ignored. Issues that change the same file run as one story (`I<a> + I<b>` in the prompt; the script groups them), any other is its own story, so parallel branches never write the same `.team/` file; the views and `backlog.json` stay out of the commits because every branch would change them. More work on an issue whose story is already done (a defect found by trying it) → a new story, its `contract.scope` starting `Follows <KEY> (I<n>): …`, the issue ID in the commit subject; a closed story is never reopened.
