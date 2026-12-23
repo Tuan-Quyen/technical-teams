@@ -63,7 +63,7 @@ Orchestrator phải chạy ở session chính: subagent không spawn được su
 
 <img src=".github/assets/pipeline-new.png" alt="/technical-team:new, project mới từ ý tưởng hoặc PRD: ba, rồi architect chạy song song với designer (khi có giao diện), rồi pm chia milestone. Mỗi milestone chạy một luồng như feature; có lỗi thì sửa và quay lại developer. Cuối cùng chạy infra và release.">
 
-<img src=".github/assets/pipeline-triage.png" alt="/technical-team:triage, xếp hạng issue: qa đánh giá mức độ nghiêm trọng, ba và architect (thêm security) chỉ tư vấn cho issue P1 hoặc chạm auth, thanh toán; pm đặt độ ưu tiên; cuối cùng bạn chọn issue để sửa.">
+<img src=".github/assets/pipeline-triage.png" alt="/technical-team:triage, xếp hạng issue rồi chạy theo batch: qa đánh giá mức độ nghiêm trọng, ba và architect (thêm security) chỉ tư vấn cho issue P1 hoặc chạm auth, thanh toán; pm đặt độ ưu tiên; script gom issue thành batch và dựng trang báo cáo Kanban; bạn chọn batch để chạy; các batch chạy song song, mỗi batch một session và worktree riêng; merge theo lời bạn, rồi batch phụ thuộc mở khóa.">
 
 `→` là tuần tự, `∥` là song song.
 

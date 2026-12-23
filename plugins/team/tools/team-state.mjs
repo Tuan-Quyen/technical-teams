@@ -241,13 +241,16 @@ export function checkWrite(before, after) {
 // ---- triggers: which gates and agents a set of files calls for (before the brief: planned files; after the build: the diff) ----
 // Gates join the story's `gates`; the rest are suggestions for the orchestrator. Tests and the team's own files call nothing.
 export const TRIGGER_AGENTS = ['security', 'dba', 'qa', 'devops', 'writer', 'designer'];
+// A screen named by its file, outside a screens/ folder: `SessionPage.tsx`, `cart_screen.dart` (case matters: not Preview.tsx).
+const SCREEN_FILE = /([a-z0-9](Screen|Page|View)|(^|[\/_-])(screen|page|view))\.(tsx|jsx|vue|svelte|dart|swift|kt)$/;
+const either = (...res) => ({ test: (f) => res.some((re) => re.test(f)) });
 export const TRIGGERS = {
   security: /(^|[\/_.-])(auth(?!or)|oauth|login|logout|signin|signup|session|token|jwt|password|passwd|secret|credential|crypto|encrypt|permission|role|acl|rbac|payment|billing|checkout|stripe|paypal|refund|payout|webhook|upload|sanitiz|cors|csrf)|(^|\/)\.env/i,
   dba: /(^|\/)(migrations?|schema|prisma|db|database|models?|entities|repositor(y|ies)|seeds?)(\/|\.|$)|\.sql$/i,
-  qa: /(^|\/)(screens?|pages?|views?|routes?|navigation|navigators?|controllers?|handlers?|api|graphql|integrations?)\//i,
+  qa: either(/(^|\/)(screens?|pages?|views?|routes?|navigation|navigators?|controllers?|handlers?|api|graphql|integrations?)\//i, SCREEN_FILE),
   devops: /(^|\/)(Dockerfile|docker-compose[^/]*|\.github\/workflows\/|\.gitlab-ci|\.circleci\/|Jenkinsfile|k8s\/|helm\/|terraform\/|deploy|Procfile|fly\.toml|vercel\.json|netlify\.toml)/i,
   writer: /(^|\/)(openapi|swagger)[^/]*$|(^|\/)(routes?|api)\/|(^|\/)(package\.json|pyproject\.toml|Cargo\.toml|go\.mod)$|(^|\/)(cli|bin|commands?)\//i,
-  designer: /(^|\/)(screens?|pages?|views?)\//i,
+  designer: either(/(^|\/)(screens?|pages?|views?)\//i, SCREEN_FILE),
 };
 const IGNORED = /(^|\/)(\.team|node_modules|dist|build|coverage|\.git)\/|(^|\/)(tests?|__tests__|spec|e2e)\/|\.(test|spec)\.[a-z]+$|\.(md|txt|lock)$/i;
 const glob = (g) => new RegExp(`^${String(g).replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*\*\//g, '\u0000').replace(/\*\*/g, '\u0001').replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]').replace(/\u0000/g, '(.*/)?').replace(/\u0001/g, '.*')}$`);

@@ -222,10 +222,10 @@ test('triggers: each gate and agent fires on its paths and not on look-alikes, t
   const t = (f, o) => ts.triggersFrom([f], {}, o);
   const fire = { 'src/auth/login.ts': 'security', 'api/payments/refund.js': 'security', '.env.example': 'security', 'server/upload.ts': 'security',
     'prisma/schema.prisma': 'dba', 'db/migrations/0003_add_tax.sql': 'dba', 'src/models/order.py': 'dba',
-    'src/screens/Cart.tsx': 'qa', 'app/api/route.ts': 'qa', 'lib/navigation/router.dart': 'qa',
+    'src/screens/Cart.tsx': 'qa', 'app/api/route.ts': 'qa', 'lib/navigation/router.dart': 'qa', 'src/features/generator/SessionPage.tsx': 'qa', 'src/features/x/ResultView.tsx': 'qa', 'lib/cart/cart_screen.dart': 'qa',
     'Dockerfile': 'devops', '.github/workflows/ci.yml': 'devops', 'src/routes/users.ts': 'writer', 'package.json': 'writer' };
   for (const [f, a] of Object.entries(fire)) { const r = t(f); assert.ok(r.gates.includes(a) || r.suggest.includes(a), `${f} → ${a}`); }
-  for (const f of ['src/author.ts', 'src/cart.js', 'src/components/Button.tsx', 'test/auth.test.js', 'src/auth/login.test.ts', 'docs/auth.md', '.team/stories/AUTH.json', 'README.md']) {
+  for (const f of ['src/author.ts', 'src/cart.js', 'src/components/Button.tsx', 'src/components/Preview.tsx', 'src/pageSize.ts', 'test/auth.test.js', 'src/auth/login.test.ts', 'docs/auth.md', '.team/stories/AUTH.json', 'README.md']) {
     assert.deepEqual(t(f), { gates: ['code-reviewer'], suggest: [], why: {} }, `${f} calls nothing`);
   }
   assert.deepEqual(t('src/screens/Cart.tsx', { newFiles: new Set() }).suggest, [], 'designer only for a new screen');

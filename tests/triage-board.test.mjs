@@ -84,7 +84,7 @@ test('run → collect → merged: results come from the stories on the branch, a
   git(p.root, 'worktree', 'add', '-q', '-b', 'batch-b1', wt);
   const own = path.join(wt, '.team');
   p.run('priority', 'I2', 'P2');
-  assert.match(brief.prompt, /first line is `BATCH B1 DONE/);
+  assert.match(brief.prompt, /the line `BATCH B1 DONE/);
   const pulled = tb.pull(p.team, own).join();
   assert.match(pulled, /backlog copied/);
   assert.doesNotMatch(pulled, /warning/);
