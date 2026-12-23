@@ -34,7 +34,7 @@ Test: a session that sees only the issue could start on it.
 **Parallel only where files are disjoint and nothing is waited for.**
 
 - Only the user starts a batch (chat, or a request sent from the page). Their go covers the local commits on the batch's branch; never a push, never a merge.
-- One command per batch session; how each issue runs is the orchestrator's choice there.
+- One command per batch session; issues on the same file share one story and one round of gates, and pass or fail together; how each story runs is the orchestrator's choice there.
 
 Test: every running batch has its own session ID on the board.
 

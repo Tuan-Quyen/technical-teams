@@ -107,6 +107,19 @@ function inOrder(list) {
   return out;
 }
 
+// Issues of a batch that one story can hold: the same command (fix or feature) and the same file, not just the same folder.
+// An issue joins an earlier group only when all it waits for is in that group or before it.
+export function storyGroups(list) {
+  const out = [], at = new Map();
+  for (const i of inOrder(list)) {
+    const files = arr(i.files).map(cleanPath), from = Math.max(0, ...arr(i.depends).map((d) => at.get(d) ?? 0));
+    let n = out.findIndex((g, k) => k >= from && g.length < MAX_BATCH && (g[0].type === 'bug') === (i.type === 'bug') && g.some((x) => arr(x.files).some((f) => files.includes(cleanPath(f)))));
+    if (n < 0) n = out.push([]) - 1;
+    out[n].push(i); at.set(i.id, n);
+  }
+  return out;
+}
+
 const plannable = (i) => ['new', 'open'].includes(i.status) && i.type !== 'risk' && !i.story;
 export function plan(team, { max = MAX_BATCH, lang, project, base } = {}) {
   const board = readBoard(team);
@@ -230,15 +243,18 @@ export function brief(team, t, b) {
   const all = issuesOf(team);
   const main = realpathSync(team);
   const ids = b.issues.filter((id) => all.has(id) && !ISSUE_CLOSED.includes(all.get(id).status));
+  const groups = storyGroups(ids.map((id) => all.get(id)));
   const sub = git(team, ['rev-parse', '--show-prefix']);
   const again = b.run?.session && retryable(b.run);
   return {
     batch: b.id, ...(again ? { send_to: b.run.session } : {}), title: `${b.id} · ${b.name}`.slice(0, 59), name: `batch-${b.id.toLowerCase()}`, branch_name: `batch-${b.id.toLowerCase()}-${slug(b.name)}`.replace(/-+$/, ''), source_branch: t.base, use_worktree: true,
-    prompt: [`/technical-team:run batch ${b.id} · ${b.name}: ${ids.join(', ')}`, '',
+    prompt: [`/technical-team:run batch ${b.id} · ${b.name}: ${groups.map((g) => g.map((i) => i.id).join(' + ')).join(', ')}`, '',
       `First${sub ? `, in \`${sub.replace(/\/$/, '')}\` of this worktree` : ', in this worktree'}: \`node "${SELF}" pull "${main}"\` (the triaged backlog; it may not be committed yet).`,
-      `Issues, in this order: ${ids.map((id) => `${id} ${all.get(id).type} (${all.get(id).title})`).join(' · ')}. Details in \`.team/backlog.json\`.`,
-      'One issue failing never stops the next. Commit on this branch after each issue, its ID in the subject (the user\'s go on the batch covers it): its code, and `.team/stories/I<n>.json` when `.team/` is tracked; never `backlog.json`, `TASKS.md`, `ISSUES.md` or a `.team` link. No push, no merge.',
-      'Done: one line per issue, `I<n> fixed | checked | failed — <the check you ran and its result, or the reason; ≤25 words>`, then the branch name. New bugs you noticed: list them, do not add them to the backlog.'].join('\n'),
+      `In this order: ${groups.map((g) => g.map((i) => `${i.id} ${i.type} (${i.title})`).join(' + ')).join(' · ')}. Details in \`.team/backlog.json\`.`,
+      ...(groups.some((g) => g.length > 1) ? ['Joined by `+` = they change the same file: one story, one ticket, one round of gates (`from-issue` with all of them).'] : []),
+      'One story failing never stops the next. Commit on this branch after each story, the ID of every issue it fixes in the subject (the user\'s go on the batch covers it): its code, and its `.team/stories/<KEY>.json` when `.team/` is tracked; never `backlog.json`, `TASKS.md`, `ISSUES.md` or a `.team` link. No push, no merge.',
+      `\`pull\` warns about the base branch → fix that before any work: \`git switch -c <branch> ${t.base}\` when this session has not committed here yet, else stop and say so. Commits of your own from an earlier run of this batch are expected: carry on.`,
+      `Only when every story is through, end with a message whose first line is \`BATCH ${b.id} DONE <branch> <last commit>\` (a turn that ends earlier, e.g. waiting for an agent, never has that line). Then one line per issue, \`I<n> fixed | checked | failed — <the check you ran and its result, or the reason; ≤25 words>\`. Then what you noticed outside these issues, one line each, \`NEW <bug|debt|enhancement> <file:line> — <what goes wrong; seen or inferred>\`; not in the backlog.`].join('\n'),
     background: `Batch ${b.id} of the ${t.project} triage. Other batches run in parallel in their own worktrees and touch other files; stay inside the files these issues need. The session that started you merges and updates the board.`,
   };
 }
@@ -257,15 +273,27 @@ function start(team, t, ids) {
   return [...lines, ...(briefs.length ? [JSON.stringify(briefs, null, 2)] : [])];
 }
 // What the batch did, from git: the commits that name an issue or write its story, and the size of the diff.
-function gitWork(team, t, b) {
+function gitWork(team, t, b, home) {
   const br = b.run.branch;
   const log = br && t.base ? git(team, ['log', '--reverse', '--no-merges', '--name-only', '--format=%x01%h%x02%s', `${t.base}..${br}`]) : null;
   if (log == null) return { by: {}, stat: null };
   const by = {}, all = log.split('\x01').filter(Boolean).map((c) => { const [head, ...files] = c.split('\n'); const [h, s] = head.split('\x02'); return { h, s, files }; });
-  for (const c of all) for (const i of b.issues) if (new RegExp(`\\b${i}\\b`).test(c.s) || c.files.some((f) => f.endsWith(`stories/${i}.json`))) (by[i] ||= []).push({ h: c.h, s: c.s.slice(0, 100) });
+  for (const c of all) for (const i of b.issues) if (new RegExp(`\\b${i}\\b`).test(c.s) || c.files.some((f) => f.endsWith(`stories/${home.get(i)?.key || i}.json`))) (by[i] ||= []).push({ h: c.h, s: c.s.slice(0, 100) });
   const rows = (git(team, ['diff', '--numstat', `${t.base}...${br}`]) || '').split('\n').map((l) => l.split('\t')).filter((x) => x[2] && !/(^|\/)\.team\//.test(x[2]));
   const sum = (k) => rows.reduce((n, x) => n + (Number(x[k]) || 0), 0);
   return { by, stat: { commits: all.length, files: rows.length, add: sum(0), del: sum(1) } };
+}
+// issue → the story that holds it on the batch's branch: a story the branch changed, or one named after an issue of the batch.
+function storiesOn(team, t, b) {
+  const br = b.run.branch, dir = `./${basename(resolve(team))}/stories`, home = new Map();
+  if (!br) return home;
+  const changed = (t.base && git(team, ['diff', '--name-only', '--diff-filter=d', `${t.base}...${br}`, '--', dir]) || '').split('\n').filter((f) => f.endsWith('.json')).map((f) => basename(f, '.json'));
+  for (const key of uniq([...b.issues, ...changed])) {
+    let s = null;
+    try { s = JSON.parse(git(team, ['show', `${br}:${dir}/${key}.json`])); } catch { /* not on the branch */ }
+    for (const i of arr(s?.issues)) if (b.issues.includes(i.id)) home.set(i.id, s);
+  }
+  return home;
 }
 // The .team/ of the worktree where the batch's session works.
 function worktreeTeam(team, branch) {
@@ -274,13 +302,12 @@ function worktreeTeam(team, branch) {
 }
 // Each issue's result. `live` = the batch still runs: what is committed counts as passed, the rest shows where it is.
 function readResults(team, t, b, notes, live) {
-  const all = issuesOf(team), { by, stat } = gitWork(team, t, b);
+  const all = issuesOf(team), home = storiesOn(team, t, b), { by, stat } = gitWork(team, t, b, home);
   const own = live && b.run.branch ? worktreeTeam(team, b.run.branch) : null;
-  const working = own ? new Map(readBoard(own).stories.map((s) => [s.data?.key, s.data])) : new Map();
+  const working = own ? new Map(readBoard(own).stories.flatMap((s) => arr(s.data?.issues).map((i) => [i.id, s.data]))) : new Map();
   const out = {};
   for (const i of b.issues) {
-    let s = null;
-    if (b.run.branch) { try { s = JSON.parse(git(team, ['show', `${b.run.branch}:./${basename(resolve(team))}/stories/${i}.json`])); } catch { /* not on the branch */ } }
+    const s = home.get(i);
     const x = arr(s?.issues).find((y) => y.id === i) || all.get(i);
     const ok = !!x && ISSUE_CLOSED.includes(x.status), now = working.get(i);
     // `checked: …` = a check that needed no code change; the user closes it.
@@ -306,6 +333,9 @@ function collect(team, t, id, branch, notes, live = false) {
     const n = b.run.stat?.commits;
     lines.push(n == null ? `warning: branch ${b.run.branch} not found` : `${n} commit(s) on ${b.run.branch}`);
     if (n === 0 && good) lines.push('warning: issues are closed but the branch has no commit');
+    const home = storiesOn(team, t, b), board = issuesOf(team);
+    const loose = b.issues.filter((i) => b.run.results[i].commits && !b.run.results[i].ok && !home.has(i) && !board.get(i)?.story);
+    if (loose.length) lines.push(`warning: ${loose.join(' ')} has commits but is in no story, so no gate closed it: ask that session to run it as \`from-issue\` before you merge`);
   }
   return [`${id} ${b.run.state}: ${good}/${b.issues.length} closed`, ...lines];
 }
@@ -338,13 +368,22 @@ function merged(team, t, id, squashed) {
   return out;
 }
 
+// A session started from a card may get a worktree cut from another branch than the board's base.
+function baseWarning(main, own) {
+  const base = loadTriage(main)?.base;
+  if (!base) return [];
+  if (git(own, ['merge-base', '--is-ancestor', base, 'HEAD']) == null) return [`warning: this worktree is not based on ${base}, the board's base branch`];
+  const n = Number(git(own, ['rev-list', '--count', `${base}..HEAD`]));
+  return n ? [`warning: ${n} commit(s) here are not in ${base}: fine on a retry, else the worktree was cut from another branch`] : [];
+}
 export function pull(main, own) {
   if (!existsSync(join(main, 'backlog.json'))) fail(`${main}: no backlog.json`);
-  if (!existsSync(own)) { symlinkSync(realpathSync(main), own, 'dir'); return [`${own} → ${main} (shared board: never commit the link)`]; }
-  if (realpathSync(main) === realpathSync(own)) return ['this folder already uses that board'];
+  const warn = baseWarning(main, own);
+  if (!existsSync(own)) { symlinkSync(realpathSync(main), own, 'dir'); return [...warn, `${own} → ${main} (shared board: never commit the link)`]; }
+  if (realpathSync(main) === realpathSync(own)) return [...warn, 'this folder already uses that board'];
   writeFileSync(join(own, 'backlog.json'), readFileSync(join(main, 'backlog.json')));
   const gone = sync(own);
-  return [`backlog copied from ${main}${gone.length ? ` (already in a story here: ${gone.join(' ')})` : ''}; leave it out of the commits`];
+  return [...warn, `backlog copied from ${main}${gone.length ? ` (already in a story here: ${gone.join(' ')})` : ''}; leave it out of the commits`];
 }
 
 // ---- commands ----

@@ -19,7 +19,7 @@ It arrives as a comment → also reply in its thread, one line. Someone other th
 ## Start
 
 1. `tb run <B…|all>` prints one brief per ready batch; a blocked one is `queued` (starts when it opens). A batch already running is not started twice. A warning about uncommitted files → tell the user: the batches will not see them.
-2. Per brief, a tool that starts a separate session (`start_session`: user-asked, fresh) → call it with the brief's `title`, `name`, `branch_name`, `source_branch`, `use_worktree`, `prompt` and `background` unchanged; `send_to` present → send the prompt to that session instead (gone → start a new one).
+2. Per brief, a tool that starts a separate session (`start_session`: user-asked, fresh) → call it with the brief's `title`, `name`, `branch_name`, `source_branch`, `use_worktree`, `prompt` and `background` unchanged. A request that came from the page counts as an automated event, so the app refuses a direct start: propose it instead (`own_initiative`, same fields) and tell the user to press Start on the card; the batch is not `running` until they did. A card may ignore `source_branch` and `branch_name`: record the real branch in step 3. `send_to` present → send the prompt to that session instead (gone → start a new one).
 3. `tb running <B> --session <id> [--branch <name>]` for each, then republish the page. Do not poll: the app tells you when a session ends its turn.
 
 No such tool (a plain terminal) → give the user one command per batch, `claude --worktree <branch_name>`, and its prompt to paste; record it with `--session terminal`. Never run batches one after another in this session unless the user asks.
@@ -30,17 +30,17 @@ On `progress <B>` from the page, or when the user asks: `tb progress <B> --branc
 
 ## Collect
 
-A batch session ends or asks:
+A session's turn ends several times while its agents work. The batch is over only when its last message starts with `BATCH <B> DONE`; no such line → leave it `running`, say nothing.
 
 - It waits for the user (a proposal, a question) → say which session and what it asks; the batch stays `running`.
-- It ended → `tb collect <B> --branch <its branch> [--note "I5=<its line>"]…`, one note per issue from the session's last message (passed ones too: the check and its result are what the page shows as the result; the commits and the size of the diff come from git); an issue that needed no code change (an audit, a live check) → `--note "I5=checked: <result>"`, the user closes it. Republish, then report: passed, open with the reason, the branch. `0 commit(s)` or a passed issue with no story → say so.
-- New bugs it listed → offer to import them (`triage` with them as the list).
+- `BATCH <B> DONE` → `tb collect <B> --branch <its branch> [--note "I5=<its line>"]…`, one note per issue from the session's last message (passed ones too: the check and its result are what the page shows as the result; the commits and the size of the diff come from git); an issue that needed no code change (an audit, a live check) → `--note "I5=checked: <result>"`, the user closes it. Republish, then report: passed, open with the reason, the branch. `0 commit(s)` or a passed issue with no story → say so.
+- Its `NEW …` lines → show them, offer to import them (`triage` with them as the list); never drop them silently.
 
 ## Merge
 
 Only on the user's word (`merged <B>` from the page is one).
 
-1. The batch's session has stopped and this checkout is clean outside `.team/` and on the base branch, else say what is in the way. `git merge --no-ff <branch>`; a conflict → abort it and report the files. Run the project's checks; red → report before anything else.
+1. The batch's session has stopped and this checkout is clean outside `.team/` and on the base branch, else say what is in the way. Read the diff first. `git merge --no-ff <branch>`; a conflict → abort it and report the files. Run the project's checks; red → report before anything else.
 2. `tb merged <B>` (`--squashed` when the user squash-merged): takes the fixed issues off the backlog and prints what is now ready.
 3. `queued by the user` → start it now (§ Start); otherwise offer it. Republish.
 
@@ -50,4 +50,4 @@ Only on the user's word (`merged <B>` from the page is one).
 
 ## In the batch's session
 
-`run` with `batch B<n>: I…` (its prompt says the rest): `pull` first gives the worktree the triaged backlog, or links the board when `.team/` is git-ignored. Each issue is its own story `I<n>`, so parallel branches never write the same `.team/` file; the views and `backlog.json` stay out of the commits because every branch would change them.
+`run` with `batch B<n>: I…` (its prompt says the rest): `pull` first gives the worktree the triaged backlog, or links the board when `.team/` is git-ignored. Issues that change the same file run as one story (`I<a> + I<b>` in the prompt; the script groups them), any other is its own story, so parallel branches never write the same `.team/` file; the views and `backlog.json` stay out of the commits because every branch would change them.

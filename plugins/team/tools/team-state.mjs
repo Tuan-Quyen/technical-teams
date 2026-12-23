@@ -11,7 +11,7 @@
 //   node tools/team-state.mjs check [<.team>]             → schema + plan rules of every story and the backlog (exit 1)
 //   node tools/team-state.mjs report [<.team>] [--json]   → standup: done / doing / blocked / stalled, sprint progress, signals
 //   node tools/team-state.mjs drift [<.team>] [--json]    → board vs its views and git (exit 1 on drift)
-//   node tools/team-state.mjs from-issue <I<n>> [<.team>]  → a one-ticket story for an issue with no story
+//   node tools/team-state.mjs from-issue <I<n>…> [<.team>]  → a one-ticket story for issues with no story (several: they share a file)
 //   node tools/team-state.mjs close-sprint [<.team>] [--delete] → archive (or delete) closed work, next sprint current
 //   node tools/team-state.mjs accept <KEY> <gate> [<.team>] → the user accepts a gate's `PASS (not run: …)` as PASS
 //   node tools/team-state.mjs drop <KEY> <not-a-bug|wontfix|duplicate> [<.team>] → the user ends a story with nothing to fix
@@ -553,17 +553,25 @@ export function driftTeam(team, { commits } = {}) {
 }
 
 // ---- commands ----
-export function fromIssue(team, id, now = Date.now()) {
+// Several issues → one story and one ticket named after the first: one build, one round of gates, closed together.
+export function fromIssue(team, ids) {
+  const list = [...new Set([ids].flat())], id = list[0];
   const b = readJson(backlogPath(team));
-  const i = b && arr(b.issues).find((x) => x.id === id);
-  if (!i) throw new Error(`${id} is not in .team/backlog.json (an issue of a story is fixed in its story)`);
+  const own = list.map((x) => {
+    const i = b && arr(b.issues).find((y) => y.id === x);
+    if (!i) throw new Error(`${x} is not in .team/backlog.json (an issue of a story is fixed in its story)`);
+    if (ISSUE_CLOSED.includes(i.status)) throw new Error(`${x} is ${i.status}`);
+    return i;
+  });
+  const i = own[0], more = own.length - 1;
+  const title = more ? `${cut(i.title, LIMITS.titleWords - 2).slice(0, LIMITS.title - 9).trim()} +${more} more` : i.title;
   if (!KEY_RE.test(id)) throw new Error(`${id} cannot be a story key`);
   if (existsSync(storyPath(team, id))) throw new Error(`stories/${id}.json exists`);
-  const t = { id: `${id}-T1`, title: i.title, owner: 'developer', status: 'todo', files: arr(i.files).map((f) => f.replace(/:\d+(-\d+)?$/, '')) };
+  const t = { id: `${id}-T1`, title, owner: 'developer', status: 'todo', files: [...new Set(own.flatMap((x) => arr(x.files)).map((f) => f.replace(/:\d+(-\d+)?$/, '')))] };
   if (b.sprint?.current) t.sprint = b.sprint.current.id;
-  const s = { v: 2, key: id, title: i.title, area: i.area, status: 'todo', step: 'debug', next: 'debugger: reproduce, find the cause, name the owner', round: 0, gates: ['code-reviewer', 'qa'], tickets: [t], issues: [{ ...i, ticket: t.id }] };
+  const s = { v: 2, key: id, title, area: i.area, status: 'todo', step: 'debug', next: more ? 'debugger: reproduce each issue, find the causes, name the owner' : 'debugger: reproduce, find the cause, name the owner', round: 0, gates: ['code-reviewer', 'qa'], tickets: [t], issues: own.map((x) => ({ ...x, ticket: t.id })) };
   if (!s.area) delete s.area;
-  b.issues = b.issues.filter((x) => x.id !== id);
+  b.issues = b.issues.filter((x) => !list.includes(x.id));
   writeStory(team, s); writeBacklog(team, b); renderTeam(team);
   return s;
 }
@@ -794,8 +802,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       console.log(json ? JSON.stringify(ps, null, 2) : ps.length ? ps.map((p) => `${p.file} ${p.kind} — ${p.text}`).join('\n') : 'board in sync');
       process.exit(ps.length ? 1 : 0);
     } else if (cmd === 'from-issue') {
-      const s = fromIssue(team(1), pos[0]);
-      console.log(`stories/${s.key}.json: ${s.tickets[0].id} todo`);
+      const ids = pos.filter((x) => /^I\d+$/.test(x)), dirs = pos.filter((x) => !ids.includes(x));
+      if (!ids.length || dirs.length > 1) throw new Error('usage: from-issue <I<n>…> [.team]');
+      const s = fromIssue(dirs[0] || '.team', ids);
+      console.log(`stories/${s.key}.json: ${s.tickets[0].id} todo${ids.length > 1 ? ` (${s.issues.map((x) => x.id).join(' ')})` : ''}`);
     } else if (cmd === 'accept') {
       const [key, gate] = pos;
       if (!KEY_RE.test(key || '') || !GATES.includes(gate)) throw new Error(`usage: accept <KEY> <${GATES.join('|')}>`);
@@ -818,7 +828,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     } else if (cmd === 'words') {
       for (const f of pos) console.log(JSON.stringify({ file: f, ...stats(readFileSync(f, 'utf8')) }));
     } else {
-      console.error('usage: team-state.mjs render | check | report [--json] | drift [--json] | from-issue <I<n>> | accept <KEY> <gate> | drop <KEY> <not-a-bug|wontfix|duplicate> | close-sprint [--delete] | migrate [--write] [<.team>] | triggers [--diff] [<file...>] | words <file...>');
+      console.error('usage: team-state.mjs render | check | report [--json] | drift [--json] | from-issue <I<n>…> | accept <KEY> <gate> | drop <KEY> <not-a-bug|wontfix|duplicate> | close-sprint [--delete] | migrate [--write] [<.team>] | triggers [--diff] [<file...>] | words <file...>');
       process.exit(2);
     }
   } catch (x) { console.error(String(x.message || x)); process.exit(1); }

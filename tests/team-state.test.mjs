@@ -173,6 +173,21 @@ test('from-issue makes a one-ticket story; close-sprint archives done work (or d
   assert.ok(!fs.existsSync(path.join(team, 'archive', 'S2.jsonl')), '--delete writes no archive');
 });
 
+test('from-issue with several issues: one story, one ticket, closed together; all or nothing', () => {
+  const team = tmpTeam({ v: 2, nextIssue: 9, sprint: { current: null, next: null }, issues: [
+    { id: 'I3', title: 'A title that is exactly eight words long', type: 'bug', status: 'open', area: 'CART', files: ['src/a.js:3'] },
+    { id: 'I5', title: 'Other', type: 'bug', status: 'open', files: ['src/a.js:9-12', 'src/b.js'] },
+    { id: 'I6', title: 'Dup', type: 'bug', status: 'duplicate' }] });
+  assert.throws(() => ts.fromIssue(team, ['I3', 'I9']), /I9 is not in/);
+  assert.throws(() => ts.fromIssue(team, ['I3', 'I6']), /I6 is duplicate/);
+  assert.ok(!fs.existsSync(ts.storyPath(team, 'I3')), 'nothing written');
+  const s = ts.fromIssue(team, ['I3', 'I5']);
+  assert.deepEqual([s.key, s.tickets.length, s.tickets[0].files, s.issues.map((i) => i.ticket)], ['I3', 1, ['src/a.js', 'src/b.js'], ['I3-T1', 'I3-T1']]);
+  assert.deepEqual(ts.validateStory(s, ts.storyPath(team, 'I3')), []);
+  ts.onSpawn(team, { agent: 'technical-team:team-developer', ticket: 'I3-T1' });
+  assert.deepEqual(load(team, 'I3').issues.map((i) => i.status), ['in-progress', 'in-progress']);
+});
+
 test('report and stalled: done / doing / blocked, sprint progress and signals', () => {
   const team = tmpTeam({ v: 2, nextIssue: 3, sprint: { current: { id: 'S1', end: '2026-12-01' }, next: null }, issues: [{ id: 'I2', title: 'Payment provider may change', type: 'risk', status: 'open' }] });
   ts.writeStory(team, story({ tickets: [tk({ status: 'doing', sprint: 'S1' }), tk({ id: 'CART-T2', status: 'blocked', sprint: 'S1' }), tk({ id: 'CART-T3', status: 'done', sprint: 'S1' })] }));

@@ -74,7 +74,7 @@ contract ──▶ [ba? designer? architect (+ your OK)? pm?] ──▶ develope
 ### Running a pipeline
 
 - **Who runs it** — the session running a command is the orchestrator: follow `${CLAUDE_PLUGIN_ROOT}/agents/team-orchestrator.md` §3–§6, Read it if you are not already the orchestrator. `triage`, `standup`, `release` and `retrospect` open no story (a new epic in `standup plan` opens its story as `feature`): only its Rules and §4 apply.
-- **Issue ID** — a request that is `I<n>` → that issue is the request: in `backlog.json` → `team-state.mjs from-issue I<n> .team` makes story `I<n>`; in an open story → add a ticket there and set the issue's `ticket`. The spawn moves it `in-progress`.
+- **Issue ID** — a request that is `I<n>` → that issue is the request: in `backlog.json` → `team-state.mjs from-issue I<n> .team` makes story `I<n>`; several IDs (they change the same file) → `from-issue I<a> I<b> …`: one story and one ticket, closed together; already the issues of one open story → resume it; in another open story → add a ticket there and set the issue's `ticket`. The spawn moves it `in-progress`.
 - **QA scope** — a fix gets a smoke of the screen or function it names; a feature or a `new` milestone gets one E2E run of its flows; never more. qa runs only when it is a gate.
 - **Board** — every code change has a story and a ticket. Statuses are the hooks' (`references/workspace.md` § Statuses): put `Story: <KEY>` in every brief and `Ticket: <KEY>-T<n>` in a builder's; never write a status, verdict or `closed`; no pm spawn for status.
 - **Task list** — before the first spawn, put the command's steps on the session's task list (orchestrator §3 *Task list*). No task tool → carry on: the story is the truth.

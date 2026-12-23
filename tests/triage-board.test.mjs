@@ -84,7 +84,10 @@ test('run → collect → merged: results come from the stories on the branch, a
   git(p.root, 'worktree', 'add', '-q', '-b', 'batch-b1', wt);
   const own = path.join(wt, '.team');
   p.run('priority', 'I2', 'P2');
-  assert.match(tb.pull(p.team, own).join(), /backlog copied/);
+  assert.match(brief.prompt, /first line is `BATCH B1 DONE/);
+  const pulled = tb.pull(p.team, own).join();
+  assert.match(pulled, /backlog copied/);
+  assert.doesNotMatch(pulled, /warning/);
   assert.equal(ts.readBoard(own).backlog.issues.find((i) => i.id === 'I2').priority, 'P2', 'the worktree gets the uncommitted triage');
   fixIn(own, 'I1'); fixIn(own, 'I2', false);
   fs.writeFileSync(path.join(wt, 'a.txt'), 'fixed\n');
@@ -117,6 +120,38 @@ test('run → collect → merged: results come from the stories on the branch, a
   assert.deepEqual(ts.driftTeam(p.team, { commits: [] }), [], 'the board is in sync after the merge');
 });
 
+test('issues on one file share a story: grouped in the brief, both results read from it', () => {
+  const g = (l) => tb.storyGroups(l).map((x) => x.map((i) => i.id).join('+')).join(' ');
+  const f = { files: ['src/a.js:4'] };
+  assert.equal(g([issue(1, f), issue(2, { files: ['./src/a.js'] }), issue(3)]), 'I1+I2 I3');
+  assert.equal(g([issue(1, f), issue(2, { ...f, type: 'enhancement' }), issue(3, { files: ['src'] })]), 'I1 I2 I3', 'another command, only the folder');
+  assert.equal(g([issue(1, f), issue(2, { depends: ['I1'] }), issue(3, { ...f, depends: ['I2'] })]), 'I1 I2 I3', 'never before what it waits for');
+
+  const p = project([issue(1, f), issue(2, f), issue(3)]);
+  p.run('plan');
+  const out = p.run('run', 'B1');
+  const [brief] = JSON.parse(out.slice(out.indexOf('[')));
+  assert.match(brief.prompt, /: I1 \+ I2, I3\n[\s\S]*one story, one ticket/);
+  p.run('running', 'B1', '--session', 's');
+  const wt = path.join(p.root, '..', `${path.basename(p.root)}-wt`);
+  made.push(wt);
+  git(p.root, 'worktree', 'add', '-q', '-b', 'batch-b1', wt);
+  const own = path.join(wt, '.team');
+  const s = ts.fromIssue(own, ['I1', 'I2']);
+  assert.match(p.run('progress', 'B1', '--branch', 'batch-b1'), /I2 todo — debugger/, 'live state of an issue in a shared story');
+  s.tickets[0].status = 'done'; s.issues.forEach((i) => { i.status = 'fixed'; }); ts.writeStory(own, s);
+  git(wt, 'add', '.team/stories'); git(wt, 'commit', '-qm', 'the fix');
+  // A story with a key of its own is found too.
+  const o = ts.fromIssue(own, 'I3');
+  fs.rmSync(ts.storyPath(own, 'I3'));
+  ts.writeStory(own, { ...o, key: 'TMPL', tickets: [{ ...o.tickets[0], id: 'TMPL-T1', status: 'done' }], issues: [{ ...o.issues[0], ticket: 'TMPL-T1', status: 'fixed' }] });
+  git(wt, 'add', '.team/stories'); git(wt, 'commit', '-qm', 'more');
+  const c = p.run('collect', 'B1');
+  assert.match(c, /B1 review: 3\/3 closed/);
+  assert.match(c, /I2 ok.*\([0-9a-f]+\)/, 'the commit of the shared story counts for both');
+  assert.doesNotMatch(c, /warning/);
+});
+
 test('a git-ignored .team/ is linked into the worktree, and results are read from the shared board', () => {
   const p = project([issue(1), issue(2)], { tracked: false });
   p.run('plan'); p.run('running', 'B1', '--session', 's');
@@ -128,6 +163,13 @@ test('a git-ignored .team/ is linked into the worktree, and results are read fro
   const c = p.run('collect', 'B1', '--branch', 'batch-b1');
   assert.match(c, /1\/2 closed/);
   assert.match(c, /closed but the branch has no commit/);
+  fs.writeFileSync(path.join(wt, 'b.txt'), 'b\n');
+  git(wt, 'add', 'b.txt'); git(wt, 'commit', '-qm', 'I2 fix');
+  assert.match(p.run('collect', 'B1'), /warning: I2 has commits but is in no story/);
+  assert.match(tb.pull(p.team, path.join(wt, '.team')).join(), /1 commit\(s\) here are not in main/);
+  fs.writeFileSync(path.join(p.root, 'c.txt'), 'c\n');
+  git(p.root, 'add', 'c.txt'); git(p.root, 'commit', '-qm', 'main moves on');
+  assert.match(tb.pull(p.team, path.join(wt, '.team')).join(), /not based on main/);
 });
 
 test('a failed batch runs again in its session with its open issues only; plan keeps running batches', () => {
