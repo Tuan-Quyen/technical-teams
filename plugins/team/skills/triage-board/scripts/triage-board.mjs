@@ -61,7 +61,8 @@ export function issuesOf(team) {
 // ---- grouping ----
 const cleanPath = (f) => String(f).trim().replace(/^\.\//, '').replace(/:\d+(-\d+)?$/, '').replace(/\/$/, '').toLowerCase();
 const overlap = (a, b) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
-const shareFile = (x, y) => arr(x.files).some((p) => arr(y.files).some((q) => overlap(cleanPath(p), cleanPath(q))));
+// One story is never split either: two branches would write its file.
+const shareFile = (x, y) => (!!x.story && x.story === y.story) || arr(x.files).some((p) => arr(y.files).some((q) => overlap(cleanPath(p), cleanPath(q))));
 
 // Issues that touch the same file are never split; then units are packed by area, small leftovers together, and batches
 // that wait on each other are merged. Returns lists of issues, each in the order to work on them.
@@ -113,7 +114,7 @@ export function storyGroups(list) {
   const out = [], at = new Map();
   for (const i of inOrder(list)) {
     const files = arr(i.files).map(cleanPath), from = Math.max(0, ...arr(i.depends).map((d) => at.get(d) ?? 0));
-    let n = out.findIndex((g, k) => k >= from && g.length < MAX_BATCH && (g[0].type === 'bug') === (i.type === 'bug') && g.some((x) => arr(x.files).some((f) => files.includes(cleanPath(f)))));
+    let n = i.story ? out.findIndex((g) => g[0].story === i.story) : out.findIndex((g, k) => k >= from && !g[0].story && g.length < MAX_BATCH && (g[0].type === 'bug') === (i.type === 'bug') && g.some((x) => arr(x.files).some((f) => files.includes(cleanPath(f)))));
     if (n < 0) n = out.push([]) - 1;
     out[n].push(i); at.set(i.id, n);
   }
@@ -130,7 +131,9 @@ export function plan(team, { max = MAX_BATCH, lang, project, base } = {}) {
   const old = loadTriage(team);
   const kept = arr(old?.batches).filter((b) => ACTIVE.includes(b.run?.state));
   const taken = new Set(kept.flatMap((b) => b.issues));
-  const open = [...all.values()].filter((i) => plannable(i) && !taken.has(i.id));
+  // Left unfinished by a merged batch: in a story already, still to be run.
+  const resume = arr(old?.resume).filter((id) => all.has(id) && !ISSUE_CLOSED.includes(all.get(id).status));
+  const open = [...all.values()].filter((i) => (plannable(i) || resume.includes(i.id)) && !taken.has(i.id));
   const unknown = open.flatMap((i) => arr(i.depends).filter((d) => !all.has(d)).map((d) => `${i.id} depends on ${d}, which is not on the board (counted as done)`));
   let n = Math.max(0, ...arr(old?.batches).map((b) => num(b.id)));
   if (!kept.length) n = 0;
@@ -142,7 +145,7 @@ export function plan(team, { max = MAX_BATCH, lang, project, base } = {}) {
     if (n && n === b.issues.length) b.run = { state: 'queued' };
     else if (n) unknown.push(`${b.id} mixes queued issues with others, so it is not queued any more: ask the user to run it again`);
   }
-  const t = { v: 1, project: project || old?.project || basename(dirname(resolve(team))), lang: lang || old?.lang || 'en', base: base || git(team, ['branch', '--show-current']) || old?.base || null, ...(old?.page ? { page: old.page } : {}), batches: [...kept, ...fresh] };
+  const t = { v: 1, project: project || old?.project || basename(dirname(resolve(team))), lang: lang || old?.lang || 'en', base: base || git(team, ['branch', '--show-current']) || old?.base || null, ...(old?.page ? { page: old.page } : {}), ...(resume.length ? { resume } : {}), batches: [...kept, ...fresh] };
   t.titles = Object.fromEntries(t.batches.flatMap((b) => b.issues).map((id) => [id, all.get(id)?.title || old?.titles?.[id] || id]));
   save(team, t);
   return { t, notes: unknown };
@@ -265,7 +268,8 @@ export function brief(team, t, b) {
       `First${sub ? `, in \`${sub.replace(/\/$/, '')}\` of this worktree` : ', in this worktree'}: \`node "${SELF}" pull "${main}"\` (the triaged backlog; it may not be committed yet).`,
       `In this order: ${groups.map((g) => g.map((i) => `${i.id} ${i.type} (${i.title})`).join(' + ')).join(' · ')}. Details in \`.team/backlog.json\`.`,
       ...(groups.some((g) => g.length > 1) ? ['Joined by `+` = they change the same file: one story, one ticket, one round of gates (`from-issue` with all of them).'] : []),
-      'Open every story with `team-state.mjs from-issue` before any other agent: only an issue in a story is closed by the gates.',
+      ...(groups.some((g) => g[0].story) ? [`Already in a story, left unfinished by an earlier batch: ${groups.filter((g) => g[0].story).map((g) => `${g.map((i) => i.id).join(' + ')} → \`.team/stories/${g[0].story}.json\``).join(', ')}. Resume that story from its \`step\` and \`next\`; no \`from-issue\`, no new story.`] : []),
+      'Open every other story with `team-state.mjs from-issue` before any other agent: only an issue in a story is closed by the gates.',
       'One story failing never stops the next. Commit on this branch after each story, the ID of every issue it fixes in the subject (the user\'s go on the batch covers it): its code, and its `.team/stories/<KEY>.json` when `.team/` is tracked; never `backlog.json`, `TASKS.md`, `ISSUES.md` or a `.team` link. A doc that describes what you changed and is now wrong belongs to the change. No push, no merge.',
       'End your turn only when there is nothing left to do but wait: each end wakes the session that started you.',
       'A question for the user: ask it here, once; do not send it to the session that started you.',
@@ -399,11 +403,23 @@ function merged(team, t, id, squashed) {
   const before = new Set(view(team, t).batches.filter((x) => x.state === 'ready').map((x) => x.id));
   const gone = sync(team);
   b.run.state = 'merged';
+  // What did not pass goes on in a batch of its own: this one is done, and an issue already in a story is not in the backlog any more.
+  const all = issuesOf(team);
+  const left = b.issues.filter((i) => all.has(i) && !ISSUE_CLOSED.includes(all.get(i).status) && !b.run.results?.[i]?.checked);
+  let rest;
+  if (left.length) {
+    rest = { id: `B${Math.max(...t.batches.map((x) => num(x.id))) + 1}`, name: b.name, issues: left };
+    b.issues = b.issues.filter((i) => !left.includes(i));
+    for (const i of left) delete b.run.results?.[i];
+    t.batches.push(rest);
+    t.resume = uniq([...arr(t.resume), ...left.filter((i) => all.get(i).story)]);
+  }
   const v = view(team, t);
   const out = [`${id} merged${gone.length ? `; off the backlog: ${gone.join(' ')}` : ''}`];
-  const left = b.issues.filter((i) => { const x = v.issues.find((y) => y.id === i); return x && !ISSUE_CLOSED.includes(x.status); });
-  if (left.length) out.push(`still open: ${left.join(' ')} (\`plan\` groups them again)`);
-  const next = v.batches.filter((x) => x.state === 'ready' && !before.has(x.id));
+  if (rest) out.push(`not passed: ${left.join(' ')} → ${rest.id}, a new batch (\`run ${rest.id}\`)`);
+  const mine = b.issues.filter((i) => b.run.results?.[i]?.checked && all.has(i) && !ISSUE_CLOSED.includes(all.get(i).status));
+  if (mine.length) out.push(`for the user to close: ${mine.join(' ')}`);
+  const next = v.batches.filter((x) => x.state === 'ready' && !before.has(x.id) && x.id !== rest?.id);
   if (next.length) out.push(`now ready: ${next.map((x) => `${x.id}${x.queued ? ' (queued by the user: run it now)' : ''}`).join(', ')}`);
   return out;
 }

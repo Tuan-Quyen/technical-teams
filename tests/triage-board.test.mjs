@@ -256,6 +256,38 @@ test('page: the severity order is the schema\'s', () => {
   assert.ok(html.includes(`[${ts.SEVERITIES.map((x) => `'${x}'`).join(',')}].indexOf(i.severity)`));
 });
 
+for (const tracked of [true, false]) test(`a partial merge leaves what did not pass in a batch that can run (.team/ ${tracked ? 'tracked' : 'shared'})`, () => {
+  const p = project([issue(1), issue(2, { files: ['src/x.js', 'src/y.js'] }), issue(3, { depends: ['I2'] }), issue(4), issue(5)], { tracked });
+  p.run('plan', '--max', '1'); p.run('apply', 'move I2 B1', 'move I5 B1');
+  git(p.root, 'checkout', '-qb', 'work');
+  fixIn(p.team, 'I1');
+  const s = ts.fromIssue(p.team, ['I2', 'I5']);
+  fs.writeFileSync(path.join(p.root, 'a.txt'), 'b\n');
+  git(p.root, 'add', '-A'); git(p.root, 'commit', '-qm', 'I1');
+  git(p.root, 'checkout', '-q', 'main');
+  p.run('running', 'B1', '--session', 's', '--branch', 'work');
+  p.run('collect', 'B1');
+  git(p.root, 'merge', '-q', '--no-ff', '-m', 'merge', 'work');
+  const out = p.run('merged', 'B1');
+  const [, to] = out.match(/not passed: I2 I5 → (B\d+)/);
+  assert.deepEqual([p.state('B1').state, p.state('B1').issues, p.state(to).state], ['done', ['I1'], 'ready']);
+  const dep = () => tb.view(p.team).batches.find((b) => b.issues.includes('I3'));
+  assert.deepEqual([dep().state, dep().waits.map((w) => w.batch)], ['blocked', [to]]);
+  // Grouping again keeps them, in one batch as they share a story, over the cap.
+  p.run('plan', '--max', '1');
+  const b = tb.view(p.team).batches.find((x) => x.issues.includes('I2'));
+  assert.deepEqual([b.issues, b.state], [['I2', 'I5'], 'ready']);
+  const run = p.run('run', b.id), { prompt } = JSON.parse(run.slice(run.indexOf('[')))[0];
+  assert.match(prompt, /: I2 \+ I5\n/);
+  assert.match(prompt, /I2 \+ I5 → `\.team\/stories\/I2\.json`\. Resume that story/);
+  // Closed there → off the plan; a story of nobody's batch never enters it.
+  for (const i of s.issues) i.status = 'fixed';
+  s.tickets[0].status = 'done'; ts.writeStory(p.team, s);
+  fixIn(p.team, 'I4', false);
+  p.run('plan', '--max', '1');
+  assert.deepEqual(tb.view(p.team).batches.flatMap((x) => x.issues), ['I3']);
+});
+
 test('apply: edits first, unknown lines refused, a file conflict is warned about', () => {
   const p = project([issue(1), issue(2, { files: ['src/f1.js'] }), issue(3)]);
   p.run('plan');
