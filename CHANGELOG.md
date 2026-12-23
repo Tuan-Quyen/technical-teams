@@ -2,7 +2,7 @@
 
 Format: each release lists **Breaking**, **Deprecated**, **Removed**, **Migration** when they apply. Public names and paths are pinned in `tests/contract.json`.
 
-## 0.47.0 — 2026-12-23 (triage groups batches, renders its own board, runs a batch per session)
+## 0.47.0 — 2026-12-24 (triage groups batches, renders its own board, runs a batch per session)
 
 From a PromptStore triage (84 issues): qa cost ~345k tokens and pm ~137k (one Edit per issue), then the session wrote a 28 KB board page by hand, copied the issues into its database twice, and filled descriptions, files and acceptance in a second pass. It batched 24 of 55 open issues.
 
