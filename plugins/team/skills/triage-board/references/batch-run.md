@@ -46,7 +46,7 @@ Only on the user's word (`merged <B>` from the page is one).
 
 ## Retry
 
-`tb run <B>` on a batch with open issues sends only those, to the same session. The same issue open twice → stop and ask the user. `tb reset <B>` when its session is gone and its branch is worthless.
+`tb run <B>` on a batch with open issues sends only those, to the same session. The same issue open twice → stop and ask the user. `tb reset <B>` (refused while it holds fixed issues that are not merged; `--discard`, only on the user's word, reopens them) when its session is gone and its branch is worthless.
 
 ## In the batch's session
 

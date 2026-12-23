@@ -239,6 +239,23 @@ test('apply: a batch emptied by the moves is left out of the run, and may be fil
   assert.deepEqual(p.state('B3').issues, ['I1'], 'nothing applied for an unknown batch');
 });
 
+test('reset never turns unmerged fixes on a shared board into done work', () => {
+  const p = project([issue(1), issue(2, { depends: ['I1'] })], { tracked: false });
+  p.run('plan', '--max', '1'); p.run('running', 'B1', '--session', 's', '--branch', 'gone');
+  fixIn(p.team, 'I1');
+  assert.throws(() => p.run('reset', 'B1'), /I1 fixed but not merged/);
+  assert.equal(p.state('B2').state, 'blocked');
+  assert.match(p.run('reset', 'B1', '--discard'), /open again: I1/);
+  assert.deepEqual([p.state('B1').state, p.state('B2').state], ['ready', 'blocked']);
+  const b = ts.readBoard(p.team);
+  assert.deepEqual([b.stories.length, ts.validateBacklog(b.backlog), ts.fromIssue(p.team, 'I1').key], [0, [], 'I1'], 'it can start over');
+});
+
+test('page: the severity order is the schema\'s', () => {
+  const html = fs.readFileSync(new URL('../plugins/team/skills/triage-board/assets/board.html', import.meta.url), 'utf8');
+  assert.ok(html.includes(`[${ts.SEVERITIES.map((x) => `'${x}'`).join(',')}].indexOf(i.severity)`));
+});
+
 test('apply: edits first, unknown lines refused, a file conflict is warned about', () => {
   const p = project([issue(1), issue(2, { files: ['src/f1.js'] }), issue(3)]);
   p.run('plan');

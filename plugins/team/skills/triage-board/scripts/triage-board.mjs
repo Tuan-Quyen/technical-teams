@@ -12,15 +12,15 @@
 //   collect <B> [--branch <b>] [--note "I5=<words>"]…   read each issue's result from the stories on the batch's branch
 //   progress <B> [--branch <b>]              the same while it runs: which issues passed, which one is worked on
 //   merged <B> [--squashed]                  the branch is in the base: sync the backlog, unblock the next batches
-//   reset <B>                                forget a run that is dead
+//   reset <B> [--discard]                    forget a run that is dead; --discard: its work is thrown away, its issues reopen
 //   apply "<line>"…                          several of the lines above, edits first, as the page sends them
 //   published <url or slug>                  remember where the page is hosted
 //   pull <main .team>                        in a batch's worktree: give it the triaged backlog
-import { readFileSync, writeFileSync, existsSync, mkdirSync, symlinkSync, realpathSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, symlinkSync, realpathSync, unlinkSync } from 'node:fs';
 import { join, dirname, basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { readBoard, writeBacklog, renderTeam, validateBacklog, withLock, today, ISSUE_CLOSED, DROP_AS, PRIORITIES, SEVERITIES, storyStatus } from '../../../tools/team-state.mjs';
+import { readBoard, writeBacklog, renderTeam, validateBacklog, withLock, writeStory, today, ISSUE_CLOSED, DROP_AS, PRIORITIES, SEVERITIES, storyStatus } from '../../../tools/team-state.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 const TEMPLATE = join(dirname(SELF), '..', 'assets', 'board.html');
@@ -367,6 +367,28 @@ function dropMoved(team) {
   renderTeam(team);
   return gone;
 }
+// A shared (git-ignored) .team/ says `fixed` before the code is merged: only the run record knows it is not.
+function reset(team, t, id, discard) {
+  const b = batch(t, id), all = issuesOf(team);
+  const fixed = b.issues.filter((i) => all.get(i)?.status === 'fixed');
+  if (!ACTIVE.includes(b.run?.state) || (!fixed.length && !discard)) { delete b.run; return [`${id} reset`]; }
+  if (b.run.branch && git(team, ['merge-base', '--is-ancestor', b.run.branch, 'HEAD']) != null && b.run.stat?.commits) fail(`${b.run.branch} is merged here: use \`merged ${id}\``);
+  if (!discard) fail(`${id}: ${fixed.join(' ')} fixed but not merged. Merge the branch (\`merged ${id}\`), or \`reset ${id} --discard\` to throw the work away and reopen them`);
+  const back = withLock(team, () => {
+    const board = readBoard(team), out = [];
+    for (const { file, data: s } of board.stories) {
+      const mine = arr(s?.issues).filter((i) => b.issues.includes(i.id) && !DROP_AS.includes(i.status));
+      if (!mine.length) continue;
+      for (const { ticket, closed, ...i } of mine) { board.backlog.issues = [...board.backlog.issues.filter((x) => x.id !== i.id), { ...i, status: 'open' }]; out.push(i.id); }
+      s.issues = s.issues.filter((i) => !mine.includes(i));
+      if (s.issues.length) writeStory(team, s); else unlinkSync(file);
+    }
+    writeBacklog(team, board.backlog); renderTeam(team);
+    return out;
+  });
+  delete b.run;
+  return [`${id} reset${back.length ? `; open again: ${back.join(' ')}` : ''}`];
+}
 function merged(team, t, id, squashed) {
   const b = batch(t, id);
   if (!['review', 'failed'].includes(b.run?.state)) fail(`${id} is not waiting for a merge (collect it first)`);
@@ -410,7 +432,7 @@ export function exec(team, argv, part = false) {
   const pos = [], opt = { note: {} };
   for (let i = 1; i < argv.length; i++) {
     const a = argv[i];
-    if (a === '--squashed') opt.squashed = true;
+    if (['--squashed', '--discard'].includes(a)) opt[a.slice(2)] = true;
     else if (a === '--note') { const [, k, w] = String(argv[++i]).match(/^(I\d+)=([\s\S]*)$/) || fail('--note I5=<words>'); opt.note[k] = w; }
     else if (a.startsWith('--')) opt[a.slice(2)] = argv[++i] ?? fail(`${a}: value missing`);
     else pos.push(a);
@@ -459,7 +481,7 @@ export function exec(team, argv, part = false) {
     if (b?.run?.results?.[pos[0]]) b.run.results[pos[0]] = { ok: true, note: pos[1] };
     out = [`${pos[0]} ${pos[1]}`];
   }
-  else if (cmd === 'reset') { delete batch(t, pos[0]).run; out = [`${pos[0]} reset`]; }
+  else if (cmd === 'reset') out = reset(team, t, pos[0], opt.discard);
   else if (cmd === 'run') out = start(team, t, pos.length ? pos : fail('run <B…|all>'));
   else if (cmd === 'running') {
     const b = batch(t, pos[0]);
