@@ -98,6 +98,8 @@ export function validateIssue(i, at = '') {
   req(ISSUE_STATUSES.includes(i.status), `status: one of ${ISSUE_STATUSES.join(', ')}`);
   req(i.source == null || (str(i.source) && words(i.source) <= 8), 'source: ≤8 words');
   req(i.ticket == null || storyKeyOf(i.ticket), 'ticket: <KEY>-T<n>');
+  for (const k of ['files', 'depends']) req(i[k] == null || (Array.isArray(i[k]) && i[k].every((x) => str(x) && (k === 'files' ? x.trim() : ISSUE_ID_RE.test(x) && x !== i.id))), `${k}: a list of ${k === 'files' ? 'paths' : 'other issue IDs'}`);
+  req(i.accept == null || (str(i.accept) && words(i.accept) <= LIMITS.desc), `accept: ≤${LIMITS.desc} words`);
   req(i.escaped == null || KEY_RE.test(i.escaped), 'escaped: the closed story key it escaped from');
   return e;
 }
@@ -557,7 +559,7 @@ export function fromIssue(team, id, now = Date.now()) {
   if (!i) throw new Error(`${id} is not in .team/backlog.json (an issue of a story is fixed in its story)`);
   if (!KEY_RE.test(id)) throw new Error(`${id} cannot be a story key`);
   if (existsSync(storyPath(team, id))) throw new Error(`stories/${id}.json exists`);
-  const t = { id: `${id}-T1`, title: i.title, owner: 'developer', status: 'todo', files: [] };
+  const t = { id: `${id}-T1`, title: i.title, owner: 'developer', status: 'todo', files: arr(i.files).map((f) => f.replace(/:\d+(-\d+)?$/, '')) };
   if (b.sprint?.current) t.sprint = b.sprint.current.id;
   const s = { v: 2, key: id, title: i.title, area: i.area, status: 'todo', step: 'debug', next: 'debugger: reproduce, find the cause, name the owner', round: 0, gates: ['code-reviewer', 'qa'], tickets: [t], issues: [{ ...i, ticket: t.id }] };
   if (!s.area) delete s.area;

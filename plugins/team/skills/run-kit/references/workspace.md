@@ -13,6 +13,7 @@ Spec files and their owners: run-kit §1 Writes; templates under `requirements/`
 | `TASKS.md`, `ISSUES.md` | views, generated on every board write | nobody: a write is refused |
 | `archive/<sprint>.jsonl` — one line per ticket / issue closed in that sprint | written by `close-sprint` | agents never read it, unless tracing a bug |
 | `test-env.md` — how to reach a test state: accounts (no secrets), saved session paths, deep links, seeds | setup, template `core/test-env.md` | qa; developer and debugger read it |
+| `triage/` — `board.json` (batches and their run state), `index.html` (the page); git-ignored, local | written by `triage-board.mjs` | nobody by hand |
 | `archive/<slug>/` — spec files of a closed story | — | orchestrator |
 | `team.json` — the project's gates: `{"gates": {"always": ["qa"], "never": ["dba"], "paths": {"security": ["src/legacy/**"]}}}` (code-reviewer always runs) | config, checked on write | the user (or on their word) |
 
@@ -59,6 +60,7 @@ Write the board with Write or Edit only. A shell write (`>`, heredoc, `sed -i`, 
 - IDs `I<n>`, project-wide, never reused: take `nextIssue` from `backlog.json` and raise it in the same write.
 - An issue lives in the story that fixes it (`ticket` = its ticket), else in `backlog.json`. A bug in code a closed story changed: `escaped: <KEY>` (the retro counts escaped bugs).
 - Fix a backlog issue: `team-state.mjs from-issue I3 .team` → story `I3` with ticket `I3-T1`, `next` = the debugger. An issue of an open story: add a ticket to that story and set the issue's `ticket`.
+- Triage fills `desc`, `files`, `accept` (≤25 words) and `depends` (issue IDs to merge first); `from-issue` passes `files` to the ticket.
 - Risks are issues with `type: risk` in `backlog.json`, written by pm; one that no longer applies → `wontfix`.
 
 ## Sprint

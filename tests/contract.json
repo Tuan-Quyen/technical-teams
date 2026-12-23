@@ -147,6 +147,11 @@
       "status": "stable",
       "role": "closed stories' spec files; <sprint>.jsonl of closed tickets and issues"
     },
+    ".team/triage/": {
+      "status": "stable",
+      "since": "0.47.0",
+      "role": "the triage board: batches with their run state, and the page rendered from them; local, git-ignored"
+    },
     ".team/team.json": {
       "status": "stable",
       "since": "0.45.0",

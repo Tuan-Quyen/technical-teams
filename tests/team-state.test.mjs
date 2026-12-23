@@ -37,6 +37,10 @@ test('schema: a minimal story and backlog are valid; ids, owners, limits and blo
   assert.match(errs({ gates: ['writer'] }), /gates/);
   assert.match(errs({ issues: [{ id: 'X1', title: 't', type: 'bug', status: 'open' }] }), /id: I<n>/);
   assert.match(ts.validateBacklog({ ...ts.emptyBacklog(), sprint: { current: { id: 'sprint-1' } } }).join('\n'), /sprint\.current/);
+  const iss = (o) => ts.validateIssue({ id: 'I1', title: 't', type: 'bug', status: 'open', ...o }).join();
+  assert.equal(iss({ files: ['src/a.js:3'], depends: ['I2'], accept: 'the total is right' }), '');
+  assert.match(iss({ files: 'src/a.js' }), /files: a list of paths/);
+  assert.match(iss({ depends: ['I1'] }), /depends: a list of other issue IDs/);
 });
 
 test('story status is derived from its tickets', () => {

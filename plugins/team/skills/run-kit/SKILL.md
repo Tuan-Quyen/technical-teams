@@ -43,7 +43,7 @@ The orchestrator picks the command from the request; `/technical-team:<command>`
 | a bug, an error, a failing test, wrong behaviour | `fix` | debugger first (reproduce, cause, owner), then the flow from a regression test |
 | review / check this diff / audit security | `review` | code-reviewer ∥ security (∥ dba); no code changes |
 | add tests / is this covered | `test` | qa writes the missing tests for the story's ACs |
-| sort / rank issues, or several bugs or issues at once | `triage [list]` | qa assesses the issues → ba ∥ architect (∥ security) advise → pm sets priority; no story; the pick goes to `fix` or `feature` |
+| sort / rank issues, or several bugs or issues at once | `triage [list · run <B…> · merged <B>]` | qa assesses the issues → ba ∥ architect (∥ security) advise → pm sets priority → a script groups them into parallel batches and renders the board (skill `triage-board`); no story; each batch you start runs in its own session |
 | standup / status / progress / sprint / risks / plan a sprint | `standup [close · plan [<weeks>] [<goal or epic>]]` | `team-state.mjs report` (code); pm only on its signals (blocked, stalled, sprint ended, risks); `close` = pm's sprint review → `close-sprint`; `plan` runs the plan skill's sprint steps (ba → architect → pm → your OK); no story unless a new epic |
 | how has the team done / retro / what should the team change | `retrospect [days]` | retrospector audits the team (skill `retrospect`) and proposes plugin changes; no story |
 | CI/CD, Docker, deploy, infrastructure | `infra` | devops proposal → your OK → the flow with devops as builder |

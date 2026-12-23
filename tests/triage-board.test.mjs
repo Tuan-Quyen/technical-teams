@@ -1,0 +1,173 @@
+// Tests for skills/triage-board/scripts/triage-board.mjs: grouping, batch states, results read from the branch, merge, page.
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import vm from 'node:vm';
+import { execFileSync } from 'node:child_process';
+import * as ts from '../plugins/team/tools/team-state.mjs';
+import * as tb from '../plugins/team/skills/triage-board/scripts/triage-board.mjs';
+
+const made = [];
+after(() => { for (const d of made) fs.rmSync(d, { recursive: true, force: true }); });
+const issue = (n, o = {}) => ({ id: `I${n}`, title: `Issue ${n}`, type: 'bug', severity: 'minor', priority: 'P3', area: 'APP', status: 'open', files: [`src/f${n}.js`], ...o });
+const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+// A git project whose .team/ is tracked, as in a real repository.
+const project = (issues, { tracked = true } = {}) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tt-triage-'));
+  made.push(root);
+  const team = path.join(root, '.team');
+  fs.mkdirSync(path.join(team, 'stories'), { recursive: true });
+  ts.writeBacklog(team, { ...ts.emptyBacklog(), nextIssue: 100, issues });
+  ts.renderTeam(team);
+  fs.writeFileSync(path.join(root, 'a.txt'), 'a\n');
+  if (!tracked) fs.writeFileSync(path.join(root, '.gitignore'), '.team\n');
+  git(root, 'init', '-q', '-b', 'main'); git(root, 'add', '-A'); git(root, 'commit', '-qm', 'base');
+  return { root, team, run: (...a) => tb.exec(team, a).join('\n'), state: (id) => tb.view(team).batches.find((b) => b.id === id) };
+};
+const ids = (batches) => batches.map((b) => b.map((i) => i.id).join(' '));
+// What a batch session leaves in its worktree: the issue moved to a story, closed by the hooks or not.
+const fixIn = (team, id, closed = true) => {
+  const s = ts.fromIssue(team, id);
+  if (closed) { s.tickets[0].status = 'done'; s.issues[0].status = 'fixed'; ts.writeStory(team, s); }
+};
+
+test('group: one file never in two batches, packed by area up to the cap, small leftovers together', () => {
+  const g = tb.group([issue(1, { files: ['src/a.js:10'] }), issue(2, { files: ['./src/a.js'], area: 'DB' }), issue(3, { files: ['src'], area: 'CI' })], 1);
+  assert.deepEqual(ids(g), ['I1 I2 I3'], 'a shared file or a parent folder keeps issues together, over the cap');
+  const many = Array.from({ length: 8 }, (_, n) => issue(n + 1));
+  assert.deepEqual(tb.group(many, 4).map((b) => b.length), [4, 4]);
+  assert.deepEqual(ids(tb.group([...many.slice(0, 3), issue(11, { area: 'CI' }), issue(12, { area: 'DOCS' })])), ['I1 I2 I3', 'I11 I12']);
+});
+
+test('group: dependencies first inside a batch; batches that wait on each other are merged; ranked by the top issue', () => {
+  assert.deepEqual(ids(tb.group([issue(1, { depends: ['I2'] }), issue(2)])), ['I2 I1']);
+  const a = [1, 2, 3].map((n) => issue(n, { area: 'A' })), b = [4, 5, 6].map((n) => issue(n, { area: 'B' }));
+  a[0].depends = ['I4']; b[1].depends = ['I2'];
+  assert.equal(tb.group([...a, ...b]).length, 1, 'a cycle between batches');
+  b[1].depends = []; b[2].priority = 'P1';
+  assert.deepEqual(tb.group([...a, ...b]).map((x) => x[0].area), ['B', 'A']);
+  assert.equal(tb.group([issue(1, { depends: ['I2'] }), issue(2, { depends: ['I1'] })])[0].length, 2, 'an issue cycle ends');
+});
+
+const TWO = () => [issue(1, { area: 'A', priority: 'P1' }), issue(2, { area: 'A' }), issue(3, { area: 'A' }),
+  ...[4, 5, 6].map((n) => issue(n, { area: 'B', depends: n === 4 ? ['I1'] : [] })), issue(7, { status: 'needs-info' }), issue(8, { type: 'risk' })];
+
+test('plan: every open issue in a batch, the rest listed as left out; an invalid backlog is refused', () => {
+  const p = project(TWO());
+  const out = p.run('plan', '--lang', 'vi', '--project', 'Demo');
+  assert.match(out, /B1 A \| Chạy được ngay \| – \| I1 I2 I3/);
+  assert.match(out, /B2 B \| Bị chặn \| – \| I4 I5 I6 \| I1 \(B1\)/);
+  assert.match(out, /Ngoài batch: I7 \(needs-info\), I8 \(risk\)/);
+  assert.equal(git(p.root, 'status', '--porcelain'), '', 'the triage folder is git-ignored');
+  const bad = project([issue(1)]);
+  ts.writeBacklog(bad.team, { ...ts.emptyBacklog(), issues: [{ ...issue(1), title: '' , area: 'low' }] });
+  assert.throws(() => bad.run('plan'), /backlog\.json is invalid[\s\S]*area/);
+});
+
+test('run → collect → merged: results come from the stories on the branch, and only a merge unblocks the next batch', () => {
+  const p = project(TWO());
+  p.run('plan');
+  const out = p.run('run', 'all');
+  assert.match(out, /B2 queued: waits for I1/);
+  const [brief] = JSON.parse(out.slice(out.indexOf('[')));
+  assert.equal(brief.source_branch, 'main');
+  assert.match(brief.prompt, /^\/technical-team:run batch B1 · A: I1, I2, I3\n/);
+  p.run('running', 'B1', '--session', 'local_1');
+  assert.throws(() => p.run('running', 'B1', '--session', 'local_2'), /already running/);
+  assert.match(p.run('run', 'B1'), /B1 is running: not started/);
+  assert.throws(() => p.run('move', 'I2', 'new'), /B1 is running/);
+
+  const wt = path.join(p.root, '..', `${path.basename(p.root)}-wt`);
+  made.push(wt);
+  git(p.root, 'worktree', 'add', '-q', '-b', 'batch-b1', wt);
+  const own = path.join(wt, '.team');
+  p.run('priority', 'I2', 'P2');
+  assert.match(tb.pull(p.team, own).join(), /backlog copied/);
+  assert.equal(ts.readBoard(own).backlog.issues.find((i) => i.id === 'I2').priority, 'P2', 'the worktree gets the uncommitted triage');
+  fixIn(own, 'I1'); fixIn(own, 'I2', false);
+  fs.writeFileSync(path.join(wt, 'a.txt'), 'fixed\n');
+  git(wt, 'add', 'a.txt', '.team/stories'); git(wt, 'commit', '-qm', 'I1');
+
+  const live = p.run('progress', 'B1', '--branch', 'batch-b1');
+  assert.match(live, /B1 running: 1\/3 closed\nI1 ok/);
+  assert.match(live, /I2 todo — debugger/, 'where the session is, from its worktree');
+  const seen = (id) => tb.view(p.team).issues.find((i) => i.id === id);
+  assert.deepEqual([seen('I1').state, seen('I2').state, seen('I3').live], ['review', 'running', 'todo']);
+
+  const c = p.run('collect', 'B1', '--branch', 'batch-b1', '--note', 'I1=fixed: 12 tests pass', '--note', 'I3=checked: nothing to change');
+  assert.throws(() => p.run('progress', 'B1'), /nothing is running/);
+  assert.equal(seen('I1').note, '12 tests pass');
+  assert.equal(seen('I1').commits[0].s, 'I1');
+  assert.deepEqual(p.state('B1').stat, { commits: 1, files: 1, add: 1, del: 1 });
+  assert.match(p.run('summary'), /B1 A \| To merge \| 1\/3 passed, 1 not passed[\s\S]*- I1 passed: 12 tests pass \(/);
+  assert.match(c, /B1 review: 1\/3 closed/);
+  assert.match(c, /I2 open — story todo: debugger/);
+  assert.match(c, /I3 for the user to close/);
+  assert.match(c, /1 commit\(s\) on batch-b1/);
+  assert.equal(p.state('B1').retry, true);
+  assert.equal(p.state('B2').state, 'blocked', 'fixed on a branch is not merged');
+  assert.throws(() => p.run('merged', 'B1'), /not merged into the current branch/);
+  git(p.root, 'checkout', '-q', '--', '.team');
+  git(p.root, 'merge', '-q', '--no-ff', '-m', 'merge', 'batch-b1');
+  const m = p.run('merged', 'B1');
+  assert.match(m, /off the backlog: I1 I2/);
+  assert.match(m, /now ready: B2 \(queued by the user: run it now\)/);
+  assert.deepEqual(ts.driftTeam(p.team, { commits: [] }), [], 'the board is in sync after the merge');
+});
+
+test('a git-ignored .team/ is linked into the worktree, and results are read from the shared board', () => {
+  const p = project([issue(1), issue(2)], { tracked: false });
+  p.run('plan'); p.run('running', 'B1', '--session', 's');
+  const wt = path.join(p.root, '..', `${path.basename(p.root)}-wt`);
+  made.push(wt);
+  git(p.root, 'worktree', 'add', '-q', '-b', 'batch-b1', wt);
+  assert.match(tb.pull(p.team, path.join(wt, '.team')).join(), /shared board/);
+  fixIn(path.join(wt, '.team'), 'I1');
+  const c = p.run('collect', 'B1', '--branch', 'batch-b1');
+  assert.match(c, /1\/2 closed/);
+  assert.match(c, /closed but the branch has no commit/);
+});
+
+test('a failed batch runs again in its session with its open issues only; plan keeps running batches', () => {
+  const p = project([issue(1), issue(2), issue(3, { area: 'B' })]);
+  p.run('plan', '--max', '2');
+  p.run('running', 'B1', '--session', 'local_1');
+  p.run('plan', '--max', '2');
+  assert.equal(p.state('B1').state, 'running');
+  assert.match(p.run('collect', 'B1'), /B1 failed: 0\/2/);
+  p.run('close', 'I2', 'wontfix');
+  const out = p.run('run', 'B1');
+  const [b] = JSON.parse(out.slice(out.indexOf('[')));
+  assert.equal(b.send_to, 'local_1');
+  assert.match(b.prompt, /: I1\n/);
+});
+
+test('apply: edits first, unknown lines refused, a file conflict is warned about', () => {
+  const p = project([issue(1), issue(2, { files: ['src/f1.js'] }), issue(3)]);
+  p.run('plan');
+  assert.throws(() => p.run('apply', 'move I1 new', 'merged B1'), /apply: "merged B1"/);
+  assert.equal(p.state('B1').issues.length, 3, 'nothing applied when a line is refused');
+  const out = p.run('apply', 'run B2', 'move I1 new', 'priority I3 P1', 'close I2 duplicate');
+  assert.match(out, /I1 → B2\nwarning: I1 shares a file with I2/);
+  assert.match(out, /"batch": "B2"/);
+  assert.match(fs.readFileSync(path.join(p.team, 'ISSUES.md'), 'utf8'), /\| I2 \|.*duplicate/);
+  assert.throws(() => p.run('close', 'I3', 'fixed'), /wontfix/);
+  p.run('apply', 'move I1 I3 new');
+  assert.equal(tb.view(p.team).batches.filter((b) => b.issues.includes('I1') && b.issues.includes('I3')).length, 1, 'moves to `new` in one line share one batch');
+});
+
+test('page: data is embedded inert, in the board\'s language, and its script parses', () => {
+  const p = project([issue(1, { title: '</script><b>$& x', desc: 'a $1 <img onerror=x>' })]);
+  p.run('plan', '--lang', 'vi', '--project', 'A<b>');
+  const html = fs.readFileSync(tb.pagePath(p.team), 'utf8');
+  assert.match(html, /<html lang="vi">/);
+  assert.match(html, /<title>A&#60;b&#62; triage<\/title>/);
+  assert.doesNotMatch(html, /__(DATA|TITLE|LANG)__/);
+  assert.equal(html.match(/<\/script>/g).length, 1, 'an issue cannot end the script');
+  const code = html.match(/<script>([\s\S]*)<\/script>/)[1];
+  new vm.Script(code);
+  assert.equal(vm.runInNewContext(`(${code.match(/const D=(.*);\n/)[1]})`).issues[0].title, '</script><b>$& x');
+  assert.match(code, /merged '\+d\.merge/);
+});
