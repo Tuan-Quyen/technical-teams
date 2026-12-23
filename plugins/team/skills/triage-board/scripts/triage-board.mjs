@@ -20,7 +20,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync, symlinkSync, realpa
 import { join, dirname, basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { readBoard, writeBacklog, renderTeam, validateBacklog, withLock, writeStory, today, ISSUE_CLOSED, DROP_AS, PRIORITIES, SEVERITIES, storyStatus } from '../../../tools/team-state.mjs';
+import { readBoard, writeBacklog, renderTeam, validateBacklog, withLock, writeStory, dropIssue, today, ISSUE_CLOSED, DROP_AS, PRIORITIES, SEVERITIES, storyStatus } from '../../../tools/team-state.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 const TEMPLATE = join(dirname(SELF), '..', 'assets', 'board.html');
@@ -129,7 +129,8 @@ export function plan(team, { max = MAX_BATCH, lang, project, base } = {}) {
   if (errs.length) fail(`backlog.json is invalid, fix it first:\n- ${errs.slice(0, 10).join('\n- ')}`);
   const all = issuesOf(team);
   const old = loadTriage(team);
-  const kept = arr(old?.batches).filter((b) => ACTIVE.includes(b.run?.state));
+  const kept = arr(old?.batches).filter((b) => ACTIVE.includes(b.run?.state)
+    || (b.run?.state === 'merged' && b.issues.some((id) => b.run.results?.[id]?.checked && all.has(id) && !ISSUE_CLOSED.includes(all.get(id).status)))); // the user has yet to close one
   const taken = new Set(kept.flatMap((b) => b.issues));
   // Left unfinished by a merged batch: in a story already, still to be run.
   const resume = arr(old?.resume).filter((id) => all.has(id) && !ISSUE_CLOSED.includes(all.get(id).status));
@@ -175,7 +176,7 @@ export function view(team, t = need(team)) {
     const st = !b ? (ISSUE_CLOSED.includes(i.status) ? 'done' : 'out')
       : b.state === 'running' ? (r?.ok ? 'review' : 'running')
         : ['review', 'failed'].includes(b.state) ? (r?.ok ? 'review' : r?.checked ? 'checked' : 'failed')
-          : isClosed(i.id) ? 'done' : b.state === 'blocked' ? 'blocked' : 'ready';
+          : isClosed(i.id) ? 'done' : b.state === 'done' && r?.checked ? 'checked' : b.state === 'blocked' ? 'blocked' : 'ready';
     return { id: i.id, title: i.title, desc: i.desc, accept: i.accept, type: i.type, severity: i.severity, priority: i.priority, area: i.area, files: arr(i.files), depends: arr(i.depends), source: i.source, status: i.status, story: i.story, batch: b?.id || null, state: st, note: r?.note, live: r?.live, commits: r?.commits };
   };
   const issues = [
@@ -336,7 +337,8 @@ function readResults(team, t, b, notes, live) {
   const out = {};
   for (const i of b.issues) {
     const s = home.get(i);
-    const x = arr(s?.issues).find((y) => y.id === i) || all.get(i);
+    // Closed here by the user: the branch does not know it yet.
+    const x = DROP_AS.includes(all.get(i)?.status) ? all.get(i) : arr(s?.issues).find((y) => y.id === i) || all.get(i);
     const ok = !!x && ISSUE_CLOSED.includes(x.status), now = working.get(i);
     // `checked: …` = a check that needed no code change; the user closes it.
     const was = b.run.results?.[i];
@@ -375,6 +377,9 @@ function dropMoved(team) {
   if (!b.backlog) return [];
   const inStory = new Set(b.stories.flatMap((s) => arr(s.data?.issues).map((i) => i.id)));
   const gone = b.backlog.issues.filter((i) => inStory.has(i.id)).map((i) => i.id);
+  // Closed by the user while its story was still on the branch: closed there too.
+  const open = new Set(b.stories.flatMap((s) => arr(s.data?.issues).filter((i) => !ISSUE_CLOSED.includes(i.status)).map((i) => i.id)));
+  for (const i of b.backlog.issues) if (open.has(i.id) && DROP_AS.includes(i.status)) dropIssue(team, i.id, i.status);
   if (gone.length) { b.backlog.issues = b.backlog.issues.filter((i) => !inStory.has(i.id)); writeBacklog(team, b.backlog); }
   renderTeam(team);
   return gone;
@@ -501,7 +506,9 @@ export function exec(team, argv, part = false) {
     if (!DROP_AS.includes(pos[1])) fail(`close <I> <${DROP_AS.join('|')}>`);
     const b = t.batches.find((x) => x.issues.includes(pos[0]));
     if (b?.run?.state === 'running') fail(`${b.id} is running: not changed`);
-    editIssue(team, pos[0], (i) => { i.status = pos[1]; i.closed = today(); });
+    // In a story, only what its batch reported `checked` is closed from here; the rest is that story's work.
+    if (issuesOf(team).get(pos[0])?.story && b?.run?.results?.[pos[0]]?.checked) withLock(team, () => dropIssue(team, pos[0], pos[1]));
+    else editIssue(team, pos[0], (i) => { i.status = pos[1]; i.closed = today(); });
     if (b?.run?.results?.[pos[0]]) b.run.results[pos[0]] = { ok: true, note: pos[1] };
     out = [`${pos[0]} ${pos[1]}`];
   }

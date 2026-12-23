@@ -113,7 +113,7 @@ const EN={need:'Needs you',ready:'Ready to run',running:'Running',wait:'Waiting'
  K:[['J K','Next, previous row'],['← →','Next column (Kanban); fold, unfold a batch (Track)'],['Enter','Open details, open a batch'],['Esc','Close, clear the selection'],['X','Select (Shift + J K for a range)'],['1 2 3','Set the priority'],['M','Move to a batch'],['E','Close the issue'],['Z','Undo'],['R','Run the issue\'s batch'],['/','Search']]};
 const L=document.documentElement.lang==='vi'?VI:EN,$=i=>document.getElementById(i),esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const I=new Map(D.issues.map(i=>[i.id,i])),B=new Map(D.batches.map(b=>[b.id,b])),CLOSED=['fixed','duplicate','not-a-bug','wontfix'];
-const isOpen=i=>!CLOSED.includes(i.status),locked=i=>!!i.story||!isOpen(i)||i.state!=='checked'&&['running','review','failed'].includes(B.get(i.batch)?.state);
+const isOpen=i=>!CLOSED.includes(i.status),locked=i=>!isOpen(i)||i.state!=='checked'&&(!!i.story||['running','review','failed'].includes(B.get(i.batch)?.state));
 const wide=matchMedia('(min-width:1080px)'),KEY='triage:'+D.project;
 const dock_=()=>wide.matches&&ui.v!=='k';
 let ui={v:'k',open:{},sort:0,desc:0},tray={},sent={},cm=null,q='',cur=null,shown=false,more=false,pick=new Set(),from=null,curB=null,anchor=null,base=null,past=[],tt=0,only=null;

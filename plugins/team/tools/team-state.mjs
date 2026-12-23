@@ -433,6 +433,17 @@ export function dropStory(team, key, as, now = Date.now()) {
   return out;
 }
 
+// The same for one issue of a story; its ticket is dropped with the last open issue it was for.
+export function dropIssue(team, id, as, now = Date.now()) {
+  if (!DROP_AS.includes(as)) throw new Error(`drop as one of ${DROP_AS.join(', ')}`);
+  const s = readBoard(team).stories.map((x) => x.data).find((x) => arr(x?.issues).some((i) => i.id === id && !ISSUE_CLOSED.includes(i.status)));
+  if (!s) throw new Error(`${id} is not an open issue of a story`);
+  const i = s.issues.find((x) => x.id === id), t = arr(s.tickets).find((x) => x.id === i.ticket);
+  i.status = as; i.closed = today(now); delete i.desc;
+  if (t && !['done', 'dropped'].includes(t.status) && s.issues.every((x) => x.ticket !== t.id || ISSUE_CLOSED.includes(x.status))) { t.status = 'dropped'; t.closed = today(now); delete t.desc; delete t.built; }
+  compactStory(s, now); writeStory(team, s); renderTeam(team);
+}
+
 // Before a builder's spawn: its story needs a contract (the acceptance tests the build must pass). null = go.
 export function spawnBlock(team, ticket) {
   const key = storyKeyOf(ticket);
