@@ -2,6 +2,13 @@
 
 Format: each release lists **Breaking**, **Deprecated**, **Removed**, **Migration** when they apply. Public names and paths are pinned in `tests/contract.json`.
 
+## 0.47.2 — 2026-12-24 (the hub's buttons reach the chat)
+
+### Fixed
+
+- **A click on the hub was refused with "Chưa gửi được (invalid)"**: the page redrew before it sent, so the comment was anchored to a button no longer on the page. It is anchored to the view then. Buttons also work where the page is opened over plain http.
+- A shell command that only prints the board (`print(json.dumps(…))`) was refused as a write to it.
+
 ## 0.47.1 — 2026-12-24 (control center: one page per project)
 
 The board page of 0.47.0 covers batches only, and the session had to read each request and carry it out by hand.

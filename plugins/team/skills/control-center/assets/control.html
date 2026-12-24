@@ -92,16 +92,18 @@ try{const s=JSON.parse(localStorage.getItem('tt-control')||'{}');view=s.view||vi
 const keep=()=>{try{localStorage.setItem('tt-control',JSON.stringify({view,mode,theme}))}catch{}};
 
 // ---- the link: a comment to the project's Claude session; its answer is the next version of the page ----
+// `el` is the button the user pressed; a redraw since then took it off the page, and only what is on the page can hold a comment.
 async function post(cmds,el){
  const text=`${cmds.map(what).join(', ')}\n/technical-team:control apply\n${cmds.map(c=>JSON.stringify(c)).join('\n')}`,size=new TextEncoder().encode(text).length;
  if(size>4096){toast(t('Nội dung dài quá 4 KB nên không gửi được từ đây. Nhờ Claude sửa trong khung chat.','Over 4 KB, too long to send from here. Ask Claude in the chat to change it.'),1);return false}
  let why='';try{cm=cm||await claude.use('comments');const can=await cm.canSendToClaude();if(can!=='available')throw{code:can};
-  const r=await cm.sendToClaude(thread?{threadId:thread,text}:{anchor:await cm.anchorFor(el),text});thread=r.threadId;sent.push(...cmds.map(c=>c.id));toast(t('Đã gửi cho Main Session. Trang tự cập nhật khi có kết quả.','Sent to the Main Session. The page updates itself with the result.'));return true}
+  const r=await cm.sendToClaude(thread?{threadId:thread,text}:{anchor:await cm.anchorFor(el.isConnected?el:$('view')),text});thread=r.threadId;sent.push(...cmds.map(c=>c.id));toast(t('Đã gửi cho Main Session. Trang tự cập nhật khi có kết quả.','Sent to the Main Session. The page updates itself with the result.'));return true}
  catch(e){if(e?.code==='reply_limit')thread=null;why=e?.code==='no_session'?t('Chưa có session Claude nào nhận lệnh từ trang này.','No Claude session takes commands from this page yet.'):t('Trang chưa gửi được cho Claude','The page could not send it to Claude')+(e?.code?` (${e.code}).`:'.')}
  const g=$('dlg');g.innerHTML=`<h2>${t('Chưa gửi được','Not sent')}</h2><p>${esc(why)} ${t('Chép đoạn này vào khung chat của Claude trong project.','Paste this into a Claude chat in the project.')}</p><pre class="said" id="cp">${esc(text)}</pre><div class="acts"><button class="btn go tx" value="c">${t('Chép','Copy')}</button><button class="btn tx" value="n">${t('Đóng','Close')}</button></div>`;
  g.onclose=null;g.onclick=async e=>{if(e.target.value==='c'){try{await navigator.clipboard.writeText(text);e.target.textContent=t('Đã chép','Copied')}catch{getSelection().selectAllChildren($('cp'))}}else if(e.target.value)g.close()};g.showModal();return false}
+const uid=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join(''); // randomUUID is missing on plain http
 async function order(list){
- const el=document.activeElement?.closest?.('#app')?document.activeElement:$('view'),cmds=list.map(([action,args])=>{const r=D.risks[kb(action,args)];return{id:crypto.randomUUID(),action,args,...(r?{confirm:r.token,risk:r.risk}:{})}});
+ const el=document.activeElement?.closest?.('#app')?document.activeElement:$('view'),cmds=list.map(([action,args])=>{const r=D.risks[kb(action,args)];return{id:uid(),action,args,...(r?{confirm:r.token,risk:r.risk}:{})}});
  const risky=cmds.filter(c=>c.risk);
  if(risky.length&&!await ask(what(risky[0])+'?',risky.map(c=>c.risk).join('\n'),AC()[risky[0].action]))return null;
  const ks=list.map(([a,x])=>kb(a,x));ks.forEach(k=>busy.set(k,1));draw();
