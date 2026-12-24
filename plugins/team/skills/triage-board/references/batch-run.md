@@ -34,7 +34,7 @@ A session's turn ends several times while its agents work. The batch is over onl
 
 - It waits for the user (a proposal, a question) → say which session waits, never ask the question here too: the user answers there. The batch stays `running`.
 - `BATCH <B> DONE` → `tb collect <B> --branch <its branch> [--note "I5=<its line>"]…`, one note per issue from the session's last message (passed ones too: the check and its result are what the page shows as the result; the commits and the size of the diff come from git); a check → `--note "I5=checked: <result>"` closes it as `verified`; a batch with only checks and no commit is over at once, nothing to merge. DONE says the session is through, not that every issue passed: `failed — not run: …` stays open and can be retried. Republish, then report: passed, open with the reason, the branch. `0 commit(s)` or a passed issue with no story → say so.
-- Its `NEW …` lines → show them, offer to import them (`triage` with them as the list); never drop them silently.
+- Its `NEW …` lines → hold each against the bar (run-kit `workspace.md` § Issues and the backlog); show them all, offer to import only those that pass (`triage` with them as the list, `source: batch <B>`: they are not the user's request), the rest with the reason they do not.
 
 ## Merge
 

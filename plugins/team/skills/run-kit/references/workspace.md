@@ -58,6 +58,15 @@ Write the board with Write or Edit only. A shell write (`>`, heredoc, `sed -i`, 
 
 ## Issues and the backlog
 
+**The bar.** The app has to need it. An issue is created only when the user asked for it (`source: user…`), or when all four hold:
+
+1. **Seen** — it happened: a failing test, a command's output, steps someone did (`seen`, ≤25 words). Read or inferred in the code is not seen.
+2. **Hurts** — someone who uses the app as intended, today, gets a wrong result, loses data, is stopped or is exposed (`hurts`, ≤25 words: who, doing what). Not "past 5,000 rows", "may mislead a maintainer", "the rule says".
+3. **Needed** — the app still has that feature, and nobody accepted or closed this before (an ADR, `contract.out`, a `wontfix`).
+4. **Worth it** — the fix is smaller than the harm: no new layer, option, dependency or guard for a case nobody met.
+
+Below the bar → no issue, no ticket: one line in the report with the number it failed. In doubt → below. A hole in security or a loss of data that could not be tried → ask the user, never drop it silently. Debt, enhancements and trivial ones are the user's to ask for. A `check` needs `hurts` only. The hook refuses a new issue without these fields; 3 and 4 are yours to judge.
+
 - IDs `I<n>`, project-wide, never reused: take `nextIssue` from `backlog.json` and raise it in the same write.
 - An issue lives in the story that fixes it (`ticket` = its ticket), else in `backlog.json`. A bug in code a closed story changed: `escaped: <KEY>` (the retro counts escaped bugs).
 - Fix a backlog issue: `team-state.mjs from-issue I3 .team` → story `I3` with ticket `I3-T1`, `next` = the debugger. Issues that change the same file: `from-issue I3 I5 .team` → one story `I3`, one ticket, one round of gates; they close together. An issue of an open story: add a ticket to that story and set the issue's `ticket`.

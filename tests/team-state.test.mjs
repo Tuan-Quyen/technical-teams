@@ -45,6 +45,19 @@ test('schema: a minimal story and backlog are valid; ids, owners, limits and blo
   assert.match(iss({ depends: ['I1'] }), /depends: a list of other issue IDs/);
 });
 
+test('the bar: an issue nobody asked for needs what was seen and whom it hurts; debt, ideas and trivia are the user\'s to ask for', () => {
+  const at = (o, known = []) => ts.checkWrite(ts.emptyBacklog(), { ...ts.emptyBacklog(), issues: [{ id: 'I1', title: 't', type: 'bug', status: 'new', severity: 'minor', source: 'CART#F1', ...o }] }, new Set(known)).join('\n');
+  const ok = { seen: 'cart.test.js::full discount fails', hurts: 'a buyer pays one cent too much' };
+  assert.equal(at(ok), '');
+  assert.match(at({ hurts: ok.hurts }), /no `seen`/); assert.match(at({ seen: ok.seen }), /no `hurts`/);
+  assert.match(at({ ...ok, severity: 'trivial' }), /trivial/);
+  for (const type of ['debt', 'enhancement']) assert.match(at({ ...ok, type }), /only when the user asked/);
+  assert.equal(at({ type: 'check', hurts: ok.hurts }), ''); assert.equal(at({ type: 'risk' }), '');
+  assert.equal(at({ type: 'debt', severity: 'trivial', source: 'user, notes.md' }), '', 'the user asked');
+  assert.match(at({ source: 'CART review, user 2026-12-10' }), /below the bar/, 'a gate\'s finding is not the user\'s request');
+  assert.equal(at({}, ['I1']), '', 'an issue already on the board only moves');
+});
+
 test('story status is derived from its tickets', () => {
   const st = (...s) => ts.storyStatus({ tickets: s.map((x, i) => tk({ id: `CART-T${i + 1}`, status: x })) });
   assert.equal(ts.storyStatus({ tickets: [] }), 'todo');

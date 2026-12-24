@@ -71,7 +71,7 @@ Test: the page has no field to type in but the search.
 
 - A batch's session ended a turn with `BATCH <B> DONE` → Write that message unchanged to `.team/control/report.txt`, then `ct report <B> .team/control/report.txt [--branch <its real branch>]`: results and findings go on the board. No such line → leave it `running`.
 - The board or a document changed in this session (a story moved, a triage) → `ct page` and republish, once, at the end of the turn. No polling.
-- `new finding <key>` → ask the user here: into the backlog or ignored; then `ct do '{"action":"seen","args":{"key":"<key>"}}'`.
+- `new finding <key>` → below the bar (run-kit `workspace.md` § Issues and the backlog) → say so in one line, ignored; else ask the user here: into the backlog or ignored; then `ct do '{"action":"seen","args":{"key":"<key>"}}'`.
 - A question for the user (a story's `questions`) is asked and answered here in the chat; the page only shows that it waits. Answered → take it out of the story, so the notice goes.
 
 ## Done when

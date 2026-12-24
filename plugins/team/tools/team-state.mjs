@@ -104,6 +104,7 @@ export function validateIssue(i, at = '') {
   for (const k of ['files', 'depends']) req(i[k] == null || (Array.isArray(i[k]) && i[k].every((x) => str(x) && (k === 'files' ? x.trim() : ISSUE_ID_RE.test(x) && x !== i.id))), `${k}: a list of ${k === 'files' ? 'paths' : 'other issue IDs'}`);
   req(i.accept == null || (str(i.accept) && words(i.accept) <= LIMITS.desc), `accept: ≤${LIMITS.desc} words`);
   req(i.needs == null || (str(i.needs) && words(i.needs) <= LIMITS.desc), `needs: ≤${LIMITS.desc} words`);
+  for (const k of ['seen', 'hurts']) req(i[k] == null || (str(i[k]) && words(i[k]) <= LIMITS.desc), `${k}: ≤${LIMITS.desc} words`);
   req(i.escaped == null || KEY_RE.test(i.escaped), 'escaped: the closed story key it escaped from');
   return e;
 }
@@ -214,7 +215,18 @@ export function planProblems(s) {
 
 // ---- the write rule: statuses are the hooks' ----
 // `before` / `after`: the file's JSON before and after an agent's write (before null = a new file). Returns refusals.
-export function checkWrite(before, after) {
+// The bar for an issue nobody asked for (run-kit workspace.md § The bar): what code can check of it. A risk is the plan's, not work.
+export function barProblems(i) {
+  if (/^user\b/i.test(i?.source || '') || i?.type === 'risk') return [];
+  const e = [], no = (m) => e.push(`${i?.id} is below the bar: ${m}`);
+  if (['debt', 'enhancement'].includes(i?.type)) no(`${i.type} is recorded only when the user asked for it (source: user…)`);
+  if (i?.severity === 'trivial') no('trivial, so not worth an issue');
+  if (!i?.hurts) no('no `hurts` (who, using the app as intended today, gets what wrong)');
+  if (i?.type !== 'check' && !i?.seen) no('no `seen` (the failing test, command or steps that showed it; read in the code is not seen)');
+  return e;
+}
+// known: every issue ID on the board, so an issue that only moves between files is not a new one. Left out = no bar.
+export function checkWrite(before, after, known = null) {
   const e = [];
   const prev = (list) => new Map(arr(list).map((x) => [x?.id, x]));
   if (after && before && after.status !== before.status) e.push(`story status ${before.status} → ${after.status}: derived from the tickets by the hook`);
@@ -233,6 +245,7 @@ export function checkWrite(before, after) {
   const bi = prev(before?.issues);
   for (const i of arr(after?.issues)) {
     const o = bi.get(i?.id);
+    if (!o && known && !known.has(i?.id)) e.push(...barProblems(i));
     if (!o && !['new', 'open', 'needs-info'].includes(i?.status)) e.push(`${i?.id}: a new or moved issue starts new, open or needs-info`);
     if (o && o.status !== i.status && !(ISSUE_AGENT_STATUSES.includes(i.status) && o.status !== 'in-progress')) e.push(`${i.id} status ${o.status} → ${i.status}: in-progress and fixed are the hook's`);
     if (o && (o.closed ?? null) !== (i.closed ?? null)) e.push(`${i.id} closed: written by the hook`);
@@ -390,7 +403,7 @@ export function readBoard(team) {
 }
 export const writeStory = (team, s) => { s.status = storyStatus(s); writeJson(storyPath(team, s.key), s); };
 export const writeBacklog = (team, b) => writeJson(backlogPath(team), b);
-const allIssues = (board) => [
+export const allIssues = (board) => [
   ...board.stories.flatMap((x) => arr(x.data?.issues).map((i) => ({ ...i, story: x.data.key }))),
   ...arr(board.backlog?.issues).map((i) => ({ ...i, story: null })),
 ];

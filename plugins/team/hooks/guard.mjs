@@ -169,8 +169,8 @@ if (mode === 'pre-write') {
         let before = null;
         try { before = beforeText ? JSON.parse(beforeText) : null; } catch { /* a broken file may be rewritten */ }
         const isStory = bm[2].startsWith('stories/');
-        const errs = [...(isStory ? ts.validateStory(after, filePath) : ts.validateBacklog(after)), ...ts.checkWrite(before, after)];
-        if (errs.length) deny('PreToolUse', `${bm[2]} refused:\n- ${errs.slice(0, 12).join('\n- ')}`);
+        const errs = [...(isStory ? ts.validateStory(after, filePath) : ts.validateBacklog(after)), ...ts.checkWrite(before, after, new Set(ts.allIssues(ts.readBoard(bm[1])).map((i) => i.id)))];
+        if (errs.length) deny('PreToolUse', `${bm[2]} refused:\n- ${errs.slice(0, 12).join('\n- ')}${errs.some((x) => x.includes('below the bar')) ? '\nLeave it out and name it in one line of your report; never fill a field to get past this. An issue moved between files: write it in the new file before you take it out of the old one.' : ''}`);
       }
     } catch { /* never block on a guard error */ }
   }

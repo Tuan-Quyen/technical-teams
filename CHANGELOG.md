@@ -2,7 +2,20 @@
 
 Format: each release lists **Breaking**, **Deprecated**, **Removed**, **Migration** when they apply. Public names and paths are pinned in `tests/contract.json`.
 
-## 0.47.2 — 2026-12-24 (the hub's buttons reach the chat)
+## 0.47.2 — 2026-12-24 (an issue has to be needed; the hub's buttons reach the chat)
+
+On PromptStore the team recorded 88 issues: 86 minor or trivial, 45 of them debt, and 51 ended as `wontfix` or `duplicate`. Nothing asked whether the app needs the work: each batch was told to list whatever it noticed, "seen or inferred", and the import added every line.
+
+### Added
+
+- **The bar** (run-kit `workspace.md`): an issue nobody asked for is created only when it was seen to happen, hurts someone using the app today, concerns a feature the app still has, and costs less to fix than it hurts. Below it → one line in the report. A security hole or data loss that could not be tried goes to the user.
+- The hook refuses a new issue without `seen` and `hurts`, a trivial one, and debt or an enhancement the user did not ask for (`source: user…`). Issues already on the board and risks are not affected.
+- Triage first names the open issues below the bar and asks once whether to close them; they are not described, ranked or batched before that.
+
+### Changed
+
+- A batch reports only a bug it saw outside its issues; a small part of a check that was not reached is said in the result, not made a new check.
+- pm: P1 = a main flow broken, data lost or a hole open, ahead of anything new.
 
 ### Fixed
 
