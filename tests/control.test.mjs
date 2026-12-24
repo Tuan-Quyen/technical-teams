@@ -141,6 +141,41 @@ test('branches that take neighbouring issues off a tracked backlog merge by ID; 
   assert.equal(ct.events(team).some((e) => e.type === 'error'), false);
 });
 
+test('an edit here that clashes with the branch stops the merge before the commit and stays', async () => {
+  const { dir, team } = project([issue(1), issue(2)]);
+  const file = path.join(team, 'backlog.json'), save = (f, b) => fs.writeFileSync(f, `${JSON.stringify(b, null, 2)}\n`);
+  save(file, readBoard(team).backlog); git(dir, 'commit', '-qam', 'board');
+  await begin(team, 'B1'); work(team, 'B1', 1);
+  const own = tb.worktreeTeam(team, batch(team, 'B1').run.branch), b = JSON.parse(fs.readFileSync(path.join(own, 'backlog.json'), 'utf8'));
+  b.issues.find((i) => i.id === 'I2').priority = 'P3'; save(path.join(own, 'backlog.json'), b); git(path.dirname(own), 'commit', '-qam', 'backlog');
+  ct.report(team, 'B1', 'BATCH B1 DONE b c\nI1 fixed — ok');
+  tb.exec(team, ['priority', 'I2', 'P1']);
+  const head = git(dir, 'rev-parse', 'HEAD'), before = fs.readFileSync(file, 'utf8');
+  const m = await sure(team, 'merge', { batch: 'B1' });
+  assert.equal(m.state, 'failed'); assert.match(m.note, /I2\.priority/);
+  assert.equal(git(dir, 'rev-parse', 'HEAD'), head); assert.equal(fs.readFileSync(file, 'utf8'), before);
+  assert.equal(batch(team, 'B1').run.state, 'review');
+});
+
+test('one command ID sent twice at the same time runs once, also when it is approved twice', async () => {
+  const { team } = project([issue(1)]);
+  const both = (...a) => Promise.all([page(team, ...a), page(team, ...a)]);
+  const r = await both('triage', {}, { id: 'same-id-2' });
+  assert.equal(r.filter((x) => x.brief).length, 1);
+  assert.equal(ct.events(team).filter((e) => e.id === 'same-id-2' && e.state === 'handed').length, 1);
+  const w = await ct.dispatch(team, { action: 'start', args: { batch: 'B1' } }, 'main');
+  assert.equal((await both('approve', { cmd: w.id })).filter((x) => x.brief).length, 1);
+  assert.equal(state(team, w.id), 'handed');
+});
+
+test('the first page and config of a project with a tracked .team/ are ignored by git', async () => {
+  for (const first of [(t) => ct.render(t), (t) => execFileSync('node', ['plugins/team/skills/control-center/scripts/control.mjs', 'checks', 'true', '--team', t])]) {
+    const { dir, team } = project([]);
+    await first(team);
+    assert.equal(git(dir, 'status', '--porcelain', '--untracked-files=all', '--', '.team/control'), '');
+  }
+});
+
 test('an agent cannot start, merge or approve: it waits for the user', async () => {
   const { team } = project([issue(1)]);
   const r = await ct.dispatch(team, { action: 'start', args: { batch: 'B1' } }, 'main');

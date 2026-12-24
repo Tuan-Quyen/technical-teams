@@ -44,17 +44,22 @@ export function mainTeam(cwd) {
 }
 const readJson = (f, d) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return d; } };
 function writeFile(f, text) { mkdirSync(dirname(f), { recursive: true }); const tmp = `${f}.${process.pid}.tmp`; writeFileSync(tmp, text); renameSync(tmp, f); }
+// Made with its ignore file before anything is written there: the page, the config and the log stay on this machine.
+function own(team) {
+  mkdirSync(dir(team), { recursive: true });
+  if (!existsSync(join(dir(team), '.gitignore'))) writeFileSync(join(dir(team), '.gitignore'), '*\n');
+  return dir(team);
+}
 const DEFAULTS = { checks: '', deny: [] };
 export const config = (team) => ({ ...DEFAULTS, ...readJson(join(dir(team), 'config.json'), {}) });
-const setConfig = (team, patch) => writeFile(join(dir(team), 'config.json'), `${JSON.stringify({ ...readJson(join(dir(team), 'config.json'), {}), ...patch }, null, 2)}\n`);
+const setConfig = (team, patch) => writeFile(join(own(team), 'config.json'), `${JSON.stringify({ ...readJson(join(dir(team), 'config.json'), {}), ...patch }, null, 2)}\n`);
 const langOf = (team) => config(team).lang || tb.loadTriage(team)?.lang || 'en';
 const say = (team) => (vi, en) => (langOf(team) === 'vi' ? vi : en);
 
 // ---- the log ----
 const logFile = (team) => join(dir(team), 'events.jsonl');
 export function log(team, e) {
-  mkdirSync(dir(team), { recursive: true });
-  if (!existsSync(join(dir(team), '.gitignore'))) writeFileSync(join(dir(team), '.gitignore'), '*\n');
+  own(team);
   appendFileSync(logFile(team), `${JSON.stringify({ at: new Date().toISOString(), ...e })}\n`);
 }
 export function events(team) {
@@ -68,6 +73,14 @@ export function commands(evs) {
   for (const e of evs) if (e.kind === 'cmd') { const was = m.get(e.id); m.set(e.id, { ...was, ...e, first: was?.first || e.at }); }
   return m;
 }
+// Logs a command's next state only if it is still in the state the caller saw (undefined = never seen), in one step:
+// of two callers with one ID, the second gets what the first logged and does nothing.
+const enter = (team, e, was) => ts.withLock(team, () => {
+  const now = commands(events(team)).get(e.id);
+  if (now?.state !== was) return now;
+  log(team, e);
+  return null;
+});
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 // One process at a time on `name`; a lock whose process is gone is taken over.
 function claim(team, name) {
@@ -240,11 +253,14 @@ async function mergeNow(team, id) {
       let files; try { files = ts.resolveBacklog(team); } catch (x) { fail(x.message + abort()); }
       if (files.length) fail(T(`xung đột ở ${files.join(', ')}`, `conflict in ${files.join(', ')}`) + abort());
     }
+    // Two values for one field are the user's to settle, so that is found out while the merge can still be undone.
+    const settled = () => ts.mergeBacklog(was, JSON.parse(aside.get('backlog.json')), ts.readBoard(team).backlog);
+    if (was) try { settled(); } catch (e) { fail(T(`thay đổi chưa commit ở đây trái với nhánh ${br}: ${e.message}`, `changes not committed here clash with ${br}: ${e.message}`) + abort()); }
     const cmd = config(team).checks;
     if (cmd) try { await run(process.env.SHELL || '/bin/sh', ['-c', cmd], { cwd, timeout: 20 * 60000 }); checked = T(`\`${cmd}\` đạt`, `\`${cmd}\` passed`); } catch (e) { fail(T(`\`${cmd}\` không đạt: ${clip(e.message.slice(-400))}`, `\`${cmd}\` failed: ${clip(e.message.slice(-400))}`) + abort()); }
     else checked = T('chưa cấu hình lệnh kiểm tra nên chưa kiểm tra gì', 'no check command is set, so nothing was checked');
     try { await run('git', ['commit', '--no-edit'], { cwd }); } catch (e) { fail(e.message + abort()); }
-    if (was) try { ts.withLock(team, () => { ts.writeBacklog(team, ts.mergeBacklog(was, JSON.parse(aside.get('backlog.json')), ts.readBoard(team).backlog)); ts.renderTeam(team); }); } catch (e) {
+    if (was) try { ts.withLock(team, () => { ts.writeBacklog(team, settled()); ts.renderTeam(team); }); } catch (e) {
       writeFile(join(dir(team), 'backlog.before-merge.json'), aside.get('backlog.json'));
       log(team, { kind: 'event', type: 'error', batch: id, note: `${e.message}; ${T('bản trước merge ở', 'the copy from before the merge is in')} .team/control/backlog.before-merge.json` });
     }
@@ -280,11 +296,11 @@ export async function dispatch(team, { id = randomUUID(), action, args = {}, con
   if (action === 'approve' || action === 'reject') return decide(team, action, args, confirm, actor, later);
   const bad = !act ? `${action}: unknown action` : !args || typeof args !== 'object' ? 'args' : act.check && act.check(args) !== true ? `${action}: ${act.check(args)} missing` : null;
   const base = { kind: 'cmd', id, action, args, actor };
-  if (bad || arr(config(team).deny).includes(action)) { const e = { ...base, state: 'rejected', note: bad || T(`cấu hình dự án chặn lệnh ${action}`, `the project's config denies ${action}`) }; log(team, e); return e; }
+  if (bad || arr(config(team).deny).includes(action)) { const e = { ...base, state: 'rejected', note: bad || T(`cấu hình dự án chặn lệnh ${action}`, `the project's config denies ${action}`) }; return enter(team, e) || e; }
   let risk = null;
-  try { risk = await act.risk?.(team, args) || null; } catch (e) { const x = { ...base, state: 'failed', note: e.message }; log(team, x); return x; }
+  try { risk = await act.risk?.(team, args) || null; } catch (e) { const x = { ...base, state: 'failed', note: e.message }; return enter(team, x) || x; }
   const token = risk && tokenOf(action, args, risk);
-  if ((actor !== 'page' && (act.ask || risk)) || (later && risk && confirm !== token)) { const e = { ...base, state: 'awaiting', risk, token }; log(team, e); return e; }
+  if ((actor !== 'page' && (act.ask || risk)) || (later && risk && confirm !== token)) { const e = { ...base, state: 'awaiting', risk, token }; return enter(team, e) || e; }
   if (risk && confirm !== token) return { id, action, state: 'confirm', risk, token }; // nothing ran, nothing is logged
   return execute(team, { ...base, ...(risk ? { risk } : {}) });
 }
@@ -292,16 +308,17 @@ async function decide(team, verb, { cmd }, confirm, actor, later) {
   const T = say(team), c = commands(events(team)).get(cmd);
   if (actor !== 'page') return { id: cmd, state: 'rejected', note: 'only the user decides' };
   if (!(verb === 'reject' ? ['awaiting', 'handed'] : ['awaiting']).includes(c?.state)) return { id: cmd, state: 'failed', note: T('lệnh này không còn chờ nữa', 'this command does not wait any more') };
-  if (verb !== 'approve') { log(team, { kind: 'cmd', id: cmd, state: 'cancelled', by: actor, note: T('Người dùng bỏ lệnh', 'Dropped by the user') }); return { ...c, state: 'cancelled' }; }
+  if (verb !== 'approve') return enter(team, { kind: 'cmd', id: cmd, state: 'cancelled', by: actor, note: T('Người dùng bỏ lệnh', 'Dropped by the user') }, c.state) || { ...c, state: 'cancelled' };
   const risk = await ACTIONS[c.action].risk?.(team, c.args).catch((e) => e.message) || null, token = risk && tokenOf(c.action, c.args, risk);
-  if (later && risk && confirm !== token) { const { at, first, ...e } = c, x = { ...e, state: 'awaiting', risk, token }; log(team, x); return x; } // it changed since the page was made
+  if (later && risk && confirm !== token) { const { at, first, ...e } = c, x = { ...e, state: 'awaiting', risk, token }; return enter(team, x, c.state) || x; } // it changed since the page was made
   if (risk && confirm !== token) return { id: cmd, action: c.action, state: 'confirm', risk, token };
-  return execute(team, { ...c, by: actor });
+  return execute(team, { ...c, by: actor }, c.state);
 }
-async function execute(team, c) {
+async function execute(team, c, was) {
   const { at, first, token, pid, ...e } = c;
   const done = ({ brief, ...x }) => { log(team, { ...e, ...x }); return { ...e, ...x, brief }; };
-  log(team, { ...e, state: 'running', pid: process.pid, note: '' });
+  const other = enter(team, { ...e, state: 'running', pid: process.pid, note: '' }, was);
+  if (other) return other;
   try { return done({ state: 'done', ...await ACTIONS[c.action].run(team, c.args) }); } catch (x) { return done({ state: 'failed', note: clip(x.message, 1000) }); }
 }
 
@@ -359,7 +376,7 @@ export async function render(team) {
   let room = 3e6;
   for (const d of s.docs) { const x = readDoc(team, d.path); if (x.text.length <= room) { texts[d.path] = x; room -= x.text.length; } }
   const data = JSON.stringify({ ...s, at: new Date().toISOString(), risks, texts }).replace(/</g, '\\u003c').replace(/\u2028|\u2029/g, ' ');
-  const f = join(dir(team), 'index.html'), title = `${s.project} control`.replace(/[&<>]/g, '');
+  const f = join(own(team), 'index.html'), title = `${s.project} control`.replace(/[&<>]/g, '');
   writeFile(f, readFileSync(PAGE, 'utf8').replace(/<title>.*<\/title>/, () => `<title>${title}</title>`).replace('"__DATA__"', () => data));
   return [`page: ${resolve(f)}`, `title: ${title}`, `artifact: ${config(team).page || 'none yet'}`].join('\n');
 }
