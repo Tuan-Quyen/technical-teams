@@ -28,11 +28,11 @@ const frontmatter = (p) => {
 };
 
 const PIPELINES = ['feature', 'fix', 'infra', 'new', 'release', 'review', 'test'];
-const COMMANDS = [...PIPELINES, 'retrospect', 'run', 'standup', 'triage'].sort();
+const COMMANDS = [...PIPELINES, 'control', 'retrospect', 'run', 'standup', 'triage'].sort();
 const COLORS = ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'cyan'];
 const WORKERS = ['architect', 'ba', 'code-reviewer', 'dba', 'debugger', 'designer', 'developer', 'devops', 'pm', 'qa', 'retrospector', 'security', 'writer'].map((a) => `team-${a}`);
 const AGENTS = [...WORKERS, 'team-orchestrator'].sort();
-const SKILLS = ['plan', 'retrospect', 'run-kit', 'specialist-rules', 'test-process', 'triage-board'];
+const SKILLS = ['control-center', 'plan', 'retrospect', 'run-kit', 'specialist-rules', 'test-process', 'triage-board'];
 const TEMPLATE_DIRS = ['adr', 'core', 'design', 'requirements'];
 const DOCS = [...walk('commands'), ...walk('agents'), ...walk('skills'), ...walk('templates')];
 const REPO_URL = 'https://github.com/Tuan-Quyen/technical-teams';
@@ -42,7 +42,7 @@ const LAYOUT = [
   /^\.team\/?$/, /^\.team\/items\/$/, /^\.team\/stories\/(<KEY>\.json|\*\.json)?$/, /^\.team\/backlog\.json$/, /^\.team\/ISSUES\.md$/, /^\.team\/test-env\.md$/, /^\.team\/retrospect\/(<YYYY-MM-DD>\/((retrospect\.md|changes\.md|evidence\/?|drafts\/.*))?|\.gitignore)?$/, /^\.team\/TASKS\.md$/, /^\.team\/PRODUCT\.md$/, /^\.team\/ARCHITECTURE\.md$/,
   /^\.team\/requirements\/(<slug>\.md)?$/, /^\.team\/system-design\/(<slug>\.md)?$/,
   /^\.team\/frontend-design\/(DESIGN\.md|<slug>\.md)?$/, /^\.team\/adr\/(NNNN-<[a-z-]+>\.md)?$/,
-  /^\.team\/team\.json$/, /^\.team\/triage\/(board\.json|index\.html)?$/, /^\.team\/docs\/.*$/, /^\.team\/archive\/(<slug>\/|<sprint>\.jsonl|v1\/)?$/,
+  /^\.team\/team\.json$/, /^\.team\/triage\/(board\.json|index\.html)?$/, /^\.team\/control\/(events\.jsonl|config\.json|index\.html|request\.txt|report\.txt)?$/, /^\.team\/docs\/.*$/, /^\.team\/archive\/(<slug>\/|<sprint>\.jsonl|v1\/)?$/,
 ];
 
 test('command, agent and skill sets are exactly the documented ones', () => {

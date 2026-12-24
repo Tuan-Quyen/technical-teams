@@ -100,18 +100,19 @@ test('run → collect → merged: results come from the stories on the branch, a
   assert.deepEqual([seen('I1').state, seen('I2').state, seen('I3').live], ['review', 'running', 'todo']);
 
   const c = p.run('collect', 'B1', '--branch', 'batch-b1', '--note', 'I1=fixed: 12 tests pass', '--note', 'I3=checked: nothing to change');
+  assert.equal(seen('I3').status, 'open', 'only a check is closed by `checked`');
   assert.throws(() => p.run('progress', 'B1'), /nothing is running/);
   assert.equal(seen('I1').note, '12 tests pass');
   assert.equal(seen('I1').commits[0].s, 'I1');
   assert.deepEqual(p.state('B1').stat, { commits: 1, files: 1, add: 1, del: 1 });
-  assert.match(p.run('summary'), /B1 A \| To merge \| 1\/3 passed, 1 not passed[\s\S]*- I1 passed: 12 tests pass \(/);
+  assert.match(p.run('summary'), /B1 A \| To merge \| 1\/3 passed, 2 not passed[\s\S]*- I1 passed: 12 tests pass \(/);
   assert.match(c, /B1 review: 1\/3 closed/);
   assert.match(c, /I2 open — story todo: debugger/);
-  assert.match(c, /I3 for the user to close/);
+  assert.match(c, /I3 open — nothing to change/);
   assert.match(c, /1 commit\(s\) on batch-b1/);
   assert.equal(p.state('B1').retry, true);
   const again = p.run('run', 'B1');
-  assert.match(JSON.parse(again.slice(again.indexOf('[')))[0].prompt, /: I2\n/, 'a retry leaves out what passed on the branch or waits for the user');
+  assert.match(JSON.parse(again.slice(again.indexOf('[')))[0].prompt, /: I2, I3\n/, 'a retry leaves out what passed on the branch');
   assert.equal(p.state('B2').state, 'blocked', 'fixed on a branch is not merged');
   assert.throws(() => p.run('merged', 'B1'), /not merged into the current branch/);
   git(p.root, 'checkout', '-q', '--', '.team');
@@ -201,15 +202,16 @@ test('a new issue on a file that a running batch changes waits for that batch', 
   assert.equal(p.state('B2').state, 'ready');
 });
 
-test('a checked issue stays checked through retries, and is never sent again', () => {
-  const p = project([issue(1), issue(2)]);
+test('a check closes itself when all of it was looked at, and is never sent again', () => {
+  const p = project([issue(1, { type: 'check', files: ['src/a.js'] }), issue(2, { files: ['src/a.js'] })]);
   p.run('plan'); p.run('running', 'B1', '--session', 's');
   p.run('collect', 'B1', '--note', 'I1=checked: works as asked', '--note', 'I2=failed: red');
+  assert.equal(ts.readBoard(p.team).backlog.issues[0].status, 'verified');
   for (let k = 0; k < 2; k++) {
     const out = p.run('run', 'B1');
     assert.match(JSON.parse(out.slice(out.indexOf('[')))[0].prompt, /: I2\n/, `retry ${k + 1}`);
     p.run('running', 'B1', '--session', 's');
-    assert.match(p.run('collect', 'B1', '--note', 'I2=failed: red'), /I1 for the user to close — works as asked/);
+    assert.match(p.run('collect', 'B1', '--note', 'I2=failed: red'), /I1 ok — works as asked/);
   }
 });
 
@@ -316,53 +318,44 @@ test('a retry resumes the stories the batch opened on its branch or left uncommi
   assert.match(prompt(), /: I1 → `[^`]*I1\.json`\. Resume/, 'from the branch alone');
 });
 
-test('the user closes a checked issue whose story exists: shared board, after a merge, and before it', () => {
-  const row = (p, id) => tb.view(p.team).issues.find((i) => i.id === id);
-  const story = (p, key) => ts.readBoard(p.team).stories.find((s) => s.data.key === key).data;
-  // Shared board: two issues in one story, one of them checked.
-  const a = project([issue(1), issue(2)], { tracked: false });
-  a.run('plan'); a.run('running', 'B1', '--session', 's');
-  ts.fromIssue(a.team, ['I1', 'I2']);
-  a.run('collect', 'B1', '--note', 'I1=checked: live check passed');
-  assert.equal(row(a, 'I1').state, 'checked');
-  assert.throws(() => a.run('close', 'I2', 'wontfix'), /an issue of a story is changed there/);
-  a.run('apply', 'close I1 not-a-bug');
-  assert.deepEqual([row(a, 'I1').status, story(a, 'I1').tickets[0].status], ['not-a-bug', 'todo'], 'I2 still needs the ticket');
-  a.run('collect', 'B1', '--note', 'I2=checked: fine too'); a.run('close', 'I2', 'wontfix');
-  assert.deepEqual([story(a, 'I1').status, story(a, 'I1').tickets[0].status], ['done', 'dropped']);
-  // Tracked board: the story is on the branch only, until the merge.
-  for (const early of [true, false]) {
-    const p = project([issue(1), issue(2)]);
-    p.run('plan'); git(p.root, 'checkout', '-qb', 'work');
-    fixIn(p.team, 'I1'); fixIn(p.team, 'I2', false);
-    git(p.root, 'add', '-A'); git(p.root, 'commit', '-qm', 'I1'); git(p.root, 'checkout', '-q', 'main');
-    p.run('running', 'B1', '--session', 's', '--branch', 'work');
-    p.run('collect', 'B1', '--note', 'I2=checked: ok');
-    if (early) {
-      p.run('close', 'I2', 'not-a-bug');
-      assert.match(p.run('collect', 'B1'), /2\/2 closed/, 'collected again, it stays closed');
-      git(p.root, 'checkout', '-q', '--', '.team/TASKS.md', '.team/ISSUES.md', '.team/backlog.json');
-      git(p.root, 'merge', '-q', '--no-ff', '-m', 'merge', 'work');
-      const b = ts.readBoard(p.team).backlog;
-      ts.writeBacklog(p.team, { ...b, issues: [issue(2, { status: 'not-a-bug' })] });
-      p.run('merged', 'B1');
-    } else {
-      git(p.root, 'checkout', '-q', '--', '.team');
-      git(p.root, 'merge', '-q', '--no-ff', '-m', 'merge', 'work');
-      assert.match(p.run('merged', 'B1'), /for the user to close: I2/);
-      p.run('plan');
-      assert.equal(row(p, 'I2').state, 'checked', 'still offered after the merge and a new plan');
-      p.run('close', 'I2', 'not-a-bug');
-    }
-    assert.deepEqual([row(p, 'I2').status, story(p, 'I2').status, ts.readBoard(p.team).backlog.issues.length], ['not-a-bug', 'done', 0]);
-  }
+test('the user closes an issue while its story is only on the branch: closed there too after the merge', () => {
+  const p = project([issue(1), issue(2)]), row = () => tb.view(p.team).issues.find((i) => i.id === 'I2');
+  p.run('plan'); git(p.root, 'checkout', '-qb', 'work');
+  fixIn(p.team, 'I1'); fixIn(p.team, 'I2', false);
+  git(p.root, 'add', '-A'); git(p.root, 'commit', '-qm', 'I1'); git(p.root, 'checkout', '-q', 'main');
+  p.run('running', 'B1', '--session', 's', '--branch', 'work');
+  p.run('collect', 'B1', '--note', 'I2=failed: no bug');
+  p.run('close', 'I2', 'not-a-bug');
+  assert.match(p.run('collect', 'B1'), /2\/2 closed/, 'collected again, it stays closed');
+  git(p.root, 'checkout', '-q', '--', '.team/TASKS.md', '.team/ISSUES.md', '.team/backlog.json');
+  git(p.root, 'merge', '-q', '--no-ff', '-m', 'merge', 'work');
+  ts.writeBacklog(p.team, { ...ts.readBoard(p.team).backlog, issues: [issue(2, { status: 'not-a-bug' })] });
+  p.run('merged', 'B1');
+  const story = ts.readBoard(p.team).stories.find((s) => s.data.key === 'I2').data;
+  assert.deepEqual([row().status, story.status, ts.readBoard(p.team).backlog.issues.length], ['not-a-bug', 'done', 0]);
+  assert.throws(() => p.run('close', 'I1', 'wontfix'), /an issue of a story is changed there/);
 });
 
-test('page: a checked issue can be closed even when it is in a story', () => {
-  const html = fs.readFileSync(new URL('../plugins/team/skills/triage-board/assets/board.html', import.meta.url), 'utf8');
-  const locked = vm.runInNewContext(`const CLOSED=['fixed'],B=new Map([['B1',{state:'review'}]]);${html.match(/const isOpen=[^\n]*/)[0]}locked`);
-  const at = (o) => locked({ status: 'open', batch: 'B1', ...o });
-  assert.deepEqual([at({ state: 'checked', story: 'I1' }), at({ state: 'failed', story: 'I1' }), at({ state: 'ready', story: 'I1', batch: null }), at({ state: 'ready', batch: null })], [false, true, true, false]);
+test('a check: own item with no story, its needs asked first, closed as verified by its result, over without a merge', () => {
+  const p = project([issue(1, { type: 'check', files: ['src/a.js'], accept: 'The list opens', needs: 'App on :3000, signed in' }), issue(2, { type: 'check', files: ['src/a.js'] })]);
+  p.run('plan');
+  assert.throws(() => ts.fromIssue(p.team, ['I1']), /is a check/);
+  const out = p.run('run', 'B1');
+  assert.match(out, /B1 needs first \(I1\): App on :3000, signed in/);
+  const { prompt } = JSON.parse(out.slice(out.indexOf('[\n')))[0];
+  assert.match(prompt, /: I1, I2\n/, 'checks on one file are not joined');
+  assert.match(prompt, /I1, I2: a check, nothing to build/); assert.doesNotMatch(prompt, /from-issue/); assert.match(prompt, /I1: App on :3000, signed in/);
+  git(p.root, 'branch', 'batch-b1');
+  p.run('running', 'B1', '--session', 's');
+  assert.match(p.run('collect', 'B1', '--branch', 'batch-b1', '--note', 'I1=checked: opens', '--note', 'I2=not run: no device'), /B1 review: 1\/2/);
+  assert.equal(p.state('B1').retry, true);
+  const again = p.run('run', 'B1');
+  assert.doesNotMatch(again, /needs first/, 'what was checked is not asked for again');
+  p.run('running', 'B1', '--session', 's');
+  assert.match(p.run('collect', 'B1', '--note', 'I2=checked: fine'), /^B1 done: nothing to merge\nI1 ok — opens/);
+  assert.equal(p.state('B1').state, 'done');
+  assert.equal(tb.view(p.team).issues.find((i) => i.id === 'I1').note, 'opens', 'what was checked stays');
+  assert.deepEqual(ts.readBoard(p.team).backlog.issues.map((i) => i.status), ['verified', 'verified']);
 });
 
 test('apply: edits first, unknown lines refused, a file conflict is warned about', () => {

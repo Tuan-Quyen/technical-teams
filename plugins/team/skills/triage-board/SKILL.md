@@ -24,7 +24,7 @@ Test: no HTML and no issue table in your own output.
 
 **The one agent that reads the code fills everything a batch session and the user need, once.**
 
-- `title`, `desc` (≤25 words: what goes wrong, for whom), `type`, `severity`, `area`, `files` (paths it will touch, `:line` allowed), `accept` (≤25 words: the check that shows it is done), `depends` (issue IDs that must be merged first, for a reason in the code or a risk).
+- `title`, `desc` (≤25 words: what goes wrong, for whom), `type`, `severity`, `area`, `files` (paths it will touch, `:line` allowed), `accept` (≤25 words: the check that shows it is done), `depends` (issue IDs that must be merged first, for a reason in the code or a risk), `needs` (what must be up first: app, sign-in, device; only when there is something). Nothing to build → type `check`.
 - `files` decides the grouping: two issues on one file never land in two batches. Missing files = a possible conflict.
 
 Test: a session that sees only the issue could start on it.
@@ -53,7 +53,7 @@ Test: every issue shown as passed is closed in its story on the branch.
 3. **Report** — show the printed summary, then the page: a tool that publishes files from disk → publish `.team/triage/index.html` (the file's path, never its content), private, `comments` capability declared (`{"comments": {}}`), then `tb published <url>`; already published → republish the same page. No such tool → give the user the file.
 4. **Act** — on the user's word only: `references/batch-run.md`.
 
-Edits (`tb`): `name`, `move <I…> <B|new>`, `priority <I> <P1|P2|P3>`, `close <I> <wontfix|not-a-bug|duplicate>` (the user's call), `reset <B>` (a dead run). After any change republish the page once, at the end.
+Edits (`tb`): `name`, `move <I…> <B|new>`, `priority <I> <P1|P2|P3>`, `close <I> <verified|wontfix|not-a-bug|duplicate>` (the user's call), `reset <B>` (a dead run). After any change republish the page once, at the end.
 
 ## Done when
 

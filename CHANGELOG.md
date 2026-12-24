@@ -2,6 +2,25 @@
 
 Format: each release lists **Breaking**, **Deprecated**, **Removed**, **Migration** when they apply. Public names and paths are pinned in `tests/contract.json`.
 
+## 0.47.1 — 2026-12-24 (control center: one page per project)
+
+The board page of 0.47.0 covers batches only, and the session had to read each request and carry it out by hand.
+
+### Added
+
+- **`/technical-team:control`** and skill `control-center`: one private artifact per project, created or updated by the command, a hub: an overview (a status bar of the batches, what needs the user, what to run next, what runs, and the finished batches with a button that archives them with their sessions), a board as a list or columns, stories with each ticket in detail, documents and the log, reached from a drawer. It shows, moves statuses (issue, ticket) and runs: a batch, the fix of one issue (a batch of its own), a story, a retry, a merge, a cancel. It adds and edits nothing: new issues, documents and answers belong to the chat, and the page only shows that something waits. A click goes to the chat session as a comment; nobody writes a prompt.
+- **`scripts/control.mjs`** runs each command, checks its effect and only then reports `done`; every state goes to `.team/control/events.jsonl`. A command sent twice runs once; one whose process died is `unknown`, never `done`. A batch or story to work on is `handed` to the session with its brief, and done only when the board shows it began. `report <B>` puts a batch session's last message on the board, findings included.
+- **Merge from the page**: `--no-ff`, the project's own check, then the commit; a conflict or a red check leaves the base branch untouched. Never pushes.
+- **Check issues** (seen on PromptStore: a batch of live checks left its issues open and its stories `todo` although most was checked): type `check` = nothing to build. No story (`from-issue` refuses), qa runs it in `QA mode: check`, and it closes as `verified` once all of its `accept` was looked at; a batch of checks alone ends without a merge. A part that was not reached is `failed — not run` or a new check, never a silent pass.
+- **`needs`** on an issue: what must be up before it can be worked on (app, sign-in, device). The page and `triage run` ask about it before the batch starts, and the session looks first.
+- A migration that dba built is passed by a separate dba gate, never by the builder's own `Verdict:`.
+- qa reads the condition that triggers a behaviour before it spends a paid or long run on it; dba proves a migration on an embedded database when no server is at hand, from empty and with the platform's default grants on and off.
+- **`team-state.mjs merge-backlog`**: two branches that both take issues off `backlog.json` conflict as text (seen on PromptStore, two batches); it merges by issue ID and renders the views. The page's merge uses it, and keeps backlog changes not committed yet. The same field changed to two values, or one new ID used twice, still stops the merge.
+
+### Changed
+
+- `triage/board.json` is written aside and renamed, so a reader never sees half a file.
+
 ## 0.47.0 — 2026-12-24 (triage groups batches, renders its own board, runs a batch per session)
 
 From a PromptStore triage (84 issues): qa cost ~345k tokens and pm ~137k (one Edit per issue), then the session wrote a 28 KB board page by hand, copied the issues into its database twice, and filled descriptions, files and acceptance in a second pass. It batched 24 of 55 open issues.

@@ -6,7 +6,7 @@
 // Usage: node triage-board.mjs <cmd> [args] [--team <.team>]
 //   plan [--max 6] [--lang vi|en] [--project <name>] [--base <branch>]   (re)group the open issues; running batches are kept
 //   summary | render                         the markdown report | the page
-//   name <B> <words…> | move <I…> <B|new> | priority <I> <P> | close <I> <wontfix|not-a-bug|duplicate>
+//   name <B> <words…> | move <I…> <B|new> | priority <I> <P> | close <I> <wontfix|not-a-bug|duplicate|verified>
 //   run <B…|all>                             the brief of one session per batch (blocked ones are queued)
 //   running <B> --session <id> [--branch <b>]
 //   collect <B> [--branch <b>] [--note "I5=<words>"]…   read each issue's result from the stories on the batch's branch
@@ -16,7 +16,7 @@
 //   apply "<line>"…                          several of the lines above, edits first, as the page sends them
 //   published <url or slug>                  remember where the page is hosted
 //   pull <main .team>                        in a batch's worktree: give it the triaged backlog
-import { readFileSync, writeFileSync, existsSync, mkdirSync, symlinkSync, realpathSync, unlinkSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, symlinkSync, realpathSync, unlinkSync, renameSync } from 'node:fs';
 import { join, dirname, basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
@@ -28,7 +28,7 @@ export const MAX_BATCH = 6;
 const ACTIVE = ['running', 'review', 'failed'];
 const arr = (v) => (Array.isArray(v) ? v : []);
 // Something of the batch did not pass: it may run again, in its own session.
-const retryable = (run) => run?.state === 'failed' || (run?.state === 'review' && Object.values(run.results || {}).some((r) => !r.ok && !r.checked));
+export const retryable = (run) => run?.state === 'failed' || (run?.state === 'review' && Object.values(run.results || {}).some((r) => !r.ok));
 const uniq = (a) => [...new Set(a)];
 const num = (id) => Number(String(id).replace(/\D/g, '')) || 0;
 const at = (list, v) => { const i = list.indexOf(v); return i < 0 ? 9 : i; };
@@ -44,7 +44,8 @@ function save(team, t) {
   t.updated = new Date().toISOString();
   mkdirSync(join(team, 'triage'), { recursive: true });
   writeFileSync(join(team, 'triage', '.gitignore'), '*\n');
-  writeFileSync(boardPath(team), `${JSON.stringify(t, null, 2)}\n`);
+  const tmp = `${boardPath(team)}.${process.pid}.tmp`; // aside, then renamed: the control center reads it at any time
+  writeFileSync(tmp, `${JSON.stringify(t, null, 2)}\n`); renameSync(tmp, boardPath(team));
   writeFileSync(pagePath(team), renderPage(team, t));
 }
 const git = (team, args) => { try { return execFileSync('git', args, { cwd: dirname(resolve(team)), encoding: 'utf8', timeout: 10000, stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return null; } };
@@ -114,7 +115,7 @@ export function storyGroups(list) {
   const out = [], at = new Map();
   for (const i of inOrder(list)) {
     const files = arr(i.files).map(cleanPath), from = Math.max(0, ...arr(i.depends).map((d) => at.get(d) ?? 0));
-    let n = i.story ? out.findIndex((g) => g[0].story === i.story) : out.findIndex((g, k) => k >= from && !g[0].story && g.length < MAX_BATCH && (g[0].type === 'bug') === (i.type === 'bug') && g.some((x) => arr(x.files).some((f) => files.includes(cleanPath(f)))));
+    let n = i.story ? out.findIndex((g) => g[0].story === i.story) : i.type === 'check' ? -1 : out.findIndex((g, k) => k >= from && !g[0].story && g[0].type !== 'check' && g.length < MAX_BATCH && (g[0].type === 'bug') === (i.type === 'bug') && g.some((x) => arr(x.files).some((f) => files.includes(cleanPath(f)))));
     if (n < 0) n = out.push([]) - 1;
     out[n].push(i); at.set(i.id, n);
   }
@@ -122,6 +123,7 @@ export function storyGroups(list) {
 }
 
 const plannable = (i) => ['new', 'open'].includes(i.status) && i.type !== 'risk' && !i.story;
+const lastId = (t) => Math.max(0, ...[...arr(t?.batches), ...arr(t?.archive)].map((b) => num(b.id)));
 export function plan(team, { max = MAX_BATCH, lang, project, base } = {}) {
   const board = readBoard(team);
   if (!board.backlog) fail('no .team/backlog.json');
@@ -129,15 +131,14 @@ export function plan(team, { max = MAX_BATCH, lang, project, base } = {}) {
   if (errs.length) fail(`backlog.json is invalid, fix it first:\n- ${errs.slice(0, 10).join('\n- ')}`);
   const all = issuesOf(team);
   const old = loadTriage(team);
-  const kept = arr(old?.batches).filter((b) => ACTIVE.includes(b.run?.state)
-    || (b.run?.state === 'merged' && b.issues.some((id) => b.run.results?.[id]?.checked && all.has(id) && !ISSUE_CLOSED.includes(all.get(id).status)))); // the user has yet to close one
+  const kept = arr(old?.batches).filter((b) => ACTIVE.includes(b.run?.state));
   const taken = new Set(kept.flatMap((b) => b.issues));
   // Left unfinished by a merged batch: in a story already, still to be run.
   const resume = arr(old?.resume).filter((id) => all.has(id) && !ISSUE_CLOSED.includes(all.get(id).status));
   const open = [...all.values()].filter((i) => (plannable(i) || resume.includes(i.id)) && !taken.has(i.id));
   const unknown = open.flatMap((i) => arr(i.depends).filter((d) => !all.has(d)).map((d) => `${i.id} depends on ${d}, which is not on the board (counted as done)`));
-  let n = Math.max(0, ...arr(old?.batches).map((b) => num(b.id)));
-  if (!kept.length) n = 0;
+  let n = lastId(old);
+  if (!kept.length && !old?.archive) n = 0;
   const fresh = group(open, max).map((list) => ({ id: `B${++n}`, name: uniq(list.map((i) => i.area).filter(Boolean)).slice(0, 3).join(' + ') || 'GENERAL', issues: list.map((i) => i.id) }));
   // The user's queued runs carry over; a group that now holds an issue they did not ask for is asked again.
   const asked = new Set(arr(old?.batches).filter((b) => b.run?.state === 'queued').flatMap((b) => b.issues));
@@ -146,7 +147,7 @@ export function plan(team, { max = MAX_BATCH, lang, project, base } = {}) {
     if (n && n === b.issues.length) b.run = { state: 'queued' };
     else if (n) unknown.push(`${b.id} mixes queued issues with others, so it is not queued any more: ask the user to run it again`);
   }
-  const t = { v: 1, project: project || old?.project || basename(dirname(resolve(team))), lang: lang || old?.lang || 'en', base: base || git(team, ['branch', '--show-current']) || old?.base || null, ...(old?.page ? { page: old.page } : {}), ...(resume.length ? { resume } : {}), batches: [...kept, ...fresh] };
+  const t = { v: 1, project: project || old?.project || basename(dirname(resolve(team))), lang: lang || old?.lang || 'en', base: base || git(team, ['branch', '--show-current']) || old?.base || null, ...(old?.page ? { page: old.page } : {}), ...(resume.length ? { resume } : {}), ...(old?.archive ? { archive: old.archive } : {}), planned: new Date().toISOString(), batches: [...kept, ...fresh] };
   t.titles = Object.fromEntries(t.batches.flatMap((b) => b.issues).map((id) => [id, all.get(id)?.title || old?.titles?.[id] || id]));
   save(team, t);
   return { t, notes: unknown };
@@ -174,14 +175,16 @@ export function view(team, t = need(team)) {
   const row = (i, b) => {
     const r = b?.results?.[i.id];
     const st = !b ? (ISSUE_CLOSED.includes(i.status) ? 'done' : 'out')
-      : b.state === 'running' ? (r?.ok ? 'review' : 'running')
-        : ['review', 'failed'].includes(b.state) ? (r?.ok ? 'review' : r?.checked ? 'checked' : 'failed')
-          : isClosed(i.id) ? 'done' : b.state === 'done' && r?.checked ? 'checked' : b.state === 'blocked' ? 'blocked' : 'ready';
-    return { id: i.id, title: i.title, desc: i.desc, accept: i.accept, type: i.type, severity: i.severity, priority: i.priority, area: i.area, files: arr(i.files), depends: arr(i.depends), source: i.source, status: i.status, story: i.story, batch: b?.id || null, state: st, note: r?.note, live: r?.live, commits: r?.commits };
+      : DROP_AS.includes(i.status) ? 'done' // closed without a fix: nothing of it waits for a merge
+        : b.state === 'running' ? (r?.ok ? 'review' : 'running')
+        : ['review', 'failed'].includes(b.state) ? (r?.ok ? 'review' : 'failed')
+          : isClosed(i.id) ? 'done' : b.state === 'blocked' ? 'blocked' : 'ready';
+    return { id: i.id, title: i.title, desc: i.desc, accept: i.accept, needs: i.needs, type: i.type, severity: i.severity, priority: i.priority, area: i.area, files: arr(i.files), depends: arr(i.depends), source: i.source, status: i.status, story: i.story, batch: b?.id || null, state: st, note: r?.note, live: r?.live, commits: r?.commits };
   };
+  const put = new Set(arr(t.archive).flatMap((b) => b.issues)); // archived: off the board once closed
   const issues = [
     ...t.batches.flatMap((b) => b.issues.map((id) => row(all.get(id) || { id, title: t.titles?.[id] || id, status: 'fixed' }, byId.get(b.id)))),
-    ...[...all.values()].filter((i) => !batchOf.has(i.id)).sort(rank).map((i) => row(i, null)),
+    ...[...all.values()].filter((i) => !batchOf.has(i.id) && !(put.has(i.id) && ISSUE_CLOSED.includes(i.status))).sort(rank).map((i) => row(i, null)),
   ];
   return { project: t.project, lang: t.lang, base: t.base, updated: t.updated, batches: batches.map(({ results, ...b }) => b), issues };
 }
@@ -194,8 +197,8 @@ export function renderPage(team, t = need(team)) {
 }
 
 const TXT = {
-  vi: { open: 'issue đang mở', batches: 'batch', ready: 'Chạy được ngay', blocked: 'Bị chặn', running: 'Đang chạy', review: 'Chờ merge', failed: 'Có lỗi', done: 'Xong', file: 'chung file', res: 'Kết quả', passed: 'đạt', bad: 'chưa đạt', check: 'chờ bạn đóng', head: '| Batch | Trạng thái | Kết quả | Issue | Chờ |', out: 'Ngoài batch', queued: 'đã xếp hàng', more: 'khác', none: 'nhánh không có kết quả' },
-  en: { open: 'open issues', batches: 'batches', ready: 'Ready', blocked: 'Blocked', running: 'Running', review: 'To merge', failed: 'Failed', done: 'Done', file: 'same file', res: 'Results', passed: 'passed', bad: 'not passed', check: 'yours to close', head: '| Batch | State | Result | Issues | Waits for |', out: 'Not in a batch', queued: 'queued', more: 'more', none: 'no result on the branch' },
+  vi: { open: 'issue đang mở', batches: 'batch', ready: 'Chạy được ngay', blocked: 'Bị chặn', running: 'Đang chạy', review: 'Chờ merge', failed: 'Có lỗi', done: 'Xong', file: 'chung file', res: 'Kết quả', passed: 'đạt', bad: 'chưa đạt', head: '| Batch | Trạng thái | Kết quả | Issue | Chờ |', out: 'Ngoài batch', queued: 'đã xếp hàng', more: 'khác', none: 'nhánh không có kết quả' },
+  en: { open: 'open issues', batches: 'batches', ready: 'Ready', blocked: 'Blocked', running: 'Running', review: 'To merge', failed: 'Failed', done: 'Done', file: 'same file', res: 'Results', passed: 'passed', bad: 'not passed', head: '| Batch | State | Result | Issues | Waits for |', out: 'Not in a batch', queued: 'queued', more: 'more', none: 'no result on the branch' },
 };
 export function summary(team, t = need(team)) {
   const v = view(team, t);
@@ -214,7 +217,7 @@ export function summary(team, t = need(team)) {
   };
   L.push('', x.head, '|---|---|---|---|---|');
   for (const b of v.batches) L.push(`| ${b.id} ${cell(b.name)} | ${x[b.state]}${b.queued ? ` (${x.queued})` : ''} | ${tally(b)} | ${b.issues.join(' ')} | ${b.waits.map((w) => (w.batch ? `${w.id} (${w.batch}${w.file ? `, ${x.file}` : ''})` : w.id)).join(', ') || '–'} |`);
-  const word = { review: x.passed, failed: x.bad, checked: x.check };
+  const word = { review: x.passed, failed: x.bad };
   const told = v.issues.filter((i) => word[i.state]);
   if (told.length) L.push('', `${x.res}:`, ...told.map((i) => `- ${i.id} ${word[i.state]}${i.note ? `: ${cell(i.note)}` : ''}${i.commits ? ` (${i.commits.map((c) => c.h).join(', ')})` : ''}`));
   const out = open.filter((i) => !i.batch);
@@ -225,7 +228,7 @@ export function summary(team, t = need(team)) {
 // ---- edits ----
 const batch = (t, id) => t.batches.find((b) => b.id === id) || fail(`${id}: no such batch`);
 const idle = (b) => (ACTIVE.includes(b.run?.state) ? fail(`${b.id} is ${b.run.state}: not changed`) : b);
-const editIssue = (team, id, fn) => withLock(team, () => changeIssue(team, id, fn));
+export const editIssue = (team, id, fn) => withLock(team, () => changeIssue(team, id, fn));
 function changeIssue(team, id, fn) {
   const b = readBoard(team).backlog;
   const i = arr(b?.issues).find((x) => x.id === id) || fail(`${id} is not in backlog.json (an issue of a story is changed there)`);
@@ -241,7 +244,7 @@ function move(team, t, id, to) {
   const all = issuesOf(team);
   if (!all.has(id) || !plannable(all.get(id))) fail(`${id} is not an open backlog issue`);
   let dest;
-  if (to === 'new') { dest = { id: `B${Math.max(0, ...t.batches.map((b) => num(b.id))) + 1}`, name: all.get(id).area || 'GENERAL', issues: [] }; t.batches.push(dest); }
+  if (to === 'new') { dest = { id: `B${lastId(t) + 1}`, name: all.get(id).area || 'GENERAL', issues: [] }; t.batches.push(dest); }
   else dest = idle(batch(t, to));
   if (dest === from) return [`${id} is already in ${to}`];
   if (from) from.issues = from.issues.filter((x) => x !== id);
@@ -252,19 +255,37 @@ function move(team, t, id, to) {
   return [`${id} → ${dest.id}`, ...(clash.length ? [`warning: ${id} shares a file with ${clash.join(', ')} in another batch: do not run them at the same time`] : [])];
 }
 
+// Batches that are over leave the board; their IDs are not used again.
+function archive(team, t, ids) {
+  const v = view(team, t), open = new Set(v.issues.filter((i) => i.state !== 'done').map((i) => i.batch));
+  const over = v.batches.filter((b) => b.state === 'done' && !open.has(b.id)).map((b) => b.id);
+  for (const id of ids) { batch(t, id); if (!over.includes(id)) fail(`${id} is not over: not archived`); }
+  const go = ids.length ? ids : over;
+  if (!go.length) fail('no batch is over');
+  t.archive = [...arr(t.archive), ...t.batches.filter((b) => go.includes(b.id)).map((b) => ({ id: b.id, name: b.name, issues: b.issues, session: b.run?.session, branch: b.run?.branch, at: new Date().toISOString() }))];
+  t.batches = t.batches.filter((b) => !go.includes(b.id));
+  return [`archived ${go.join(' ')}`];
+}
+
 // ---- running ----
 const slug = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24).replace(/-+$/, '');
+// What must be up before these issues can be worked on (an app running, a sign-in, a device), from triage.
+export function needsOf(team, b, ids = b.issues) {
+  const all = issuesOf(team);
+  return ids.map((id) => all.get(id)).filter((i) => i?.needs && !ISSUE_CLOSED.includes(i.status));
+}
 export function brief(team, t, b) {
   const all = issuesOf(team);
   const main = realpathSync(team);
   // Passed on the branch = still open here until the merge: a retry leaves it out.
   const past = b.run?.results || {};
-  const ids = b.issues.filter((id) => all.has(id) && !ISSUE_CLOSED.includes(all.get(id).status) && !past[id]?.ok && !past[id]?.checked);
+  const ids = b.issues.filter((id) => all.has(id) && !ISSUE_CLOSED.includes(all.get(id).status) && !past[id]?.ok);
   // A retry: with a tracked .team/ only the batch's branch, or its worktree, has the stories it opened.
   const begun = b.run?.branch ? branchStories(team, t, b) : new Map();
   const groups = storyGroups(ids.map((id) => ({ ...all.get(id), story: begun.get(id)?.key || all.get(id).story })));
   const sub = git(team, ['rev-parse', '--show-prefix']);
   const again = b.run?.session && retryable(b.run);
+  const checks = groups.flat().filter((i) => i.type === 'check'), needs = needsOf(team, b, ids);
   return {
     batch: b.id, ...(again ? { send_to: b.run.session } : {}), title: `${b.id} · ${b.name}`.slice(0, 59), name: `batch-${b.id.toLowerCase()}`, branch_name: `batch-${b.id.toLowerCase()}-${slug(b.name)}`.replace(/-+$/, ''), source_branch: t.base, use_worktree: true,
     prompt: [`/technical-team:run batch ${b.id} · ${b.name}: ${groups.map((g) => g.map((i) => i.id).join(' + ')).join(', ')}`, '',
@@ -272,12 +293,14 @@ export function brief(team, t, b) {
       `In this order: ${groups.map((g) => g.map((i) => `${i.id} ${i.type} (${i.title})`).join(' + ')).join(' · ')}. Details in \`.team/backlog.json\`.`,
       ...(groups.some((g) => g.length > 1) ? ['Joined by `+` = they change the same file: one story, one ticket, one round of gates (`from-issue` with all of them).'] : []),
       ...(groups.some((g) => g[0].story) ? [`Already in a story, left unfinished by an earlier run: ${groups.filter((g) => g[0].story).map((g) => `${g.map((i) => i.id).join(' + ')} → \`.team/stories/${g[0].story}.json\``).join(', ')}. Resume that story from its \`step\` and \`next\`; no \`from-issue\`, no new story.`] : []),
-      'Open every other story with `team-state.mjs from-issue` before any other agent: only an issue in a story is closed by the gates.',
+      ...(needs.length ? [`Before any other work, look whether what they need is there (${needs.map((x) => `${x.id}: ${x.needs}`).join('; ')}). This worktree has no git-ignored files (\`.env\`, builds): an app that needs them runs from \`${dirname(main)}\`, never copy a secret here. That folder has the code without your change: a check can use it, a fix cannot be proved there, so ask the user how to run this branch, or report that part as not run. Something is missing → do the issues that do not need it, then ask the user once for all of it.`] : []),
+      ...(checks.length ? [`${checks.map((i) => i.id).join(', ')}: a check, nothing to build → no story, no commit: brief qa in \`QA mode: check\` and report its result. \`checked\` closes it: only when all of its \`accept\` was exercised, whatever came out; a defect it shows is a \`NEW bug\` line. The main point not reached → \`failed — not run: <what, why>\`. A smaller part not reached → \`checked\`, plus \`NEW check <file> — <what is not checked and what it needs>\`.`] : []),
+      ...(checks.length < ids.length ? ['Open every other story with `team-state.mjs from-issue` before any other agent: only an issue in a story is closed by the gates.'] : []),
       'One story failing never stops the next. Commit on this branch after each story, the ID of every issue it fixes in the subject (the user\'s go on the batch covers it): its code, and its `.team/stories/<KEY>.json` when `.team/` is tracked; never `backlog.json`, `TASKS.md`, `ISSUES.md` or a `.team` link. A doc that describes what you changed and is now wrong belongs to the change. No push, no merge.',
-      'End your turn only when there is nothing left to do but wait: each end wakes the session that started you.',
+      'End your turn only when there is nothing left to do but wait: each end wakes the session that started you. Where the agent tool can run in the foreground, use that, so the turn waits for the agents.',
       'A question for the user: ask it here, once; do not send it to the session that started you.',
       `\`pull\` warns about the base branch → fix that before any work: \`git switch -c <branch> ${t.base}\` when this session has not committed here yet, else stop and say so. Commits of your own from an earlier run of this batch are expected: carry on.`,
-      `Only when every story is through, end with a message that has the line \`BATCH ${b.id} DONE <branch> <last commit>\` on its own (a turn that ends earlier, e.g. waiting for an agent, never has that line). Then one line per issue, \`I<n> fixed | checked | failed — <the check you ran and its result, or the reason; ≤25 words>\`. Then what you noticed outside these issues, one line each, \`NEW <bug|debt|enhancement> <file:line> — <what goes wrong; seen or inferred>\`; not in the backlog.`].join('\n'),
+      `Only when every story is through, end with a message that has the line \`BATCH ${b.id} DONE <branch> <last commit>\` on its own (a turn that ends earlier, e.g. waiting for an agent, never has that line). Then one line per issue, \`I<n> fixed | checked (a check only) | failed — <the check you ran and its result, or the reason; ≤25 words>\`. Then what you noticed outside these issues, one line each, \`NEW <bug|debt|enhancement|check> <file:line> — <what goes wrong; seen or inferred>\`; not in the backlog.`].join('\n'),
     background: `Batch ${b.id} of the ${t.project} triage. Other batches run in parallel in their own worktrees and touch other files; stay inside the files these issues need. The session that started you merges and updates the board.`,
   };
 }
@@ -287,7 +310,7 @@ function start(team, t, ids) {
   const briefs = [], lines = [];
   for (const x of list) {
     const b = batch(t, x.id);
-    if (x.state === 'ready' || retryable(b.run)) briefs.push(brief(team, t, b));
+    if (x.state === 'ready' || retryable(b.run)) { briefs.push(brief(team, t, b)); for (const i of needsOf(team, b)) lines.push(`${b.id} needs first (${i.id}): ${i.needs}`); }
     else if (x.state === 'blocked') { b.run = { state: 'queued' }; lines.push(`${b.id} queued: waits for ${x.waits.map((w) => w.id).join(', ')}`); }
     else lines.push(`${b.id} is ${x.state}: not started`);
   }
@@ -319,7 +342,7 @@ function storiesOn(team, t, b) {
   return home;
 }
 // The .team/ of the worktree where the batch's session works.
-function worktreeTeam(team, branch) {
+export function worktreeTeam(team, branch) {
   const w = (git(team, ['worktree', 'list', '--porcelain']) || '').split('\n\n').find((x) => x.split('\n').includes(`branch refs/heads/${branch}`));
   return w ? join(w.split('\n')[0].slice(9), git(team, ['rev-parse', '--show-prefix']) || '', basename(resolve(team))) : null;
 }
@@ -331,25 +354,25 @@ function branchStories(team, t, b) {
 }
 // Each issue's result. `live` = the batch still runs: what is committed counts as passed, the rest shows where it is.
 function readResults(team, t, b, notes, live) {
+  // A check has no gate to close it: `checked: …`, all it asks for was looked at, does.
+  for (const [i, x] of issuesOf(team)) if (!live && b.issues.includes(i) && x.type === 'check' && !x.story && !ISSUE_CLOSED.includes(x.status) && /^checked\b/i.test(notes[i] || '')) editIssue(team, i, (y) => { y.status = 'verified'; y.closed = today(); });
   const all = issuesOf(team), home = storiesOn(team, t, b), { by, stat } = gitWork(team, t, b, home);
   const own = live && b.run.branch ? worktreeTeam(team, b.run.branch) : null;
   const working = own ? new Map(readBoard(own).stories.flatMap((s) => arr(s.data?.issues).map((i) => [i.id, s.data]))) : new Map();
   const out = {};
   for (const i of b.issues) {
     const s = home.get(i);
-    // Closed here by the user: the branch does not know it yet.
+    // Closed here without a fix: the branch does not know it.
     const x = DROP_AS.includes(all.get(i)?.status) ? all.get(i) : arr(s?.issues).find((y) => y.id === i) || all.get(i);
     const ok = !!x && ISSUE_CLOSED.includes(x.status), now = working.get(i);
-    // `checked: …` = a check that needed no code change; the user closes it.
     const was = b.run.results?.[i];
-    const checked = !ok && (notes[i] ? /^checked\b/i.test(notes[i]) : !!was?.checked);
     const said = (notes[i] || '').replace(/^(checked|fixed|failed)\s*[:—–-]\s*/i, '');
-    const note = said || (ok ? (DROP_AS.includes(x.status) ? x.status : was?.ok ? was.note : '') : checked ? was?.note : live ? now?.next : s ? `story ${s.status}${s.next ? `: ${s.next}` : ''}` : (TXT[t.lang] || TXT.en).none);
-    out[i] = { ok, ...(checked ? { checked } : {}), ...(live && !ok ? { live: now ? storyStatus(now) : 'todo' } : {}), ...(note ? { note: note.slice(0, 300) } : {}), ...(by[i] ? { commits: by[i] } : {}) };
+    const note = said || (ok ? (was?.ok && was.note) || (DROP_AS.includes(x.status) ? x.status : '') : live ? now?.next : s ? `story ${s.status}${s.next ? `: ${s.next}` : ''}` : (TXT[t.lang] || TXT.en).none);
+    out[i] = { ok, ...(live && !ok ? { live: now ? storyStatus(now) : 'todo' } : {}), ...(note ? { note: note.slice(0, 300) } : {}), ...(by[i] ? { commits: by[i] } : {}) };
   }
   b.run.results = out;
   if (stat) b.run.stat = stat;
-  return Object.entries(out).map(([i, r]) => `${i} ${r.ok ? 'ok' : r.checked ? 'for the user to close' : r.live || 'open'}${r.note ? ` — ${r.note}` : ''}${r.commits ? ` (${r.commits.map((c) => c.h).join(' ')})` : ''}`);
+  return Object.entries(out).map(([i, r]) => `${i} ${r.ok ? 'ok' : r.live || 'open'}${r.note ? ` — ${r.note}` : ''}${r.commits ? ` (${r.commits.map((c) => c.h).join(' ')})` : ''}`);
 }
 function collect(team, t, id, branch, notes, live = false) {
   const b = batch(t, id);
@@ -359,16 +382,23 @@ function collect(team, t, id, branch, notes, live = false) {
   const lines = readResults(team, t, b, notes, live);
   const got = Object.values(b.run.results), good = got.filter((r) => r.ok).length;
   if (live) return [`${id} running: ${good}/${b.issues.length} closed`, ...lines];
-  Object.assign(b.run, { state: got.some((r) => r.ok || r.checked) ? 'review' : 'failed', ended: new Date().toISOString() });
+  Object.assign(b.run, { state: got.some((r) => r.ok) ? 'review' : 'failed', ended: new Date().toISOString() });
   if (b.run.branch && t.base) {
     const n = b.run.stat?.commits;
     lines.push(n == null ? `warning: branch ${b.run.branch} not found` : `${n} commit(s) on ${b.run.branch}`);
-    if (n === 0 && good) lines.push('warning: issues are closed but the branch has no commit');
     const home = storiesOn(team, t, b), board = issuesOf(team);
+    if (n === 0 && b.issues.some((i) => b.run.results[i].ok && !DROP_AS.includes(board.get(i)?.status))) lines.push('warning: issues are closed but the branch has no commit');
     const loose = b.issues.filter((i) => b.run.results[i].commits && !b.run.results[i].ok && !home.has(i) && !board.get(i)?.story);
     if (loose.length) lines.push(`warning: ${loose.join(' ')} has commits but is in no story, so no gate closed it: ask that session to run it as \`from-issue\` before you merge`);
   }
+  if (settle(team, b)) return [`${id} done: nothing to merge`, ...lines];
   return [`${id} ${b.run.state}: ${good}/${b.issues.length} closed`, ...lines];
+}
+// Only checks, no commit: there is nothing to merge, so the batch is over.
+function settle(team, b) {
+  const all = issuesOf(team), over = (i) => !all.has(i) || DROP_AS.includes(all.get(i).status);
+  if (['review', 'failed'].includes(b.run?.state) && b.run.stat?.commits === 0 && b.issues.every(over)) { b.run.state = 'merged'; return true; }
+  return false;
 }
 // An issue that now has its story (merged from a batch's branch) leaves the backlog.
 const sync = (team) => withLock(team, () => dropMoved(team));
@@ -424,10 +454,10 @@ function merged(team, t, id, squashed) {
   b.run.state = 'merged';
   // What did not pass goes on in a batch of its own: this one is done, and an issue already in a story is not in the backlog any more.
   const all = issuesOf(team);
-  const left = b.issues.filter((i) => all.has(i) && !ISSUE_CLOSED.includes(all.get(i).status) && !b.run.results?.[i]?.checked);
+  const left = b.issues.filter((i) => all.has(i) && !ISSUE_CLOSED.includes(all.get(i).status));
   let rest;
   if (left.length) {
-    rest = { id: `B${Math.max(...t.batches.map((x) => num(x.id))) + 1}`, name: b.name, issues: left };
+    rest = { id: `B${lastId(t) + 1}`, name: b.name, issues: left };
     b.issues = b.issues.filter((i) => !left.includes(i));
     for (const i of left) delete b.run.results?.[i];
     t.batches.push(rest);
@@ -436,8 +466,6 @@ function merged(team, t, id, squashed) {
   const v = view(team, t);
   const out = [`${id} merged${gone.length ? `; off the backlog: ${gone.join(' ')}` : ''}`];
   if (rest) out.push(`not passed: ${left.join(' ')} → ${rest.id}, a new batch (\`run ${rest.id}\`)`);
-  const mine = b.issues.filter((i) => b.run.results?.[i]?.checked && all.has(i) && !ISSUE_CLOSED.includes(all.get(i).status));
-  if (mine.length) out.push(`for the user to close: ${mine.join(' ')}`);
   const next = v.batches.filter((x) => x.state === 'ready' && !before.has(x.id) && x.id !== rest?.id);
   if (next.length) out.push(`now ready: ${next.map((x) => `${x.id}${x.queued ? ' (queued by the user: run it now)' : ''}`).join(', ')}`);
   return out;
@@ -512,26 +540,26 @@ export function exec(team, argv, part = false) {
     if (!DROP_AS.includes(pos[1])) fail(`close <I> <${DROP_AS.join('|')}>`);
     const b = t.batches.find((x) => x.issues.includes(pos[0]));
     if (b?.run?.state === 'running') fail(`${b.id} is running: not changed`);
-    // In a story, only what its batch reported `checked` is closed from here; the rest is that story's work.
-    if (issuesOf(team).get(pos[0])?.story && b?.run?.results?.[pos[0]]?.checked) withLock(team, () => dropIssue(team, pos[0], pos[1]));
-    else editIssue(team, pos[0], (i) => { i.status = pos[1]; i.closed = today(); });
-    if (b?.run?.results?.[pos[0]]) b.run.results[pos[0]] = { ok: true, note: pos[1] };
+    editIssue(team, pos[0], (i) => { i.status = pos[1]; i.closed = today(); });
+    if (b?.run?.results?.[pos[0]]) b.run.results[pos[0]] = { ok: true, note: (pos[1] === 'verified' && b.run.results[pos[0]].note) || pos[1] }; // what was checked stays readable
+    if (b) settle(team, b);
     out = [`${pos[0]} ${pos[1]}`];
   }
+  else if (cmd === 'archive') out = archive(team, t, pos);
   else if (cmd === 'reset') out = reset(team, t, pos[0], opt.discard);
   else if (cmd === 'run') out = start(team, t, pos.length ? pos : fail('run <B…|all>'));
   else if (cmd === 'running') {
     const b = batch(t, pos[0]);
     if (ACTIVE.includes(b.run?.state) && !retryable(b.run)) fail(`${b.id} is already ${b.run.state}`);
     b.run = { state: 'running', session: opt.session || fail('--session <id>'), ...(opt.branch || b.run?.branch ? { branch: opt.branch || b.run.branch } : {}), started: new Date().toISOString(),
-      // a retry keeps what already passed or waits for the user to close
-      ...(b.run?.results ? { results: Object.fromEntries(Object.entries(b.run.results).filter(([, r]) => r.ok || r.checked)) } : {}) };
+      // a retry keeps what already passed
+      ...(b.run?.results ? { results: Object.fromEntries(Object.entries(b.run.results).filter(([, r]) => r.ok)) } : {}) };
     out = [`${b.id} running in ${opt.session}`];
   }
   else if (cmd === 'collect') out = collect(team, t, pos[0], opt.branch, opt.note);
   else if (cmd === 'progress') out = collect(team, t, pos[0], opt.branch, opt.note, true);
   else if (cmd === 'merged') out = merged(team, t, pos[0], opt.squashed);
-  else fail(`unknown command ${cmd || ''}: plan summary render name move priority close run running progress collect merged reset apply published pull`);
+  else fail(`unknown command ${cmd || ''}: plan summary render name move priority close run running progress collect merged archive reset apply published pull`);
   save(team, part ? t : prune(t));
   return out;
 }

@@ -44,6 +44,7 @@ The orchestrator picks the command from the request; `/technical-team:<command>`
 | review / check this diff / audit security | `review` | code-reviewer ∥ security (∥ dba); no code changes |
 | add tests / is this covered | `test` | qa writes the missing tests for the story's ACs |
 | sort / rank issues, or several bugs or issues at once | `triage [list · run <B…> · merged <B>]` | qa assesses the issues → ba ∥ architect (∥ security) advise → pm sets priority → a script groups them into parallel batches and renders the board (skill `triage-board`); no story; each batch you start runs in its own session |
+| one page to see and steer everything (issues, batches, stories, documents, approvals) | `control [status · log]` | a script writes the project's own page, published as its artifact (skill `control-center`); no story, no specialist |
 | standup / status / progress / sprint / risks / plan a sprint | `standup [close · plan [<weeks>] [<goal or epic>]]` | `team-state.mjs report` (code); pm only on its signals (blocked, stalled, sprint ended, risks); `close` = pm's sprint review → `close-sprint`; `plan` runs the plan skill's sprint steps (ba → architect → pm → your OK); no story unless a new epic |
 | how has the team done / retro / what should the team change | `retrospect [days]` | retrospector audits the team (skill `retrospect`) and proposes plugin changes; no story |
 | CI/CD, Docker, deploy, infrastructure | `infra` | devops proposal → your OK → the flow with devops as builder |
@@ -74,7 +75,7 @@ contract ──▶ [ba? designer? architect (+ your OK)? pm?] ──▶ develope
 ### Running a pipeline
 
 - **Who runs it** — the session running a command is the orchestrator: follow `${CLAUDE_PLUGIN_ROOT}/agents/team-orchestrator.md` §3–§6, Read it if you are not already the orchestrator. `triage`, `standup`, `release` and `retrospect` open no story (a new epic in `standup plan` opens its story as `feature`): only its Rules and §4 apply.
-- **Issue ID** — a request that is `I<n>` → that issue is the request: in `backlog.json` → `team-state.mjs from-issue I<n> .team` makes story `I<n>`; several IDs (they change the same file) → `from-issue I<a> I<b> …`: one story and one ticket, closed together; already the issues of one open story → resume it; in another open story → add a ticket there and set the issue's `ticket`. The spawn moves it `in-progress`.
+- **Issue ID** — a request that is `I<n>` → that issue is the request: in `backlog.json` → `team-state.mjs from-issue I<n> .team` makes story `I<n>`; several IDs (they change the same file) → `from-issue I<a> I<b> …`: one story and one ticket, closed together; already the issues of one open story → resume it; in another open story → add a ticket there and set the issue's `ticket`. The spawn moves it `in-progress`. Type `check` (a live check, an audit) → no story, ticket or gate: qa in `QA mode: check`, its result to the user, who closes it (`verified`); a defect it shows is a new issue.
 - **QA scope** — a fix gets a smoke of the screen or function it names; a feature or a `new` milestone gets one E2E run of its flows; never more. qa runs only when it is a gate.
 - **Board** — every code change has a story and a ticket. Statuses are the hooks' (`references/workspace.md` § Statuses): put `Story: <KEY>` in every brief and `Ticket: <KEY>-T<n>` in a builder's; never write a status, verdict or `closed`; no pm spawn for status.
 - **Task list** — before the first spawn, put the command's steps on the session's task list (orchestrator §3 *Task list*). No task tool → carry on: the story is the truth.
@@ -88,7 +89,7 @@ Every agent starts cold and sees only the brief. A brief says WHAT this step nee
 
 ```
 Story: <KEY> · Slug: <slug> · Step: <n — name> · Ticket: <<KEY>-T<n>, a builder's only> · Language: <the user's>
-Goal: <what this step must produce; a qa step starts with its mode: QA mode: smoke | feature | retest | test | import | triage>
+Goal: <what this step must produce; a qa step starts with its mode: QA mode: smoke | feature | retest | test | check | import | triage>
 Reply: end with the §5 `### Handoff`
 Read: <files it would not find itself: the story's specs, a handoff's file, the code paths in scope>
 Write: <only when not the agent's default Writes; the issues the step adds>

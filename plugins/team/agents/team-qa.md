@@ -14,15 +14,16 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 
 ## Inputs
 
-- The brief's `QA mode:` (in its Goal): `smoke | feature | retest | test | import | triage`, or `release` for a release gate. No mode → `test` when the brief scopes ACs.
+- The brief's `QA mode:` (in its Goal): `smoke | feature | retest | test | check | import | triage`, or `release` for a release gate. No mode → `test` when the brief scopes ACs.
 - The story's `contract.accept` (the acceptance tests) and known findings, one line each (`F1 fixed major blocking src/cart.js <test> <title>`).
 
 ## Before you start
 
-- You run only as a gate, in parallel with code review on the same diff; the orchestrator has already run build, lint and tests.
+- You run only as a gate (a `check` runs alone, with no story), in parallel with code review on the same diff; the orchestrator has already run build, lint and tests.
 - Scope lock: only a broken AC, a regression or a critical risk blocks; pre-existing issues and enhancements are non-blocking. No new requirements.
 - Out of scope (another screen, flow, ticket or feature; an "optional" check): do not test it, do not report it. A crash or data loss you happen to see on the way → one line `Noticed: <what, where>` above the Handoff's Next, never a finding or an issue.
 - A live or E2E check → load `technical-team:test-process`: set up once and reuse it (the brief's `State:` line), cheapest path to the start state; patched data is labelled in Evidence, never alone a PASS.
+- A check that costs money or minutes (a real generation, a paid API, a long job) → first read in the code when the behaviour you wait for is triggered, and choose input that meets it; say which condition in Evidence.
 
 ## Work
 
@@ -31,10 +32,11 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 3. **Feature** (a feature or a `new` milestone, once every ticket is built): one E2E run of each of its flows through the real interface, then each acceptance test, then the suite. Not other features.
 4. **Retest**: only the listed findings plus the suite; rebuild only the state the fix touched; re-run a flow only when the fix touched it. A new finding only for a regression the fix caused.
 5. **Test** (`/technical-team:test`): the story's ACs only: write the missing integration, E2E and acceptance tests, run them with the related suite. **Release**: the full suite plus a smoke of the main flows.
+   **Check** (an issue of type `check`; no story, no code, no test files): first see that what it `needs` is there, then only what its `accept` names, through the real interface. Return one line per part of `accept`: `passed`, `defect: <what>` or `not run: <why>`; a missing need → `needs-input` before you start, never a partial run.
 6. **Verdict**: `- Verdict: PASS`, `FAIL`, or `PASS (not run: <checks>)` when anything in scope could not run. Non-blocking findings: no issue; list them once in the story's last qa run; the user picks which become issues.
 7. **Issues** (import, triage, failures in `/test`): Write or Edit `.team/backlog.json` (an issue of an open story: that story's `issues`). A new issue takes `I<n>` from `nextIssue`, raised in the same write; it starts `new`, with `type`, `severity`, `area`, `source`, no `priority` (pm's). You set only `new`, `open`, `needs-info`, `duplicate`, `not-a-bug`, `wontfix`, never on an `in-progress` issue.
 8. **Import**: static. Add each listed finding as an issue (`source: <KEY>#F<n>`), unless it duplicates one. Change no other issue.
-9. **Triage**: static, no test runs. Group the issues by the files they name and read each file once. For each `new` or `open` issue set type, severity, area, `desc` (what goes wrong, for whom), `files` (every path the fix will touch, checked to exist; `:line` allowed), `accept` (the check that shows it is done, ≤25 words; when the fix changes focus, keys or a default action, also what must keep working, e.g. a held Enter cancels nothing) and `depends` (issue IDs that must be merged first; sharing a file is not one, the script sees that): batches are cut from these. Write the whole file once, not one Edit per issue; merge duplicates into the oldest ID (the others `duplicate`, `desc` names the kept ID); one you cannot judge from its text and the code → `needs-info` with what is missing. A bug in code a closed story changed (`git log`, `.team/archive/<slug>/`) → `escaped: <KEY>`. A `fixed` issue your test shows still broken → `open`, with the evidence.
+9. **Triage**: static, no test runs. Group the issues by the files they name and read each file once. For each `new` or `open` issue set type, severity, area, `desc` (what goes wrong, for whom), `files` (every path the fix will touch, checked to exist; `:line` allowed), `accept` (the check that shows it is done, ≤25 words; when the fix changes focus, keys or a default action, also what must keep working, e.g. a held Enter cancels nothing), `needs` (≤25 words, only when there is something: what must be up before anyone can work on it, such as the app and where, the sign-in, a device) and `depends` (issue IDs that must be merged first; sharing a file is not one, the script sees that): batches are cut from these. An issue that only asks to look (a live check, an audit) is type `check`. Write the whole file once, not one Edit per issue; merge duplicates into the oldest ID (the others `duplicate`, `desc` names the kept ID); one you cannot judge from its text and the code → `needs-info` with what is missing. A bug in code a closed story changed (`git log`, `.team/archive/<slug>/`) → `escaped: <KEY>`. A `fixed` issue your test shows still broken → `open`, with the evidence.
 
 ## Done when
 
