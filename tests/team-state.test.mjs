@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawn, execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import * as ts from '../plugins/team/tools/team-state.mjs';
 
 const made = [];
@@ -37,6 +39,10 @@ test('schema: a minimal story and backlog are valid; ids, owners, limits and blo
   assert.match(errs({ gates: ['writer'] }), /gates/);
   assert.match(errs({ issues: [{ id: 'X1', title: 't', type: 'bug', status: 'open' }] }), /id: I<n>/);
   assert.match(ts.validateBacklog({ ...ts.emptyBacklog(), sprint: { current: { id: 'sprint-1' } } }).join('\n'), /sprint\.current/);
+  const iss = (o) => ts.validateIssue({ id: 'I1', title: 't', type: 'bug', status: 'open', ...o }).join();
+  assert.equal(iss({ files: ['src/a.js:3'], depends: ['I2'], accept: 'the total is right' }), '');
+  assert.match(iss({ files: 'src/a.js' }), /files: a list of paths/);
+  assert.match(iss({ depends: ['I1'] }), /depends: a list of other issue IDs/);
 });
 
 test('story status is derived from its tickets', () => {
@@ -169,6 +175,40 @@ test('from-issue makes a one-ticket story; close-sprint archives done work (or d
   assert.ok(!fs.existsSync(path.join(team, 'archive', 'S2.jsonl')), '--delete writes no archive');
 });
 
+test('from-issue with several issues: one story, one ticket, closed together; all or nothing', () => {
+  const team = tmpTeam({ v: 2, nextIssue: 9, sprint: { current: null, next: null }, issues: [
+    { id: 'I3', title: 'A title that is exactly eight words long', type: 'bug', status: 'open', area: 'CART', files: ['src/a.js:3'] },
+    { id: 'I5', title: 'Other', type: 'bug', status: 'open', files: ['src/a.js:9-12', 'src/b.js'] },
+    { id: 'I6', title: 'Dup', type: 'bug', status: 'duplicate' }] });
+  assert.throws(() => ts.fromIssue(team, ['I3', 'I9']), /I9 is not in/);
+  assert.throws(() => ts.fromIssue(team, ['I3', 'I6']), /I6 is duplicate/);
+  assert.ok(!fs.existsSync(ts.storyPath(team, 'I3')), 'nothing written');
+  const s = ts.fromIssue(team, ['I3', 'I5']);
+  assert.deepEqual([s.key, s.tickets.length, s.tickets[0].files, s.issues.map((i) => i.ticket)], ['I3', 1, ['src/a.js', 'src/b.js'], ['I3-T1', 'I3-T1']]);
+  assert.deepEqual(ts.validateStory(s, ts.storyPath(team, 'I3')), []);
+  ts.onSpawn(team, { agent: 'technical-team:team-developer', ticket: 'I3-T1' });
+  assert.deepEqual(load(team, 'I3').issues.map((i) => i.status), ['in-progress', 'in-progress']);
+});
+
+test('from-issue in parallel sessions on one shared .team/: no removal is lost', async () => {
+  const n = 8, team = tmpTeam({ v: 2, nextIssue: 99, sprint: { current: null, next: null }, issues: Array.from({ length: n }, (_, k) => ({ id: `I${k + 1}`, title: 'x', type: 'bug', status: 'open' })) });
+  const cli = fileURLToPath(new URL('../plugins/team/tools/team-state.mjs', import.meta.url));
+  const codes = await Promise.all(Array.from({ length: n }, (_, k) => new Promise((ok) => spawn(process.execPath, [cli, 'from-issue', `I${k + 1}`, team]).on('close', ok))));
+  assert.deepEqual(codes, Array(n).fill(0));
+  const b = ts.readBoard(team);
+  assert.deepEqual([b.backlog.issues.length, b.stories.length], [0, n]);
+  assert.deepEqual(fs.readdirSync(team).filter((f) => /lock|tmp/.test(f)), []);
+  fs.mkdirSync(path.join(team, '.lock'));
+  assert.throws(() => ts.withLock(team, () => 1, { wait: 50 }), /another session is writing/);
+  assert.equal(ts.withLock(team, () => 1, { stale: -1 }), 1, 'a dead session does not hold the lock');
+});
+
+test('today is the local date', () => {
+  const src = `import { today } from ${JSON.stringify(new URL('../plugins/team/tools/team-state.mjs', import.meta.url).href)}; console.log(today(Date.parse('2026-12-23T18:30:00Z')))`;
+  const day = (TZ) => execFileSync(process.execPath, ['--input-type=module', '-e', src], { env: { ...process.env, TZ }, encoding: 'utf8' }).trim();
+  assert.deepEqual([day('Asia/Ho_Chi_Minh'), day('UTC')], ['2026-12-24', '2026-12-23']);
+});
+
 test('report and stalled: done / doing / blocked, sprint progress and signals', () => {
   const team = tmpTeam({ v: 2, nextIssue: 3, sprint: { current: { id: 'S1', end: '2026-12-01' }, next: null }, issues: [{ id: 'I2', title: 'Payment provider may change', type: 'risk', status: 'open' }] });
   ts.writeStory(team, story({ tickets: [tk({ status: 'doing', sprint: 'S1' }), tk({ id: 'CART-T2', status: 'blocked', sprint: 'S1' }), tk({ id: 'CART-T3', status: 'done', sprint: 'S1' })] }));
@@ -203,10 +243,10 @@ test('triggers: each gate and agent fires on its paths and not on look-alikes, t
   const t = (f, o) => ts.triggersFrom([f], {}, o);
   const fire = { 'src/auth/login.ts': 'security', 'api/payments/refund.js': 'security', '.env.example': 'security', 'server/upload.ts': 'security',
     'prisma/schema.prisma': 'dba', 'db/migrations/0003_add_tax.sql': 'dba', 'src/models/order.py': 'dba',
-    'src/screens/Cart.tsx': 'qa', 'app/api/route.ts': 'qa', 'lib/navigation/router.dart': 'qa',
+    'src/screens/Cart.tsx': 'qa', 'app/api/route.ts': 'qa', 'lib/navigation/router.dart': 'qa', 'src/features/generator/SessionPage.tsx': 'qa', 'src/features/x/ResultView.tsx': 'qa', 'lib/cart/cart_screen.dart': 'qa',
     'Dockerfile': 'devops', '.github/workflows/ci.yml': 'devops', 'src/routes/users.ts': 'writer', 'package.json': 'writer' };
   for (const [f, a] of Object.entries(fire)) { const r = t(f); assert.ok(r.gates.includes(a) || r.suggest.includes(a), `${f} → ${a}`); }
-  for (const f of ['src/author.ts', 'src/cart.js', 'src/components/Button.tsx', 'test/auth.test.js', 'src/auth/login.test.ts', 'docs/auth.md', '.team/stories/AUTH.json', 'README.md']) {
+  for (const f of ['src/author.ts', 'src/cart.js', 'src/components/Button.tsx', 'src/components/Preview.tsx', 'src/pageSize.ts', 'test/auth.test.js', 'src/auth/login.test.ts', 'docs/auth.md', '.team/stories/AUTH.json', 'README.md']) {
     assert.deepEqual(t(f), { gates: ['code-reviewer'], suggest: [], why: {} }, `${f} calls nothing`);
   }
   assert.deepEqual(t('src/screens/Cart.tsx', { newFiles: new Set() }).suggest, [], 'designer only for a new screen');

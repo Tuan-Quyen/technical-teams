@@ -2,6 +2,29 @@
 
 Format: each release lists **Breaking**, **Deprecated**, **Removed**, **Migration** when they apply. Public names and paths are pinned in `tests/contract.json`.
 
+## 0.47.0 — 2026-12-24 (triage groups batches, renders its own board, runs a batch per session)
+
+From a PromptStore triage (84 issues): qa cost ~345k tokens and pm ~137k (one Edit per issue), then the session wrote a 28 KB board page by hand, copied the issues into its database twice, and filled descriptions, files and acceptance in a second pass. It batched 24 of 55 open issues.
+
+### Added
+
+- **Skill `triage-board`** with `scripts/triage-board.mjs` (no dependency) and one page template. `plan` groups every open issue: a shared file keeps issues in one batch, then by area (up to 6), batches that wait on each other are merged. Every command re-renders `.team/triage/index.html` and prints a markdown summary; no agent writes HTML.
+- **The page** opens on a Kanban board: a column per state (waiting, ready, running, to merge, done), a group per batch, a card per issue. Drag a ready batch to Running to start it, a passed one to Done to merge it (both ask first), an issue to another batch to move it. A second tab draws the batches as a git graph, where a blocked batch hangs by a line from the issue it waits for; a third is the list. One sentence on top says what needs you and what can start. A batch with failed issues offers the retry first and says what a merge would bring in. A side pane holds an issue's result, acceptance, description, files and dependencies in both directions; multi-select, shortcuts and search. Priority, batch and close edits are staged in place and sent once.
+- **Status and results**: every batch and issue shows its status in words; a batch has a report (passed / failed, time, commits, files and lines changed, branch, session), an issue its evidence and commits. `collect` takes commits and diff size from git; `progress` shows the same while a batch runs.
+- **`triage run <B…|all>`**: one session, worktree and branch per batch, started with `/technical-team:run batch B<n>: …`; blocked batches queue. `collect` reads each issue's result from the stories on the branch; `merged <B>` syncs the backlog and unblocks the next batches; a retry sends only the open issues.
+- From the first batch run on PromptStore (5 issues, about 16 minutes, on that project's own page): a batch is over only at `BATCH <B> DONE` (a session's turn ends several times while its agents work); a request from the page starts as a session card the user presses; `pull` warns when the worktree is not cut from the board's base; `collect` warns about an issue with commits but in no story; findings outside the batch come back as `NEW …` lines to import.
+- The qa gate (and the designer suggestion) also fires on a screen named by its file: `SessionPage.tsx`, `ResultView.tsx`, `cart_screen.dart`. Before, only folders counted (`screens/`, `pages/`…), so a batch that changed focus and warnings under `src/features/` ran without qa.
+- A defect the diff causes that the reviewer only infers from the code is tried by qa before the story closes (on PromptStore a second Enter cancelled the run just started; it had passed as a remark). Checks run one after the other, not in parallel, so load does not fail tests.
+- `backlog.json` is changed under a lock, so batches that share a git-ignored `.team/` do not undo each other's moves. A new issue on a file that a running or unmerged batch changes waits for that batch. A retry's prompt holds only the issues that did not pass.
+- `closed` dates are the user's local date, not UTC's.
+- `run` takes `batch B<n>: I…` and runs each story through its own command, never `triage` again.
+- **Issues on the same file share one story**: `from-issue I3 I5` makes one story with one ticket, so one debugger, one build and one round of gates for all of them; they pass or fail together. The batch's prompt groups them (same file and same command, dependencies kept in order); `collect` finds an issue in whichever story of the branch holds it.
+- Issue fields `files`, `depends`, `accept`, written by qa in triage; `from-issue` passes `files` to the ticket.
+
+### Changed
+
+- qa and pm write the backlog once in triage, not one Edit per issue.
+
 ## 0.46.0 — 2026-12-10 (a commit moves nothing on the board)
 
 In a project that tracks `.team/`, the tree was dirty after every commit: the hook wrote `.team/.last-commit` and the new hash into the story once the commit existed, so each commit needed another one (seen on PromptStore, `DEPLOY-T1` / `DEPLOY-T2`). After a squash merge the stored hash is on no branch. And a commit subject that names an ID is a claim, not evidence: `wip I12` or `revert I12` set `I12` to `fixed` with no test and no gate.

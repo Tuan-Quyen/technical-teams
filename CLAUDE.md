@@ -39,7 +39,8 @@ plugins/team/
 │                Handoff, preloaded by every specialist via `skills:`) · method
 │                skills: plan, test-process (qa modes,
 │                test state + data patching),
-│                retrospect (+ scripts/retro-miner.mjs, transcript miner)
+│                retrospect (+ scripts/retro-miner.mjs, transcript miner),
+│                triage-board (+ scripts/triage-board.mjs: batches, run state, page from assets/board.html)
 ├── hooks/       hooks.json → guard.mjs (deterministic rule enforcement)
 ├── tools/       team-state.mjs (story/backlog schema, write rule, state machine, triggers, views, report, drift,
 │                close-sprint, migrate) — shared: hook, orchestrator's shell, retro miner, tests

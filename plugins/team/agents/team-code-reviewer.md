@@ -29,7 +29,7 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 3. Check the tests: the `contract.accept` tests test the contract, not the code; each test checks behaviour that matters (negative and boundary cases included); none is weakened, skipped or asserting nothing.
 4. Write each finding as a `Findings:` line (specialist-rules) with `file:line` and a fix direction in ≤40 words. A blocking finding without a test counts as non-blocking.
 5. Skip what a linter catches; credit what is good in one line.
-6. The diff needs a gate not in the brief (auth or input → security, schema → dba, a flow → qa) → name it in `Next:` with the reason.
+6. The diff needs a gate not in the brief (auth or input → security, schema → dba, a flow → qa) → name it in `Next:` with the reason. A defect this diff causes that you only infer from the code and a user could trigger (a second Enter cancels the run just started) → never leave it as a remark: a finding with the steps to try, and qa in `Next:` to try them before the story closes.
 
 ## Done when
 

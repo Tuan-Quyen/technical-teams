@@ -13,6 +13,7 @@ Spec files and their owners: run-kit §1 Writes; templates under `requirements/`
 | `TASKS.md`, `ISSUES.md` | views, generated on every board write | nobody: a write is refused |
 | `archive/<sprint>.jsonl` — one line per ticket / issue closed in that sprint | written by `close-sprint` | agents never read it, unless tracing a bug |
 | `test-env.md` — how to reach a test state: accounts (no secrets), saved session paths, deep links, seeds | setup, template `core/test-env.md` | qa; developer and debugger read it |
+| `triage/` — `board.json` (batches and their run state), `index.html` (the page); git-ignored, local | written by `triage-board.mjs` | nobody by hand |
 | `archive/<slug>/` — spec files of a closed story | — | orchestrator |
 | `team.json` — the project's gates: `{"gates": {"always": ["qa"], "never": ["dba"], "paths": {"security": ["src/legacy/**"]}}}` (code-reviewer always runs) | config, checked on write | the user (or on their word) |
 
@@ -58,7 +59,8 @@ Write the board with Write or Edit only. A shell write (`>`, heredoc, `sed -i`, 
 
 - IDs `I<n>`, project-wide, never reused: take `nextIssue` from `backlog.json` and raise it in the same write.
 - An issue lives in the story that fixes it (`ticket` = its ticket), else in `backlog.json`. A bug in code a closed story changed: `escaped: <KEY>` (the retro counts escaped bugs).
-- Fix a backlog issue: `team-state.mjs from-issue I3 .team` → story `I3` with ticket `I3-T1`, `next` = the debugger. An issue of an open story: add a ticket to that story and set the issue's `ticket`.
+- Fix a backlog issue: `team-state.mjs from-issue I3 .team` → story `I3` with ticket `I3-T1`, `next` = the debugger. Issues that change the same file: `from-issue I3 I5 .team` → one story `I3`, one ticket, one round of gates; they close together. An issue of an open story: add a ticket to that story and set the issue's `ticket`.
+- Triage fills `desc`, `files`, `accept` (≤25 words) and `depends` (issue IDs to merge first); `from-issue` passes `files` to the ticket.
 - Risks are issues with `type: risk` in `backlog.json`, written by pm; one that no longer applies → `wontfix`.
 
 ## Sprint
@@ -67,7 +69,7 @@ Write the board with Write or Edit only. A shell write (`>`, heredoc, `sed -i`, 
 
 ## Commands
 
-`node ${CLAUDE_PLUGIN_ROOT}/tools/team-state.mjs <cmd> [.team]`: `report` (standup: done, doing, blocked, stalled, sprint progress, signals; `--json`) · `check` (schema and plan rules: files, dependencies, cycles, overlap in a parallel group) · `drift` · `from-issue I<n>` · `accept <KEY> <gate>` · `drop <KEY> <not-a-bug|wontfix|duplicate>` (the user's call that there is nothing to fix: open tickets `dropped`, issues closed, story done) · `close-sprint [--delete]` · `render` · `triggers <files> | --diff` (the gates and agents files call for) · `migrate` (a ≤0.43 workspace: `items/`, `STATE.md`, TASKS/ISSUES tables → stories and backlog; dry run, then `--write` on the user's OK; old files kept in `archive/v1/`).
+`node ${CLAUDE_PLUGIN_ROOT}/tools/team-state.mjs <cmd> [.team]`: `report` (standup: done, doing, blocked, stalled, sprint progress, signals; `--json`) · `check` (schema and plan rules: files, dependencies, cycles, overlap in a parallel group) · `drift` · `from-issue I<n>…` · `accept <KEY> <gate>` · `drop <KEY> <not-a-bug|wontfix|duplicate>` (the user's call that there is nothing to fix: open tickets `dropped`, issues closed, story done) · `close-sprint [--delete]` · `render` · `triggers <files> | --diff` (the gates and agents files call for) · `migrate` (a ≤0.43 workspace: `items/`, `STATE.md`, TASKS/ISSUES tables → stories and backlog; dry run, then `--write` on the user's OK; old files kept in `archive/v1/`).
 
 Evidence (test output, repro steps, round details) lives in handoffs and test files, never in a `.team/` document.
 
