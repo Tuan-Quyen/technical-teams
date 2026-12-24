@@ -276,3 +276,19 @@ test('the artifact page holds its project; a comment\'s commands run once, and a
   assert.match((await send({ id: 'page-0004', action: 'approve', args: { cmd: wait.id }, confirm: wait.token }))[0], /start B1: handed/);
   await assert.rejects(ct.apply(team, 'just words'), /no command/);
 });
+
+test('a click is sent from an element still on the page, although the page redraws first', async () => {
+  const html = fs.readFileSync(new URL('../plugins/team/skills/control-center/assets/control.html', import.meta.url), 'utf8');
+  const code = html.match(/async function post\([^]*?(?=\n\/\/ ---- commands:)/)[0];
+  const button = { isConnected: true, closest: () => true }, view = { isConnected: true }, sent = [];
+  const link = { canSendToClaude: async () => 'available', anchorFor: async (el) => { if (!el.isConnected) throw { code: 'invalid' }; return el; }, sendToClaude: async (m) => { sent.push(m); return { threadId: 'x' }; } };
+  const env = {
+    $: () => view, D: { risks: {} }, busy: new Map(), draw: () => { button.isConnected = false; }, what: (c) => c.action, kb: (a, x) => a + JSON.stringify(x),
+    t: (v) => v, toast: () => {}, cm: null, thread: null, sent: [], claude: { use: async () => link }, document: { activeElement: button },
+    crypto: { getRandomValues: (a) => crypto.getRandomValues(a) }, // as on plain http: no randomUUID
+  };
+  const order = new Function(...Object.keys(env), `${code}\nreturn order`)(...Object.values(env));
+  assert.deepEqual(await order([['fix', { issue: 'I2' }]]), { state: 'sent' });
+  assert.equal(sent[0].anchor, view);
+  assert.match(JSON.parse(sent[0].text.split('\n').at(-1)).id, /^[\w-]{6,64}$/, 'an ID the script takes');
+});

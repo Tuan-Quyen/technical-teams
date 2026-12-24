@@ -26,7 +26,7 @@ reviewers re-check their findings · qa retests the listed ones + suite ──�
 - **One counter** — `round` in the story counts every fix batch, from a review or from qa: raise it once the batch is handed back, before the gates re-run; code-reviewer re-reviews every batch (its PASS counts only at the current `round`); another gate re-runs only when its last verdict is FAIL, or the reviewer asks for it. Tell the user the count with each round (`Fix round 2 of 3: F1, F3`).
 - **Fix batch** — only blocking findings. Each finding's test is its regression test; the fixer returns each by id `fixed` or `challenged`.
 - **Not run** — a gate that could not run a check returns `PASS (not run: <checks>)`, never a clean PASS. It is not a PASS for the hook. Ask the user once: accept (`team-state.mjs accept <KEY> <gate>`, and a line in `decisions`) / they run it by hand / keep the story open. No hard stop before the answer is asked; every stack.
-- **Non-blocking findings** — no fix round and no issue by default. qa lists them once in its final handoff; show them in the close report and the user picks which become issues (qa adds them, `QA mode: import`).
+- **Non-blocking findings** — no fix round and no issue by default. qa lists them once in its final handoff; show them in the close report, one line each, and offer only those that pass the bar (`workspace.md` § Issues and the backlog) as issues; the user picks (qa adds them, `QA mode: import`). None passes → offer nothing.
 - Findings are story run state: no fix tickets, no issues, no report prose. A blocking finding's `owner` ticket goes back to `doing` on a FAIL (hook).
 
 ## Challenges
