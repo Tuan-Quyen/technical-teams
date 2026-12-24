@@ -34,13 +34,15 @@ CI (`.github/workflows/plugin.yml`) installs a pinned `@anthropic-ai/claude-code
 ```
 plugins/team/
 ├── agents/      team-orchestrator (orchestrator) + 13 specialists (one role each)
-├── commands/    run, triage, standup, retrospect + 7 pipelines (feature fix review test infra release new)
+├── commands/    run, triage, standup, retrospect, control + 7 pipelines (feature fix review test infra release new)
 ├── skills/      run-kit (orchestrator's reference: roster, the flow, briefs, workspace) · specialist-rules (shared rules +
 │                Handoff, preloaded by every specialist via `skills:`) · method
 │                skills: plan, test-process (qa modes,
 │                test state + data patching),
 │                retrospect (+ scripts/retro-miner.mjs, transcript miner),
-│                triage-board (+ scripts/triage-board.mjs: batches, run state, page from assets/board.html)
+│                triage-board (+ scripts/triage-board.mjs: batches, run state, page from assets/board.html),
+│                control-center (+ scripts/control.mjs: the project's page from assets/control.html, and its
+│                commands → board, git, or a brief for the session; log in .team/control/events.jsonl)
 ├── hooks/       hooks.json → guard.mjs (deterministic rule enforcement)
 ├── tools/       team-state.mjs (story/backlog schema, write rule, state machine, triggers, views, report, drift,
 │                close-sprint, migrate) — shared: hook, orchestrator's shell, retro miner, tests
@@ -51,7 +53,7 @@ How the pieces connect (each needs several files to see):
 
 - **Orchestrator → one flow → specialists.** A command (or `team-orchestrator` as main agent) classifies the request and runs the one flow (run-kit § The flow): a contract (scope, acceptance tests, out of scope) → ba / designer / architect / pm only by trigger → the builder writes tests first → the orchestrator runs build/lint/tests itself → gates once, in parallel on one diff (code-reviewer always; security, dba, qa when `triggersFrom()` in `team-state.mjs` says the diff calls them, plus `.team/team.json` and the user's `+gate`/`-gate`) → one fix batch per round. No tiers or lanes. Orchestrator must run in the main session — subagents cannot spawn subagents.
 - **The board is JSON in the target project.** `.team/stories/<KEY>.json` (a story's run state, tickets, issues) and `.team/backlog.json` are the truth; `TASKS.md` (its Running section is the resume point) and `ISSUES.md` are generated views. Resume = `/technical-team:run` with no args.
-- **Statuses move on events, never by an agent.** Hooks call `team-state.mjs`: builder spawn with `Ticket:` → `doing`; Handoff `blocked`; a builder's diff → gates; a gate's `- Verdict:` line → when every gate passes (code-reviewer at the current round) tickets `done`, issues `fixed`. A commit moves nothing: a subject naming an ID is no evidence. A write that changes a status is refused (`checkWrite`).
+- **Statuses move on events, never by an agent** (the user may move one from the control center: `setTicket`). Hooks call `team-state.mjs`: builder spawn with `Ticket:` → `doing`; Handoff `blocked`; a builder's diff → gates; a gate's `- Verdict:` line → when every gate passes (code-reviewer at the current round) tickets `done`, issues `fixed`. A commit moves nothing: a subject naming an ID is no evidence. A write that changes a status is refused (`checkWrite`).
 - **One path.** Every pipeline runs inline: the orchestrating session spawns each specialist (no Workflow-tool scripts). The QA-Fix loop is `skills/run-kit/references/qa-loop.md`: one `round` counter, the user asked at the cap (`ROUND_CAP` in `team-state.mjs`).
 - **QA is dev-test, and only a gate when the diff calls it.** A fix → smoke of the screen or function it names; a feature or `new` milestone → one E2E run; `/test` → the story's ACs only. Comprehensive testing (exploratory, UX/a11y, test plans, wide regression) belongs to a separate plugin (`tester-teams`, its own `.tester/` workspace): do not add it back here.
 - **A rule lives with the agent that executes it.** How qa, code-reviewer, security and developer find, report and fix is in their own agent files; a brief (run-kit §3) carries only story data and the user's decisions, and points to files instead of restating them.

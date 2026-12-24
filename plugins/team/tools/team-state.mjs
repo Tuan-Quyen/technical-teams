@@ -14,7 +14,8 @@
 //   node tools/team-state.mjs from-issue <I<n>…> [<.team>]  → a one-ticket story for issues with no story (several: they share a file)
 //   node tools/team-state.mjs close-sprint [<.team>] [--delete] → archive (or delete) closed work, next sprint current
 //   node tools/team-state.mjs accept <KEY> <gate> [<.team>] → the user accepts a gate's `PASS (not run: …)` as PASS
-//   node tools/team-state.mjs drop <KEY> <not-a-bug|wontfix|duplicate> [<.team>] → the user ends a story with nothing to fix
+//   node tools/team-state.mjs drop <KEY> <not-a-bug|wontfix|duplicate|verified> [<.team>] → the user ends a story with nothing to fix
+//   node tools/team-state.mjs merge-backlog [<.team>]     → during a git merge: backlog.json merged by issue ID, the views rendered, all staged
 //   node tools/team-state.mjs migrate [<.team>] [--write] → items/ + TASKS.md + ISSUES.md (≤0.43) to stories/ + backlog
 //   node tools/team-state.mjs triggers [--diff] [<file...>] [--team <.team>] → which gates and agents the files call for
 //   node tools/team-state.mjs words <file...>             → word count, longest line, revision headings
@@ -29,13 +30,14 @@ export const AREA_RE = /^[A-Z][A-Z0-9-]{0,23}$/;
 export const FINDING_ID_RE = /^F[1-9][0-9]*$/;
 export const ISSUE_ID_RE = /^I[1-9][0-9]*$/;
 export const TICKET_STATUSES = ['todo', 'doing', 'blocked', 'done', 'dropped'];
-// A story ends without a fix (no bug, won't fix, a duplicate) only on the user's word: `team-state.mjs drop`.
-export const DROP_AS = ['not-a-bug', 'wontfix', 'duplicate'];
+// A story ends without a fix (no bug, won't fix, a duplicate, checked and fine) only on the user's word: `team-state.mjs drop`.
+export const DROP_AS = ['not-a-bug', 'wontfix', 'duplicate', 'verified'];
 // in-progress and fixed are the hooks' (a ticket starts or is done); the rest are qa's triage calls.
-export const ISSUE_STATUSES = ['new', 'open', 'needs-info', 'in-progress', 'fixed', 'duplicate', 'not-a-bug', 'wontfix'];
+export const ISSUE_STATUSES = ['new', 'open', 'needs-info', 'in-progress', 'fixed', 'duplicate', 'not-a-bug', 'wontfix', 'verified'];
 export const ISSUE_AGENT_STATUSES = ['new', 'open', 'needs-info', 'duplicate', 'not-a-bug', 'wontfix'];
-export const ISSUE_CLOSED = ['fixed', 'duplicate', 'not-a-bug', 'wontfix'];
-export const ISSUE_TYPES = ['bug', 'enhancement', 'debt', 'risk'];
+export const ISSUE_CLOSED = ['fixed', 'duplicate', 'not-a-bug', 'wontfix', 'verified'];
+// check = nothing to build: a live check or an audit. It has no story and no gate; the batch that looked at all of its `accept` closes it as `verified`.
+export const ISSUE_TYPES = ['bug', 'enhancement', 'debt', 'risk', 'check'];
 export const SEVERITIES = ['blocker', 'critical', 'major', 'minor', 'trivial'];
 export const PRIORITIES = ['P1', 'P2', 'P3'];
 export const BUILDERS = ['developer', 'dba', 'devops'];
@@ -101,6 +103,7 @@ export function validateIssue(i, at = '') {
   req(i.ticket == null || storyKeyOf(i.ticket), 'ticket: <KEY>-T<n>');
   for (const k of ['files', 'depends']) req(i[k] == null || (Array.isArray(i[k]) && i[k].every((x) => str(x) && (k === 'files' ? x.trim() : ISSUE_ID_RE.test(x) && x !== i.id))), `${k}: a list of ${k === 'files' ? 'paths' : 'other issue IDs'}`);
   req(i.accept == null || (str(i.accept) && words(i.accept) <= LIMITS.desc), `accept: ≤${LIMITS.desc} words`);
+  req(i.needs == null || (str(i.needs) && words(i.needs) <= LIMITS.desc), `needs: ≤${LIMITS.desc} words`);
   req(i.escaped == null || KEY_RE.test(i.escaped), 'escaped: the closed story key it escaped from');
   return e;
 }
@@ -339,6 +342,44 @@ export function withLock(team, fn, { wait = 10000, stale = 30000 } = {}) {
 }
 export const emptyBacklog = () => ({ v: 2, nextIssue: 1, sprint: { current: null, next: null }, issues: [] });
 
+// Two branches that both take issues off the backlog conflict line by line, never by ID. Per field: the side that changed
+// it wins; an issue one side took off stays off (its story holds it now); two different new values are for a person.
+export function mergeBacklog(base, ours, theirs) {
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b), clash = [];
+  const pick = (b, o, t, at) => { if (same(o, t) || same(t, b)) return o; if (same(o, b)) return t; clash.push(at); return o; };
+  const by = (x) => new Map(arr(x?.issues).map((i) => [i.id, i])), B = by(base), O = by(ours), T = by(theirs);
+  const issues = [...new Set([...O.keys(), ...T.keys()])].flatMap((id) => {
+    const [b, o, t] = [B.get(id), O.get(id), T.get(id)];
+    if (b && (!o || !t)) return [];
+    if (!b && o && t && !same(o, t)) { clash.push(`${id} (two new issues with one ID)`); return [o]; }
+    if (!o || !t) return [o || t];
+    return [Object.fromEntries([...new Set([...Object.keys(o), ...Object.keys(t)])].map((k) => [k, pick(b?.[k], o[k], t[k], `${id}.${k}`)]).filter(([, v]) => v !== undefined))];
+  });
+  const sprint = pick(base?.sprint, ours.sprint, theirs.sprint, 'sprint');
+  if (clash.length) throw new Error(`backlog.json: both sides changed ${clash.join(', ')}`);
+  return { ...theirs, ...ours, nextIssue: Math.max(ours.nextIssue || 1, theirs.nextIssue || 1), sprint, issues };
+}
+export const SHARED = ['backlog.json', 'TASKS.md', 'ISSUES.md'];
+// In a merge stopped by conflicts: settle the shared board files, leave every other file to the caller. Returns those left.
+export function resolveBacklog(team) {
+  const git = (...a) => execFileSync('git', a, { cwd: team, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const open = () => git('diff', '--name-only', '--diff-filter=U', '--relative').split('\n').filter(Boolean), mine = open().filter((f) => SHARED.includes(f));
+  if (mine.length) {
+    withLock(team, () => {
+      if (mine.includes('backlog.json')) {
+        const side = (n) => { try { return JSON.parse(git('show', `:${n}:./backlog.json`)); } catch { return null; } };
+        const o = side(2), t = side(3);
+        if (!o || !t) throw new Error('backlog.json: one side has no readable copy');
+        const m = mergeBacklog(side(1), o, t), e = validateBacklog(m);
+        if (e.length) throw new Error(`backlog.json after the merge: ${e.join('; ')}`);
+        writeBacklog(team, m);
+      }
+      renderTeam(team);
+    });
+    git('add', '--', ...mine);
+  }
+  return git('diff', '--name-only', '--diff-filter=U').split('\n').filter(Boolean);
+}
 export function readBoard(team) {
   const dir = join(team, 'stories');
   const stories = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => {
@@ -463,6 +504,26 @@ export function spawnBlock(team, ticket) {
 }
 
 // Spawn of a builder (developer, dba, devops) for a ticket → doing; its issues → in-progress.
+// The user moves a ticket by hand; its issues follow. Reopened work needs its gates again. Run only on the user's word.
+export function setTicket(team, id, to, now = Date.now()) {
+  if (!TICKET_STATUSES.includes(to)) throw new Error(`status one of ${TICKET_STATUSES.join(', ')}`);
+  const s = loadStory(team, storyKeyOf(id)), t = s && arr(s.tickets).find((x) => x.id === id);
+  if (!t) throw new Error(`${id}: no such ticket, or its story is invalid`);
+  if (t.status === to) return [`${id} is ${to} already`];
+  const out = [`${id} ${t.status} → ${to}`], over = ['done', 'dropped'];
+  const issues = arr(s.issues).filter((i) => i.ticket === id), set = (i, status) => { if (i.status !== status) { out.push(`${i.id} ${i.status} → ${status}`); i.status = status; } };
+  if (over.includes(to)) {
+    for (const i of issues) if (!ISSUE_CLOSED.includes(i.status)) { set(i, to === 'done' ? 'fixed' : 'wontfix'); i.closed = today(now); delete i.desc; }
+    t.status = to; t.closed = today(now); delete t.desc; delete t.built;
+  } else {
+    if (over.includes(t.status)) { delete s.verdicts; delete s.closed; delete t.closed; for (const i of issues) delete i.closed; }
+    for (const i of issues) set(i, to === 'todo' ? 'open' : 'in-progress');
+    t.status = to; delete t.built;
+  }
+  compactStory(s, now); writeStory(team, s); renderTeam(team);
+  return out;
+}
+
 export function onSpawn(team, { agent, ticket }) {
   const r = role(agent);
   const key = storyKeyOf(ticket);
@@ -491,11 +552,12 @@ export function onHandoff(team, { agent, ticket, story, status, verdict }, now =
   if (storyStatus(s) === 'done' && verdict !== 'FAIL') return []; // a closed story only reopens on a FAIL
   const out = [];
   const t = ticket && arr(s.tickets).find((x) => x.id === ticket);
-  if (BUILDERS.includes(r) && t && !GATES.includes(r)) {
+  // With a ticket dba builds: its own word never passes the dba gate, which another run gives.
+  if (r === 'dba' && t) verdict = undefined;
+  if (BUILDERS.includes(r) && t) {
     if (status === 'blocked' && t.status === 'doing') { t.status = 'blocked'; out.push(`${t.id} doing → blocked`); }
     if (status === 'done' && t.status === 'doing') t.built = true;
   }
-  if (r === 'dba' && t && status === 'done' && t.status === 'doing' && !verdict) t.built = true;
   if (GATES.includes(r) && (verdict === 'PASS' || verdict === 'FAIL')) {
     s.verdicts = { ...(s.verdicts || {}), [r]: { v: verdict, round: s.round || 0 } };
     out.push(`${s.key} ${r} ${verdict} at round ${s.round || 0}`);
@@ -596,6 +658,7 @@ function takeIssues(team, ids) {
     const i = b && arr(b.issues).find((y) => y.id === x);
     if (!i) throw new Error(`${x} is not in .team/backlog.json (an issue of a story is fixed in its story)`);
     if (ISSUE_CLOSED.includes(i.status)) throw new Error(`${x} is ${i.status}`);
+    if (i.type === 'check') throw new Error(`${x} is a check: nothing to build, so no story. Run the check and report it; a defect it finds is a new issue`);
     return i;
   });
   const i = own[0], more = own.length - 1;
@@ -852,6 +915,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       console.log(dropStory(team(2), key, as).join('\n'));
     } else if (cmd === 'close-sprint') {
       console.log(JSON.stringify(closeSprint(team(), { remove: rest.includes('--delete') })));
+    } else if (cmd === 'merge-backlog') {
+      const left = resolveBacklog(team());
+      console.log(left.length ? `still in conflict: ${left.join(' ')}` : 'no conflict left: run the checks, then commit');
+      process.exit(left.length ? 1 : 0);
     } else if (cmd === 'migrate') {
       console.log(JSON.stringify({ wrote: rest.includes('--write'), ...migrateTeam(team(), { write: rest.includes('--write') }) }, null, 2));
     } else if (cmd === 'triggers') {
@@ -864,7 +931,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     } else if (cmd === 'words') {
       for (const f of pos) console.log(JSON.stringify({ file: f, ...stats(readFileSync(f, 'utf8')) }));
     } else {
-      console.error('usage: team-state.mjs render | check | report [--json] | drift [--json] | from-issue <I<n>…> | accept <KEY> <gate> | drop <KEY> <not-a-bug|wontfix|duplicate> | close-sprint [--delete] | migrate [--write] [<.team>] | triggers [--diff] [<file...>] | words <file...>');
+      console.error('usage: team-state.mjs render | check | report [--json] | drift [--json] | from-issue <I<n>…> | accept <KEY> <gate> | drop <KEY> <not-a-bug|wontfix|duplicate|verified> | close-sprint [--delete] | merge-backlog | migrate [--write] [<.team>] | triggers [--diff] [<file...>] | words <file...>');
       process.exit(2);
     }
   } catch (x) { console.error(String(x.message || x)); process.exit(1); }

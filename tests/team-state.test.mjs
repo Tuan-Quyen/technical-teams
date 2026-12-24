@@ -101,6 +101,18 @@ test('events: spawn → doing; Handoff blocked; done is built; every gate PASS a
   assert.equal(load(team).tickets[0].status, 'doing', 'a FAIL on a done ticket reopens it');
 });
 
+test('a migration dba built waits for a dba gate of its own', () => {
+  const team = tmpTeam(), DBA = 'technical-team:team-dba';
+  ts.writeStory(team, story({ gates: ['code-reviewer', 'dba'], tickets: [tk({ owner: 'dba' })] }));
+  ts.onSpawn(team, { agent: DBA, ticket: 'CART-T1' });
+  ts.onHandoff(team, { agent: DBA, ticket: 'CART-T1', story: 'CART', status: 'done', verdict: 'PASS' });
+  assert.equal(load(team).tickets[0].built, true);
+  ts.onHandoff(team, { agent: REV, story: 'CART', status: 'done', verdict: 'PASS' });
+  assert.equal(load(team).tickets[0].status, 'doing', 'the builder\'s own PASS is no gate');
+  ts.onHandoff(team, { agent: DBA, story: 'CART', status: 'done', verdict: 'PASS' });
+  assert.equal(load(team).status, 'done');
+});
+
 test('views: TASKS.md has the sprint progress, Running, questions and every story; ISSUES.md every issue by priority', () => {
   const team = tmpTeam({ ...ts.emptyBacklog(), nextIssue: 9, sprint: { current: { id: 'S2', goal: 'Checkout', start: '2026-12-01', end: '2026-12-14' }, next: null },
     issues: [{ id: 'I5', title: 'Slow list', type: 'debt', status: 'open', priority: 'P3' }, { id: 'I7', title: 'VAT off', type: 'bug', status: 'open', priority: 'P1', escaped: 'TAX' }] });
@@ -328,4 +340,13 @@ test('migrate: a ≤0.43 workspace (items/, TASKS.md, ISSUES.md) becomes stories
   assert.deepEqual(['items', 'reports', 'STATE.md', 'TASKS.md', 'ISSUES.md'].map((f) => fs.existsSync(path.join(team, 'archive', 'v1', f))), [true, true, true, true, true]);
   assert.match(fs.readFileSync(path.join(team, 'archive', 'migrated.jsonl'), 'utf8'), /"id":"I7"/);
   assert.match(fs.readFileSync(path.join(team, 'TASKS.md'), 'utf8'), /^# Task board\n\n> Generated/, 'views rendered');
+});
+
+test('mergeBacklog: per field by ID, taken off stays off, two different values or one new ID twice stop', () => {
+  const i = (id, x = {}) => ({ id, title: id, ...x }), b = (issues, nextIssue = 5) => ({ v: 2, nextIssue, sprint: { current: null, next: null }, issues });
+  const base = b([i('I1'), i('I2'), i('I3', { priority: 'P3', area: 'A' })]);
+  const m = ts.mergeBacklog(base, b([i('I2'), i('I3', { priority: 'P1', area: 'A' })], 6), b([i('I1'), i('I3', { priority: 'P3', area: 'B' }), i('I6')], 7));
+  assert.deepEqual(m.issues, [i('I3', { priority: 'P1', area: 'B' }), i('I6')]); assert.equal(m.nextIssue, 7);
+  assert.throws(() => ts.mergeBacklog(base, b([i('I3', { priority: 'P1' })]), b([i('I3', { priority: 'P2' })])), /I3\.priority/);
+  assert.throws(() => ts.mergeBacklog(base, b([i('I5')]), b([i('I5', { title: 'other' })])), /I5/);
 });
