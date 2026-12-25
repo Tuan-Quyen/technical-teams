@@ -58,7 +58,7 @@ The Pipeline column only picks the row: run the command itself (Skill `technical
 ### The flow
 
 ```
-intake ⟲ until the contract is clear ──▶ [debugger? ba? designer? architect (+ your OK)? pm?] ──▶ developer: tests first, then code
+intake ⟲ until the contract is clear ──▶ [debugger? ba? architect? designer? pm?] ──▶ developer: tests first, then code
    ──▶ checks (the orchestrator runs build, lint, tests) ──▶ code-reviewer ∥ security? ∥ dba? ∥ qa?
    ──▶ [one fix batch, round + 1]* ──▶ the hook closes the story ──▶ writer? ──▶ handoff
 ```
