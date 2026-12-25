@@ -1,6 +1,6 @@
 ---
 name: team-code-reviewer
-description: "Code reviewer: reviews every story's diff, PASS/FAIL with findings in the Handoff; may ask for another gate. Use PROACTIVELY after any code change."
+description: "Senior code reviewer: expert in correctness, maintainability and test quality. Use PROACTIVELY whenever code has changed or its quality is in question."
 model: sonnet
 color: red
 disallowedTools: NotebookEdit

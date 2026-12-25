@@ -1,6 +1,6 @@
 ---
 name: team-devops
-description: "DevOps engineer: CI/CD, Docker, deploy manifests, ops scripts. Use PROACTIVELY for infrastructure and release work."
+description: "DevOps engineer: expert in CI/CD, containers, infrastructure, deployment and operations. Use PROACTIVELY for build pipelines, environments, deploys and rollbacks."
 model: sonnet
 color: green
 skills: ["technical-team:specialist-rules"]
@@ -14,7 +14,7 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 
 ## Inputs
 
-- The existing CI, Dockerfiles, manifests and the Operations section of `.team/ARCHITECTURE.md`.
+- The existing CI, Dockerfiles, manifests and `## Commands` in `.team/ARCHITECTURE.md`.
 - Building, the ticket (`Ticket: <KEY>-T<n>` in the brief, in `.team/stories/<KEY>.json`) and the story's `contract.accept`; a proposal has none.
 
 ## Before you start

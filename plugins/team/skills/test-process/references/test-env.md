@@ -1,6 +1,6 @@
 # Test environment — set up once, start next to the change
 
-> Used by: qa (owner of `.team/test-env.md`), developer, debugger · Read when: a live or E2E check or a repro needs the app in a state (signed in, on a screen, with data)
+> Used by: qa, developer, debugger · Read when: a live or E2E check or a repro needs the app in a state (signed in, on a screen, with data)
 
 ## Set up once per run
 
@@ -21,8 +21,8 @@ Take the cheapest path that works; replay the UI to get there only when that pat
 
 ## Record once, reuse
 
-- No `.team/test-env.md` or no entry for this need → work the setup out once, then add it there (template `core/test-env.md`).
-- Next runs read it first; redo a step only when it fails (expired session, moved route, stale seed), then fix the entry and its `Verified` date.
+- How to run the app and the test account: `## Commands` in `.team/ARCHITECTURE.md`. What this run set up (session file, deep link, fixture ids): the Handoff's `Reusable state:`; the next run starts from it.
+- A command there is wrong or missing → say it in the Handoff, for architect; never write the file yourself.
 - A session file path not in `.gitignore` → add it before saving the file.
 
 ## What counts as evidence

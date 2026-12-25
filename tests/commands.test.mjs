@@ -33,16 +33,15 @@ const COLORS = ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'c
 const WORKERS = ['architect', 'ba', 'code-reviewer', 'dba', 'debugger', 'designer', 'developer', 'devops', 'pm', 'qa', 'retrospector', 'security', 'writer'].map((a) => `team-${a}`);
 const AGENTS = [...WORKERS, 'team-orchestrator'].sort();
 const SKILLS = ['control-center', 'plan', 'retrospect', 'run-kit', 'specialist-rules', 'test-process', 'triage-board'];
-const TEMPLATE_DIRS = ['adr', 'core', 'design', 'requirements'];
+const TEMPLATE_DIRS = ['core'];
 const DOCS = [...walk('commands'), ...walk('agents'), ...walk('skills'), ...walk('templates')];
 const REPO_URL = 'https://github.com/Tuan-Quyen/technical-teams';
 
-// The .team/ layout documented in the README; `<slug>` and `NNNN-<…>` are placeholders.
+// The .team/ layout documented in the README; `<KEY>` is a placeholder.
 const LAYOUT = [
-  /^\.team\/?$/, /^\.team\/items\/$/, /^\.team\/stories\/(<KEY>\.json|\*\.json)?$/, /^\.team\/backlog\.json$/, /^\.team\/ISSUES\.md$/, /^\.team\/test-env\.md$/, /^\.team\/retrospect\/(<YYYY-MM-DD>\/((retrospect\.md|changes\.md|evidence\/?|drafts\/.*))?|\.gitignore)?$/, /^\.team\/TASKS\.md$/, /^\.team\/PRODUCT\.md$/, /^\.team\/ARCHITECTURE\.md$/,
-  /^\.team\/requirements\/(<slug>\.md)?$/, /^\.team\/system-design\/(<slug>\.md)?$/,
-  /^\.team\/frontend-design\/(DESIGN\.md|<slug>\.md)?$/, /^\.team\/adr\/(NNNN-<[a-z-]+>\.md)?$/,
-  /^\.team\/team\.json$/, /^\.team\/triage\/(board\.json|index\.html)?$/, /^\.team\/control\/(events\.jsonl|config\.json|index\.html|request\.txt|report\.txt)?$/, /^\.team\/docs\/.*$/, /^\.team\/archive\/(<slug>\/|<sprint>\.jsonl|v1\/)?$/,
+  /^\.team\/?$/, /^\.team\/items\/$/, /^\.team\/stories\/(<KEY>\.json|\*\.json)?$/, /^\.team\/backlog\.json$/, /^\.team\/ISSUES\.md$/, /^\.team\/retrospect\/(<YYYY-MM-DD>\/((changes\.md|evidence\/?|drafts\/.*))?|\.gitignore)?$/, /^\.team\/TASKS\.md$/, /^\.team\/ARCHITECTURE\.md$/,
+  /^\.team\/DESIGN\.md$/, /^\.team\/work\/(<KEY>\.md|<KEY>M1\.md|design-options\.html)?$/,
+  /^\.team\/team\.json$/, /^\.team\/triage\/(board\.json|index\.html)?$/, /^\.team\/control\/(events\.jsonl|config\.json|index\.html|request\.txt|report\.txt)?$/, /^\.team\/archive\/((dropped\/)?<KEY>\.md|<sprint>\.jsonl|v1\/)?$/,
 ];
 
 test('command, agent and skill sets are exactly the documented ones', () => {
@@ -78,6 +77,15 @@ test('every agent has name = file name, a description and a model', () => {
     const desc = fm.match(/^description: (.+)$/m)[1];
     assert.ok(desc.startsWith('"') || !/: /.test(desc), `${a}: a description with ": " must be quoted, or the YAML frontmatter breaks`);
     assert.match(fm, /^model: (sonnet|opus|haiku|inherit)$/m, `${a}: model`);
+  }
+});
+
+test('an agent description is its job role and when to use it, never its procedure', () => {
+  for (const a of AGENTS) {
+    const desc = frontmatter(`agents/${a}.md`).match(/^description: "(.+)"$/m)?.[1] ?? '';
+    assert.match(desc, /^[A-Z][^:.]+: expert in .+\. Use PROACTIVELY (for|when|whenever) .+\.$/, `${a}: "<Role>: expert in <field>. Use PROACTIVELY <when>."`);
+    assert.doesNotMatch(desc, /\.team|`|→|PASS|FAIL|Handoff|Verdict|\b(gates?|tickets?|story|spawns?)\b/, `${a}: steps, files and statuses belong in the agent's own sections`);
+    assert.ok(desc.split(/\s+/).length <= 45, `${a}: ≤45 words`);
   }
 });
 
@@ -136,7 +144,7 @@ test('run-kit covers roster, pipelines, brief, workspace and handoff only', () =
   assert.doesNotMatch(kit, /claude --agent|main session/, 'run-kit does not prescribe how the orchestrator is launched');
   // The core stays short; detail lives in references the core names, each read only when its step comes up.
   const refs = fs.readdirSync(path.join(ROOT, 'skills/run-kit/references')).sort();
-  assert.deepEqual(refs, ['qa-loop.md', 'roles.md', 'workspace.md']);
+  assert.deepEqual(refs, ['intake.md', 'qa-loop.md', 'roles.md', 'workspace.md']);
   for (const r of refs) assert.match(kit, new RegExp(`\\| \`${r.replace('.', '\\.')}\` \\(§`), `run-kit's map names ${r}`);
 });
 
@@ -265,7 +273,7 @@ for (const target of [PLUGIN_DIR, '.claude-plugin/marketplace.json']) {
 test('one flow, no tiers: run-kit holds the flow and its triggers; feature and fix take gate flags', () => {
   const kit = read('skills/run-kit/SKILL.md');
   assert.match(kit, /^### The flow$/m);
-  for (const k of ['Contract', 'Checks', 'Gates, once, in parallel']) assert.match(kit, new RegExp(`\\*\\*${k}`), `the flow names ${k}`);
+  for (const k of ['Intake', 'Checks', 'Gates, once, in parallel']) assert.match(kit, new RegExp(`\\*\\*${k}`), `the flow names ${k}`);
   for (const c of ['feature', 'fix']) assert.match(frontmatter(`commands/${c}.md`), /argument-hint: ".*\+<gate>/, `${c}: +gate flag`);
   for (const f of DOCS) assert.doesNotMatch(read(f), /--small|--tier|(?<!-)\bT[012]\b(?!-)|pre-check|reports\/<slug>|arbiter/, `${f}: no tiers, pre-check, report files or arbiter`);
 });

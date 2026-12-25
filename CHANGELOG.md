@@ -2,6 +2,39 @@
 
 Format: each release lists **Breaking**, **Deprecated**, **Removed**, **Migration** when they apply. Public names and paths are pinned in `tests/contract.json`.
 
+## 0.48.1 — 2026-12-25 (intake first, nothing written before your go, three hand-written files)
+
+The orchestrator picked a pipeline before it knew the scope, a contract could leave out what will not be done, every bug paid for a debugger even when the output already showed the wrong line, and "touch only the ticket's files" was a prompt rule nobody checked.
+
+### Breaking
+
+- **`contract.out` is required**: the hook refuses a builder's spawn while it is empty, as it does for `contract.accept`. An open story needs the line before its next build.
+- **Every step stops before it writes.** The user sees a short list (what, in which files) and answers; the brief then carries `Proceed: <their words>`. The hook refuses a builder's spawn, and any specialist's Write/Edit in the project, without that line. The board, its views and what scripts generate are exempt; a specialist's shell command is not covered by the hook. A batch session shows one list for all its issues.
+- **Three hand-written files instead of nine**: `.team/work/<KEY>.md` (one per story: Spec by ba, Design by architect, Screens by designer, Decisions), `.team/ARCHITECTURE.md` (tech stack, folder structure, named design pattern, conventions, commands, decisions) and `.team/DESIGN.md` (with a UI). `PRODUCT.md`, `test-env.md`, `requirements/`, `system-design/`, `frontend-design/`, `adr/`, `.team/docs/` and the retrospect report file are no longer written or read. A project that has them keeps them untouched; its `ARCHITECTURE.md` needs one rewrite to the new sections (the session start names it).
+- `team-state.mjs words` is replaced by `docs`.
+
+### Added
+
+- **Intake** (run-kit § The flow 1, `references/intake.md`), before the pipeline is picked: read the request and the code, draft the contract, ask only the gaps that change the work, one question at a time, and redraft after each answer. It stops when nothing is guessed, not at a number of questions; 5 is only the limit at which it proposes a split or a spec. The user sees three lines: do, done when, not doing.
+- **`outside` on a ticket** (hook): files the builder changed that no ticket of its story lists, tests, docs and lockfiles left out. The orchestrator settles each before the gates: a reason → the ticket's `files`, none → taken out. Only files this builder edited or named in a shell command count, so the user's own changes in the tree do not.
+- **Each document has its own intake**, asked by its owner before the draft: ba about the problem and the result, architect about reuse, data and stack, designer about feeling, material and effects. One question at a time; no open question is left in a file.
+- **Style by five options** (designer): after the intake, one local HTML page shows the same real screen in five working styles that differ in material and layout; the user picks, mixes, or turns them all down for five new ones.
+- **The documents are kept tidy by code**: after a write the hook names missing, unknown, misplaced or empty sections, more than 12 ACs, sizes and dead paths; a done story's file and the page of options go to `archive/` by themselves; a file whose story is gone is drift.
+- **One live spec per behaviour**: a new spec lists the old ACs it takes over in `### Replaces`. When its story is done the hook removes them from the old spec in `archive/`, and deletes that file when no AC is left. A dropped story removes nothing; its file goes to `archive/dropped/`. A partly dropped one waits in `work/` until its spec holds only what was built (`team-state.mjs settle <KEY>`). Without `.team/` in git the removed text is gone.
+- **A spec that changes after the go** has its own steps (`references/intake.md`): the user sees the ACs added, changed and removed; a Design or Screens it touches is marked `recheck`, and the hook refuses a builder until it is settled.
+- **`folders` on a story** (hook): new folders the tree in `ARCHITECTURE.md` does not show, settled before the gates.
+
+### Changed
+
+- **Agent descriptions name the job role only**, each with `Use PROACTIVELY`; the procedure stays in the agent's own sections.
+- **An agent is called for its judgement, not because a file is its own**: the orchestrator writes small settled edits (an AC, a wording, a folder, a few README lines, an issue the user picked) after the go, instead of a spawn.
+- `retrospect` keeps only the latest digest; it holds the metrics of the one before. `close-sprint --delete` no longer deletes specs.
+- **The retrospect report is the reply**, not a file; full drafts and diffs are written only for the proposals the user picks.
+- Replies to the user are short item lists, `none` for an empty group.
+- **The debugger runs when a bug's cause is not known.** Output that shows the wrong line itself → straight to the owner, whose regression test must fail as described, or the bug goes back to the debugger.
+- No row for "one small code change": the route follows from the contract, and a flow with nothing triggered is already developer → checks → code-reviewer.
+- `from-issue` stories start at `intake`.
+
 ## 0.48.0 — 2026-12-25 (the loop converges)
 
 176 review and QA findings of recent stories (PromptStore, o2o `mobile`), classified by hand: 86 were not worth fixing, 13 came from an earlier fix, and 41 of the 62 real bugs the diffs caused were tagged non-blocking. Leftovers were imported as issues without being asked for, and `round` stayed 0 through a dozen FAILs because the orchestrator had to raise it.

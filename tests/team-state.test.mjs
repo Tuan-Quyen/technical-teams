@@ -197,13 +197,27 @@ test('views: TASKS.md has the sprint progress, Running, questions and every stor
   assert.deepEqual(ts.driftTeam(team, { commits: [] }), [], 'a board just rendered has no drift');
 });
 
+test('noteOutside: a folder, a glob, another ticket of the story and an accept test count as listed', () => {
+  const team = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tt-outside-')), '.team');
+  made.push(path.dirname(team));
+  fs.mkdirSync(path.join(team, 'stories'), { recursive: true });
+  const t = (n, files) => ({ id: `CART-T${n}`, title: 'x', owner: 'developer', status: 'doing', files });
+  const put = (files) => fs.writeFileSync(ts.storyPath(team, 'CART'), JSON.stringify({ v: 2, key: 'CART', title: 'x', status: 'doing', contract: { scope: 'x', accept: ['checks/cart.js::total'], out: ['y'] }, tickets: [t(1, files), t(2, ['src/b.js'])] }));
+  put(['src/cart/', 'lib/*.js:12', 'src/a.js:3-9']);
+  const files = ['src/cart/x.js', 'src/cartoon.js', 'src/a.js', 'src/b.js', 'checks/cart.js', 'package-lock.json', '.team/backlog.json'];
+  ts.noteOutside(team, 'CART-T1', files);
+  assert.deepEqual(load(team, 'CART').tickets[0].outside, ['src/cartoon.js']);
+  put([]);
+  assert.deepEqual(ts.noteOutside(team, 'CART-T1', files), [], 'a ticket with no files: no opinion (the plan check says so)');
+});
+
 test('drop: the user ends a story with nothing to fix; tickets dropped, issues closed, story done and compact', () => {
   const team = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tt-drop-')), '.team');
   made.push(path.dirname(team));
   fs.mkdirSync(path.join(team, 'stories'), { recursive: true });
   fs.writeFileSync(ts.backlogPath(team), JSON.stringify({ v: 2, nextIssue: 4, sprint: { current: null, next: null }, issues: [{ id: 'I3', title: 'Snackbar unseen after dialer', type: 'bug', status: 'open' }] }));
   const s0 = ts.fromIssue(team, 'I3');
-  assert.deepEqual([s0.step, s0.next], ['debug', 'debugger: reproduce, find the cause, name the owner']);
+  assert.deepEqual([s0.step, s0.next], ['intake', 'intake: the contract; then the debugger, or the owner when the cause is shown']);
   assert.match(ts.spawnBlock(team, 'I3-T1'), /no contract\.accept/, 'no builder before the contract');
   ts.onSpawn(team, { agent: 'technical-team:team-developer', ticket: 'I3-T1' });
   assert.throws(() => ts.dropStory(team, 'I3', 'fixed'), /drop as one of/);
@@ -355,12 +369,121 @@ test('deriveKey: readable, never taken, never a digit suffix', () => {
   assert.equal(ts.deriveKey('2fa-setup'), 'FA2');
 });
 
-test('spec rules ignore fenced code, catch revision headings and long lines', () => {
-  assert.deepEqual(ts.specProblems('# A\n\n## Decision log\n\n- 2026-11-21 · keep X · because Y\n'), []);
-  assert.equal(ts.specProblems('## Revised plan (r2)\n').length, 1);
-  assert.equal(ts.specProblems('### Round 3 changes\n').length, 1);
-  assert.equal(ts.specProblems('```\n## Round 3\n```\n').length, 0);
-  assert.match(ts.specProblems(`${'x'.repeat(301)}\n`)[0], /301 chars/);
+const template = (name) => fs.readFileSync(new URL(`../plugins/team/templates/core/${name}.md`, import.meta.url), 'utf8');
+
+test('documents: each template passes its own check', () => {
+  for (const [name, kind] of [['STORY', 'story'], ['ARCHITECTURE', 'architecture'], ['DESIGN', 'design']]) assert.deepEqual(ts.docProblems(kind, template(name)), [], name);
+});
+
+test('documents: missing, unknown, empty and misplaced sections, ACs, sizes', () => {
+  const doc = template('STORY');
+  const has = (text, re, kind = 'story') => assert.match(ts.docProblems(kind, text).join('\n'), re);
+  assert.deepEqual(ts.docProblems('story', doc.replace(/## Design[\s\S]*?(?=\n## Decisions)/, '## Design\nnone\n\n## Screens\nnone\n')), [], 'a part not needed is one line');
+  has(doc.replace('### Goals', '### Open questions'), /Spec: no "Goals"\nSpec: "Open questions" is not in the template/);
+  has(`${doc}\n## Round 3 changes\nx\n`, /"Round 3 changes" is not in the template/);
+  has(doc.replace(/## Spec[\s\S]*?(?=\n## Design)/, '## Spec\nnone\n'), /Spec: no "Purpose"/);
+  has(doc.replace(/(### Risks\n).*/, '$1'), /"Risks" is empty: write none/);
+  has(doc.replace(/## Decisions[\s\S]*/, '').replace('## Spec', '## Decisions\nnone\n\n## Spec'), /order is Spec · Design · Screens · Decisions/);
+  has(doc.replace(/- AC1:.*/, 'none'), /no acceptance criterion/);
+  has(doc.replace(/- AC1:.*/, '- AC1: a → b\n- AC1: c → d'), /AC1 twice/);
+  has(doc.replace(/- AC1:.*/, Array.from({ length: 13 }, (_, n) => `- AC${n + 1}: a → b`).join('\n')), /13 acceptance criteria \(max 12\)/);
+  has(`${doc}\n${'x'.repeat(301)}\n`, /301 characters/);
+  has(template('ARCHITECTURE') + '\n- a rule'.repeat(121), /lines \(max 120\)/, 'architecture');
+  assert.deepEqual(ts.docProblems('story', doc.replace('<screen> → <action>', '## Round 3')), [], 'a heading in a block is no section');
+});
+
+test('documents: a dead path is told, a route, a package, a placeholder and a block are not', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'docs-'));
+  fs.mkdirSync(path.join(d, 'src', 'cart'), { recursive: true });
+  fs.writeFileSync(path.join(d, 'src', 'cart', 'view.ts'), '');
+  const doc = template('ARCHITECTURE').replace('- <rule new code must follow>', '- `src/cart/view.ts`, `src/cart/view.ts:12`, `src/cart/`, `/users/42.json`, `@acme/ui`, `text/html`, `src/<name>/view.ts`\n- `src/gone/view.ts` and `lib/`');
+  assert.deepEqual(ts.docProblems('architecture', doc, d), ['no such file: src/gone/view.ts, lib/']);
+  fs.rmSync(d, { recursive: true });
+});
+
+test('documents: a done story\'s file goes to archive/ with the next render, never over another; an orphan is drift', () => {
+  const team = tmpTeam();
+  const put = (f) => { fs.mkdirSync(path.join(team, path.dirname(f)), { recursive: true }); fs.writeFileSync(path.join(team, f), template('STORY')); };
+  const there = (f) => fs.existsSync(path.join(team, f));
+  put('work/CART.md'); put('work/GONE.md'); put('archive/CART.md');
+  const save = (over) => { fs.mkdirSync(path.join(team, 'stories'), { recursive: true }); fs.writeFileSync(path.join(team, 'stories', 'CART.json'), JSON.stringify(story(over))); ts.renderTeam(team); };
+  save({});
+  assert.ok(there('work/CART.md'), 'open story: the file stays');
+  assert.deepEqual(ts.docsDrift(team).map((x) => [x.file, x.kind]), [['work/GONE.md', 'no-story']]);
+  assert.match(ts.driftTeam(team, { commits: [] }).map((x) => `${x.file} ${x.kind}`).join('\n'), /work\/GONE\.md document/);
+  save({ status: 'done', tickets: story().tickets.map((t) => ({ ...t, status: 'done' })) });
+  assert.ok(!there('work/CART.md') && there('archive/CART.md') && there('archive/CART-2.md'));
+  assert.ok(there('work/GONE.md'), 'a file with no story is the user\'s call');
+});
+
+const spec = (acs, replaces = 'none') => template('STORY').replace(/- AC1:.*/, acs).replace(/(### Replaces\n).*/, `$1${replaces}`);
+test('documents: a finished story takes the ACs it replaces out of the old specs; the last one deletes the file; a dropped story takes nothing', () => {
+  const team = tmpTeam(), root = path.dirname(team);
+  const put = (f, x) => { fs.mkdirSync(path.join(team, path.dirname(f)), { recursive: true }); fs.writeFileSync(path.join(team, f), x); };
+  const get = (f) => (fs.existsSync(path.join(team, f)) ? fs.readFileSync(path.join(team, f), 'utf8') : null);
+  const end = (status) => { put('stories/CART.json', JSON.stringify(story({ status: 'done', tickets: story().tickets.map((t) => ({ ...t, status })) }))); return ts.renderTeam(team); };
+  const olds = () => { put('archive/LOGIN.md', spec('- AC1: a → b\n- AC3: c → d,\n  and e\n- AC10: f → g')); put('archive/TAX.md', spec('- AC1: a → b')); put('archive/BILL.md', spec('- AC1: a → b\n- AC2: a → c')); };
+  const next = spec('- AC1: x → y', '- LOGIN AC1, AC3: now three tries\n- TAX AC1: gone\n- BILL all: new billing');
+  olds(); put('work/CART.md', next);
+  assert.deepEqual(ts.docProblems('story', next, root), []);
+  end('dropped');
+  assert.ok(get('archive/dropped/CART.md') && !get('archive/CART.md') && get('archive/TAX.md') && /AC3/.test(get('archive/LOGIN.md')), 'nothing built: the old specs stay');
+  put('work/CART.md', next);
+  assert.deepEqual(end('done'), ['archive/LOGIN.md: AC1, AC3 removed (replaced)', 'archive/TAX.md deleted (replaced)', 'archive/BILL.md deleted (replaced)']);
+  assert.equal(get('archive/LOGIN.md'), spec('- AC10: f → g'), 'the wrapped line goes too, AC10 is not AC1');
+  assert.ok(get('archive/CART.md') && !get('archive/TAX.md') && !get('archive/BILL.md'));
+  assert.deepEqual(end('done'), [], 'once');
+});
+
+test('documents: a partly dropped story keeps its spec in work/ and deletes nothing until it is settled', () => {
+  const team = tmpTeam(), at = (f) => path.join(team, f), there = (f) => fs.existsSync(at(f));
+  for (const [f, x] of [['archive/LOGIN.md', spec('- AC1: a → b')], ['work/CART.md', spec('- AC1: x → y', '- LOGIN all: new login')]]) { fs.mkdirSync(path.dirname(at(f)), { recursive: true }); fs.writeFileSync(at(f), x); }
+  ts.writeStory(team, story({ status: 'done', tickets: [tk({ status: 'done' }), tk({ id: 'CART-T2', status: 'dropped' })] }));
+  assert.deepEqual(ts.renderTeam(team), []);
+  assert.ok(there('work/CART.md') && there('archive/LOGIN.md'));
+  assert.deepEqual(ts.docsDrift(team).map((x) => x.kind), ['partly-dropped']);
+  assert.throws(() => ts.settleSpec(team, 'NOPE'), /no \.team\/work\/NOPE/);
+  assert.deepEqual(ts.settleSpec(team, 'CART'), ['archive/LOGIN.md deleted (replaced)', 'work/CART.md → archive/CART.md']);
+  ts.writeStory(team, story()); fs.writeFileSync(at('work/CART.md'), spec('- AC1: x → y'));
+  assert.throws(() => ts.settleSpec(team, 'CART'), /not a done story/);
+});
+
+test('documents: a Replaces line that is not exact is told and deletes nothing', () => {
+  const team = tmpTeam(), root = path.dirname(team);
+  fs.mkdirSync(path.join(team, 'archive'), { recursive: true });
+  fs.writeFileSync(path.join(team, 'archive', 'LOGIN.md'), spec('- AC1: a → b'));
+  const doc = spec('- AC1: x → y', '- LOGIN\n- LOGIN (AC1)\n- LOGIN AC4: x\n- NOPE all: x');
+  assert.deepEqual(ts.replacesOf(doc).bad, ['LOGIN', 'LOGIN (AC1)']);
+  assert.deepEqual(ts.docProblems('story', doc, root).map((x) => x.replace(/ is not .*/, '')), ['Replaces: "LOGIN"', 'Replaces: "LOGIN (AC1)"', 'Replaces: LOGIN has no AC4', 'Replaces: no .team/archive/NOPE.md']);
+});
+
+test('spawnBlock: a part marked recheck stops the build until its date is back', () => {
+  const team = tmpTeam();
+  ts.writeStory(team, story({ contract: { scope: 'x', accept: ['t::a'], out: ['y'] } }));
+  const put = (design) => { fs.mkdirSync(path.join(team, 'work'), { recursive: true }); fs.writeFileSync(path.join(team, 'work', 'CART.md'), template('STORY').replace(/^Approved:.*$/m, `Approved: spec 2026-12-25 · design ${design} · screens none`)); };
+  put('recheck'); assert.match(ts.spawnBlock(team, 'CART-T1'), /design recheck/);
+  put('2026-12-25'); assert.equal(ts.spawnBlock(team, 'CART-T1'), null);
+});
+
+test('noteFolders: a new folder beside the ones the tree shows is noted; a deeper, a known, a drawn or a hidden one is not', () => {
+  const team = tmpTeam(), root = path.dirname(team);
+  const git = (...a) => execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...a], { cwd: root, stdio: 'ignore' });
+  const put = (f) => { fs.mkdirSync(path.join(root, path.dirname(f)), { recursive: true }); fs.writeFileSync(path.join(root, f), 'x'); };
+  const tree = ['shop/', '├── src/            code', '│   ├── cart/       the cart', '│   └── tax/', '├── packages/', '│   └── <name>/', '└── infra/'].join('\n');
+  fs.writeFileSync(path.join(team, 'ARCHITECTURE.md'), template('ARCHITECTURE').replace(/(## Structure\n```\n)[\s\S]*?(\n```)/, `$1${tree}$2`));
+  assert.deepEqual(ts.treeFolders(fs.readFileSync(path.join(team, 'ARCHITECTURE.md'), 'utf8'), root), ['src', 'src/cart', 'src/tax', 'packages', 'packages/<name>', 'infra']);
+  ts.writeStory(team, story());
+  put('src/old/a.js'); git('init', '-q'); git('add', '-A'); git('commit', '-qm', 'x');
+  const added = ['src/pay/a.js', 'src/pay/ui/b.js', 'src/cart/ui/c.js', 'src/old/b.js', 'packages/x/a.js', 'infra/aws/a.tf', 'web/a.js', '.github/a.yml', 'src/other/a.js'];
+  ts.noteFolders(team, 'CART', new Set(added), (f) => !f.includes('other'));
+  assert.deepEqual(load(team, 'CART').folders, ['src/pay/', 'web/']);
+  put('src/pay/a.js');
+  ts.noteFolders(team, 'CART', new Set(['src/cart/b.js']));
+  assert.deepEqual(load(team, 'CART').folders, ['src/pay/'], 'another builder keeps what is still there');
+  const doc = path.join(team, 'ARCHITECTURE.md');
+  fs.writeFileSync(doc, fs.readFileSync(doc, 'utf8').replace('└── tax/', '└── pay/'));
+  ts.noteFolders(team, 'CART', new Set());
+  assert.equal(load(team, 'CART').folders, undefined, 'drawn: gone');
 });
 
 test('migrate: a ≤0.43 workspace (items/, TASKS.md, ISSUES.md) becomes stories + backlog; dry run first; old files to archive/v1', () => {

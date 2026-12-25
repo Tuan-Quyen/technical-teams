@@ -2,7 +2,7 @@
 
 > Used by: retrospector · Read when: writing a proposal's draft or diff
 
-The report holds the four-heading frame of each proposal (skill Method §5); the files it changes live beside it:
+The report (`report.md`) holds the four-heading frame of each proposal; the ones the user picked get their files in `.team/retrospect/<YYYY-MM-DD>/`:
 
 | Proposal | Draft (`drafts/<kind>/<name>.md`, kind = agents, skills, commands) | Diff (`changes.md`, heading `## <id> · <path>`, id = A1, S1, C1…) | Also |
 |---|---|---|---|
@@ -40,7 +40,7 @@ An agent draft:
 ```markdown
 ---
 name: team-<kebab-case>
-description: "<Role>: <what it does>. Use PROACTIVELY when <trigger conditions seen in the evidence>. Not for <the neighbouring agent's job>."
+description: "<Role>: expert in <field>. Use PROACTIVELY when <the situations seen in the evidence>."
 model: <sonnet | opus | haiku | inherit>
 color: <one of the 8, by role group>
 disallowedTools: <only what the role must not do>

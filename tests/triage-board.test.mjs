@@ -95,7 +95,7 @@ test('run → collect → merged: results come from the stories on the branch, a
 
   const live = p.run('progress', 'B1', '--branch', 'batch-b1');
   assert.match(live, /B1 running: 1\/3 closed\nI1 ok/);
-  assert.match(live, /I2 todo — debugger/, 'where the session is, from its worktree');
+  assert.match(live, /I2 todo — intake/, 'where the session is, from its worktree');
   const seen = (id) => tb.view(p.team).issues.find((i) => i.id === id);
   assert.deepEqual([seen('I1').state, seen('I2').state, seen('I3').live], ['review', 'running', 'todo']);
 
@@ -107,7 +107,7 @@ test('run → collect → merged: results come from the stories on the branch, a
   assert.deepEqual(p.state('B1').stat, { commits: 1, files: 1, add: 1, del: 1 });
   assert.match(p.run('summary'), /B1 A \| To merge \| 1\/3 passed, 2 not passed[\s\S]*- I1 passed: 12 tests pass \(/);
   assert.match(c, /B1 review: 1\/3 closed/);
-  assert.match(c, /I2 open — story todo: debugger/);
+  assert.match(c, /I2 open — story todo: intake/);
   assert.match(c, /I3 open — nothing to change/);
   assert.match(c, /1 commit\(s\) on batch-b1/);
   assert.equal(p.state('B1').retry, true);
@@ -141,7 +141,7 @@ test('issues on one file share a story: grouped in the brief, both results read 
   git(p.root, 'worktree', 'add', '-q', '-b', 'batch-b1', wt);
   const own = path.join(wt, '.team');
   const s = ts.fromIssue(own, ['I1', 'I2']);
-  assert.match(p.run('progress', 'B1', '--branch', 'batch-b1'), /I2 todo — debugger/, 'live state of an issue in a shared story');
+  assert.match(p.run('progress', 'B1', '--branch', 'batch-b1'), /I2 todo — intake/, 'live state of an issue in a shared story');
   s.tickets[0].status = 'done'; s.issues.forEach((i) => { i.status = 'fixed'; }); ts.writeStory(own, s);
   git(wt, 'add', '.team/stories'); git(wt, 'commit', '-qm', 'the fix');
   // A story with a key of its own is found too.
