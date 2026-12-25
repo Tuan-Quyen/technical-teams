@@ -247,6 +247,7 @@ test('from-issue makes a one-ticket story; close-sprint archives done work (or d
     issues: [{ id: 'I3', title: 'Total wrong', type: 'bug', status: 'open', area: 'CART' }, { id: 'I4', title: 'Dup', type: 'bug', status: 'duplicate' }] });
   const s = ts.fromIssue(team, 'I3');
   assert.deepEqual([s.key, s.tickets[0].id, s.tickets[0].sprint, s.issues[0].ticket], ['I3', 'I3-T1', 'S1', 'I3-T1']);
+  assert.deepEqual(s.gates, ['code-reviewer'], 'qa joins when the diff calls it');
   assert.ok(!JSON.parse(fs.readFileSync(ts.backlogPath(team), 'utf8')).issues.some((i) => i.id === 'I3'), 'moved out of the backlog');
   assert.throws(() => ts.fromIssue(team, 'I3'), /not in \.team\/backlog\.json/);
   ts.writeStory(team, story({ tickets: [tk({ status: 'done', closed: '2026-12-07' })] }));
@@ -435,6 +436,19 @@ test('documents: a finished story takes the ACs it replaces out of the old specs
   assert.deepEqual(end('done'), [], 'once');
 });
 
+test('documents: a partly dropped story keeps its spec in work/ and deletes nothing until it is settled', () => {
+  const team = tmpTeam(), at = (f) => path.join(team, f), there = (f) => fs.existsSync(at(f));
+  for (const [f, x] of [['archive/LOGIN.md', spec('- AC1: a → b')], ['work/CART.md', spec('- AC1: x → y', '- LOGIN all: new login')]]) { fs.mkdirSync(path.dirname(at(f)), { recursive: true }); fs.writeFileSync(at(f), x); }
+  ts.writeStory(team, story({ status: 'done', tickets: [tk({ status: 'done' }), tk({ id: 'CART-T2', status: 'dropped' })] }));
+  assert.deepEqual(ts.renderTeam(team), []);
+  assert.ok(there('work/CART.md') && there('archive/LOGIN.md'));
+  assert.deepEqual(ts.docsDrift(team).map((x) => x.kind), ['partly-dropped']);
+  assert.throws(() => ts.settleSpec(team, 'NOPE'), /no \.team\/work\/NOPE/);
+  assert.deepEqual(ts.settleSpec(team, 'CART'), ['archive/LOGIN.md deleted (replaced)', 'work/CART.md → archive/CART.md']);
+  ts.writeStory(team, story()); fs.writeFileSync(at('work/CART.md'), spec('- AC1: x → y'));
+  assert.throws(() => ts.settleSpec(team, 'CART'), /not a done story/);
+});
+
 test('documents: a Replaces line that is not exact is told and deletes nothing', () => {
   const team = tmpTeam(), root = path.dirname(team);
   fs.mkdirSync(path.join(team, 'archive'), { recursive: true });
@@ -464,8 +478,13 @@ test('noteFolders: a new folder beside the ones the tree shows is noted; a deepe
   const added = ['src/pay/a.js', 'src/pay/ui/b.js', 'src/cart/ui/c.js', 'src/old/b.js', 'packages/x/a.js', 'infra/aws/a.tf', 'web/a.js', '.github/a.yml', 'src/other/a.js'];
   ts.noteFolders(team, 'CART', new Set(added), (f) => !f.includes('other'));
   assert.deepEqual(load(team, 'CART').folders, ['src/pay/', 'web/']);
+  put('src/pay/a.js');
+  ts.noteFolders(team, 'CART', new Set(['src/cart/b.js']));
+  assert.deepEqual(load(team, 'CART').folders, ['src/pay/'], 'another builder keeps what is still there');
+  const doc = path.join(team, 'ARCHITECTURE.md');
+  fs.writeFileSync(doc, fs.readFileSync(doc, 'utf8').replace('└── tax/', '└── pay/'));
   ts.noteFolders(team, 'CART', new Set());
-  assert.equal(load(team, 'CART').folders, undefined);
+  assert.equal(load(team, 'CART').folders, undefined, 'drawn: gone');
 });
 
 test('migrate: a ≤0.43 workspace (items/, TASKS.md, ISSUES.md) becomes stories + backlog; dry run first; old files to archive/v1', () => {

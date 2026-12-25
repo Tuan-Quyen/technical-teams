@@ -44,6 +44,29 @@ The control center was an artifact: it lived in the claude.ai organization of th
 
 - A story worked on in a git worktree outside a batch was missing from the hub. It is shown now with its branch, without the buttons that would act on the main checkout.
 
+## 0.48.2 — 2026-12-25 (stories close when they should, prompts that agree)
+
+An audit of the whole plugin: every fault below was reproduced on the real hook or script, or is two files that said different things.
+
+### Fixed
+
+- **Gates that finish together no longer lose a verdict**: each hook read and wrote the story without the lock, and with three gates ending at the same moment 11 of 25 test runs left the ticket `doing` for good. The hooks' board changes now take `withLock`.
+- **A conceded challenge closes the story.** The gate's PASS came while the finding was still `challenged`, and nothing looked again once it was `rejected`; the hook now does after each story write.
+- **`- **Verdict:** PASS` counts**: bold or code marks around a Handoff field were read as no verdict.
+- **Another agent's temp patch does not hold back code-reviewer or security**, which write no file; their PASS was dropped.
+- The shell guard refuses only a real `git commit` / `git push` (not `git log --grep commit` or a path with `push` in it), and lets `git rm --cached` and `docker run --rm` name a board file.
+- `outside` leaves out a file the builder only read in the shell, and handles file names with accents.
+- `fix I<n>` starts with code-reviewer only; qa joins when the diff calls it, as the flow says.
+- `review`, `test` and `standup plan` named the wrong step of their parent (`standup plan` would have built before the sprint was agreed). A test checks the blocks' parent steps.
+- The triage board does not start a batch whose issue is already in a story outside it.
+- **Retro miner**: commands run through the Skill tool count as commands (they were "unknown skills" and "never used"), escaped bugs come from the JSON board (always 0 before), and refusals of today's guard are recognised.
+
+### Changed
+
+- **Less overscope**: developer handles the states its change can reach, not a fixed list; a missing unit test is named in `/test` only, never a gate's finding; `/review` offers its findings one way (the bar, then the user's pick), not a triage run.
+- **One order per rule**: a file outside the ticket is asked for before it is touched; the orchestrator asks no pipeline question before the intake; `infra` starts with the intake too; qa's mode scopes live in `team-qa.md` only.
+- code-reviewer reports a defect a user could trigger with its call path, so it blocks, instead of waiting for qa while its own PASS closes the story.
+
 ## 0.48.1 — 2026-12-25 (intake first, nothing written before your go, three hand-written files)
 
 The orchestrator picked a pipeline before it knew the scope, a contract could leave out what will not be done, every bug paid for a debugger even when the output already showed the wrong line, and "touch only the ticket's files" was a prompt rule nobody checked.
@@ -58,11 +81,11 @@ The orchestrator picked a pipeline before it knew the scope, a contract could le
 ### Added
 
 - **Intake** (run-kit § The flow 1, `references/intake.md`), before the pipeline is picked: read the request and the code, draft the contract, ask only the gaps that change the work, one question at a time, and redraft after each answer. It stops when nothing is guessed, not at a number of questions; 5 is only the limit at which it proposes a split or a spec. The user sees three lines: do, done when, not doing.
-- **`outside` on a ticket** (hook): files the builder changed that no ticket of its story lists, tests, docs and lockfiles left out. The orchestrator settles each before the gates: a reason → the ticket's `files`, none → taken out. Only files this builder edited or named in a shell command count, so the user's own changes in the tree do not.
+- **`outside` on a ticket** (hook): files the builder changed that no ticket of its story lists, tests, docs and lockfiles left out. The orchestrator settles each before the gates: a reason → the ticket's `files`, none → taken out. Only files this builder edited or named in a shell command count, so the user's own changes in the tree do not. A noted file stays until it is listed or taken out, whoever hands back next.
 - **Each document has its own intake**, asked by its owner before the draft: ba about the problem and the result, architect about reuse, data and stack, designer about feeling, material and effects. One question at a time; no open question is left in a file.
 - **Style by five options** (designer): after the intake, one local HTML page shows the same real screen in five working styles that differ in material and layout; the user picks, mixes, or turns them all down for five new ones.
 - **The documents are kept tidy by code**: after a write the hook names missing, unknown, misplaced or empty sections, more than 12 ACs, sizes and dead paths; a done story's file and the page of options go to `archive/` by themselves; a file whose story is gone is drift.
-- **One live spec per behaviour**: a new spec lists the old ACs it takes over in `### Replaces`. When its story is done the hook removes them from the old spec in `archive/`, and deletes that file when no AC is left. A dropped story removes nothing; its file goes to `archive/dropped/`. Without `.team/` in git the removed text is gone.
+- **One live spec per behaviour**: a new spec lists the old ACs it takes over in `### Replaces`. When its story is done the hook removes them from the old spec in `archive/`, and deletes that file when no AC is left. A dropped story removes nothing; its file goes to `archive/dropped/`. A partly dropped one waits in `work/` until its spec holds only what was built (`team-state.mjs settle <KEY>`). Without `.team/` in git the removed text is gone.
 - **A spec that changes after the go** has its own steps (`references/intake.md`): the user sees the ACs added, changed and removed; a Design or Screens it touches is marked `recheck`, and the hook refuses a builder until it is settled.
 - **`folders` on a story** (hook): new folders the tree in `ARCHITECTURE.md` does not show, settled before the gates.
 

@@ -14,7 +14,7 @@
 //   subagent-stop  also: a Handoff with the brief's Ticket/Story → blocked, built, a gate's Verdict (PASS/FAIL) → done / doing;
 //                  a builder's done → its diff adds gates to the story (team-state.mjs triggersFrom); files it changed that no ticket of the story lists go to
 //                  the ticket's `outside` (noteOutside), new folders ARCHITECTURE.md does not show to the story's `folders` (noteFolders)
-//   post-write     PostToolUse Write|Edit|MultiEdit (any session): a board write → TASKS.md and ISSUES.md regenerated, plan
+//   post-write     PostToolUse Write|Edit|MultiEdit (any session): a board write → the story closes if that write cleared its last blocker after every gate passed (closeCleared), TASKS.md and ISSUES.md regenerated, plan
 //                  rules and drift told to the writer (never a block); a document (work/<KEY>.md, ARCHITECTURE.md, DESIGN.md) → its problems told;
 //                  DESIGN.md written → the page of options goes to archive/
 //   stop           Stop (main session) → it takes the clicks of the project's page (control center) and no `wait` runs: sent back once to wait again
@@ -36,7 +36,8 @@ process.on('unhandledRejection', () => process.exit(0));
 
 if (mode === 'pre-shell' && isSpecialist) {
   const cmd = String(input.tool_input?.command || '');
-  if (/\bgit\b[^\n|;&]*\b(commit|push)\b/.test(cmd)) {
+  // The subcommand itself, after git's own options; `git log --grep commit` or a path with "push" in it is a read.
+  if (/\bgit(?:\s+(?:(?:-[cC]|--git-dir|--work-tree|--namespace)\s+|-(?!(?:[cC]|-git-dir|-work-tree|-namespace)\s))(?:"[^"\n]*"|'[^'\n]*'|\\.|\$\([^)\n]*\)|\$(?!\()|[^\s"'$\\])+)*\s+(?:commit|push)\b/.test(cmd)) {
     out({
       hookSpecificOutput: {
         hookEventName: 'PreToolUse',
@@ -70,7 +71,9 @@ function lastAssistantText() {
 }
 
 const HANDOFF_HINT = 'technical-team: end with your Handoff block from specialist-rules (### Handoff, then - Status: done | blocked | needs-input, - Files, - Evidence, - Next).';
-const hasHandoffBlock = (m) => /^#{2,4}\s*Handoff\b/m.test(m) && /-\s*Status:\s*(done|blocked|needs-input)\b/i.test(m) && /-\s*Evidence:/i.test(m);
+// Bold or code marks around a field (`- **Verdict:** PASS`) are only formatting.
+const plain = (m) => String(m).replace(/[*`]/g, '');
+const hasHandoffBlock = (t, m = plain(t)) => /^#{2,4}\s*Handoff\b/m.test(m) && /-\s*Status:\s*(done|blocked|needs-input)\b/i.test(m) && /-\s*Evidence:/i.test(m);
 
 // A temporary data patch (test-process/references/data-patching.md) must not stay behind.
 // Built from two parts so this file never contains the literal marker (the repo is dogfooded).
@@ -114,7 +117,9 @@ function leftoverPatches() {
   } catch { return []; } // not a repo, no HEAD, git missing → no opinion
   return hits;
 }
+// code-reviewer and security write no file: another agent's patch in the shared tree is not theirs to remove.
 const patchReason = () => {
+  if (/^technical-team:team-(code-reviewer|security)$/.test(type)) return '';
   const hits = leftoverPatches();
   return hits.length ? `technical-team: ${MARKER} left in the working tree (${hits.slice(0, 5).join(', ')}${hits.length > 5 ? `, +${hits.length - 5} more` : ''}). Remove the ${MARKER} lines (see test-process/references/data-patching.md), then hand back.` : '';
 };
@@ -211,7 +216,7 @@ if (mode === 'pre-shell') {
   const B = String.raw`\S*\.team/(?:stories/|backlog\.json|TASKS\.md|ISSUES\.md)`;
   // A write: a redirect into the board, sed -i / tee / rm / truncate / mv on it (mv from or to it), cp INTO it (board path last), or an
   // interpreter that names it and writes (open(…,'w'), json.dump, writeFileSync, -i). Reads (cat, json.load, print(json.dumps(…)), cp out) pass.
-  const writes = new RegExp(String.raw`>>?\s*["']?${B}|(?:\bsed\s+-i|\btee\b|\brm\b|\btruncate\b|\bmv\b)[^|;&\n]*${B}|\bcp\b[^|;&\n]*\s["']?${B}[^\s|;&]*["']?\s*(?:$|[|;&\n])`).test(cmd)
+  const writes = new RegExp(String.raw`>>?\s*["']?${B}|(?:\bsed\s+-i|\btee\b|(?<!-)\brm\b(?!\s+--cached)|\btruncate\b|\bmv\b)[^|;&\n]*${B}|\bcp\b[^|;&\n]*\s["']?${B}[^\s|;&]*["']?\s*(?:$|[|;&\n])`).test(cmd)
     || (/(?:\bpython3?\b|\bnode\s+-e|\bperl\b)[\s\S]*\.team\/(?:stories\/|backlog\.json)/.test(cmd) && /open\([^)]*,\s*['"][wa]|json\.dump\b|write_text|writeFileSync|\bperl\s+-[a-z]*i/.test(cmd));
   if (writes && !/team-state\.mjs/.test(cmd)) deny('PreToolUse', 'the board (.team/stories/, backlog.json and its views) is written with Write or Edit, so the hooks check it and move statuses; a shell write skips them. Use Write/Edit, or `node ${CLAUDE_PLUGIN_ROOT}/tools/team-state.mjs from-issue | close-sprint | render`.');
 }
@@ -219,6 +224,8 @@ if (mode === 'pre-shell') {
 // Brief lines of a team spawn: `Ticket: CART-T2` and `Story: CART` (or `Key: CART`).
 const briefTicket = (t) => (String(t).match(/\bTicket:\s*`?([A-Z][A-Z0-9]{1,5}-T\d+)\b/) || [])[1] || null;
 const briefStory = (t) => (String(t).match(/\b(?:Story|Key):\s*`?([A-Z][A-Z0-9]{1,5})\b/) || [])[1] || null;
+// Parallel agents stop at the same moment: each board change is one locked read-change-write, inside the hook's timeout.
+const LOCK = { wait: 5000 };
 const teamDir = () => { const c = String(input.cwd || ''); return c && existsSync(`${c}/.team`) ? `${c}/.team` : null; };
 
 if (mode === 'pre-agent') {
@@ -232,8 +239,7 @@ if (mode === 'pre-agent') {
     if (why) deny('PreToolUse', why);
     else try {
       const ts = await board();
-      const lines = ts.onSpawn(team, { agent, ticket });
-      ts.renderTeam(team);
+      const lines = ts.withLock(team, () => { const l = ts.onSpawn(team, { agent, ticket }); ts.renderTeam(team); return l; }, LOCK);
       tell('PreToolUse', lines);
     } catch { /* never block */ }
   }
@@ -266,12 +272,13 @@ function touchedBy() {
       }
     }
   } catch { /* no transcript */ }
-  return (f) => edits.some((e) => e === f || e.endsWith(`/${f}`)) || cmds.some((c) => c.includes(f));
+  const READ = /^\s*(?:cat|head|tail|less|ls|wc|grep|rg|sed -n|git (?:diff|show|log|status|blame))\b[^;&|>\n]*$/;
+  return (f) => edits.some((e) => e === f || e.endsWith(`/${f}`)) || cmds.some((c) => c.includes(f) && !READ.test(c));
 }
 async function handoffEvent() {
   const team = teamDir();
   if (!team || !isSpecialist) return;
-  const msg = lastAssistantText();
+  const msg = plain(lastAssistantText());
   if (!hasHandoffBlock(msg)) return;
   const brief = firstBrief();
   const ticket = briefTicket(brief);
@@ -281,17 +288,19 @@ async function handoffEvent() {
     const ts = await board();
     const status = (msg.match(/-\s*Status:\s*(done|blocked|needs-input)\b/i) || [])[1]?.toLowerCase();
     // `PASS (not run: …)` is no PASS: the user decides (team-state.mjs accept).
-    const verdict = (msg.match(/-\s*Verdict:\s*\**\s*(PASS|FAIL)\b(?!\s*\**\s*\(not run)/i) || [])[1]?.toUpperCase();
+    const verdict = (msg.match(/-\s*Verdict:\s*(PASS|FAIL)\b(?!\s*\(not run)/i) || [])[1]?.toUpperCase();
     const lines = [];
-    // A builder's diff calls its gates (security, dba, qa) and suggests devops / writer / designer.
-    if (status === 'done' && /^technical-team:team-(developer|dba|devops)$/.test(type) && (story || ticket)) {
-      const d = ts.changedFiles(String(input.cwd || ''));
-      lines.push(...ts.applyTriggers(team, story || ts.storyKeyOf(ticket), d.files, d.added));
-      if (ticket) lines.push(...ts.noteOutside(team, ticket, d.files, touchedBy()));
-      lines.push(...ts.noteFolders(team, story || ts.storyKeyOf(ticket), d.added, touchedBy()));
-    }
-    lines.push(...ts.onHandoff(team, { agent: type, ticket, story, status, verdict }));
-    lines.push(...ts.renderTeam(team));
+    ts.withLock(team, () => {
+      // A builder's diff calls its gates (security, dba, qa) and suggests devops / writer / designer.
+      if (status === 'done' && /^technical-team:team-(developer|dba|devops)$/.test(type) && (story || ticket)) {
+        const d = ts.changedFiles(String(input.cwd || ''));
+        lines.push(...ts.applyTriggers(team, story || ts.storyKeyOf(ticket), d.files, d.added));
+        if (ticket) lines.push(...ts.noteOutside(team, ticket, d.files, touchedBy()));
+        lines.push(...ts.noteFolders(team, story || ts.storyKeyOf(ticket), d.added, touchedBy()));
+      }
+      lines.push(...ts.onHandoff(team, { agent: type, ticket, story, status, verdict }));
+      lines.push(...ts.renderTeam(team));
+    }, LOCK);
     if (lines.length) process.stderr.write(`technical-team board: ${lines.join(' · ')}\n`);
   } catch { /* never block */ }
 }
@@ -323,7 +332,8 @@ if (mode === 'post-write') {
     const lines = [];
     try {
       const ts = await board();
-      ts.renderTeam(bm[1]);
+      if (bm[2].startsWith('stories/')) lines.push(...ts.closeCleared(bm[1], bm[2].slice(8, -5)));
+      lines.push(...ts.renderTeam(bm[1]));
       if (bm[2].startsWith('stories/')) {
         const s = JSON.parse(readFileSync(filePath, 'utf8'));
         lines.push(...ts.planProblems(s).map((p) => `${p.ticket} ${p.rule}: ${p.detail}`));
