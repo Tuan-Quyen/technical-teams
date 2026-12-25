@@ -304,7 +304,7 @@ test('per item: lead turns + runs naming the item, findings by gate, reopen, esc
     lead('fix the VAT bug in src/tax.js', t3), // L4
     tool('Write', { file_path: `${proj}/.team/items/fix-tax.json`, content: JSON.stringify(itemB) }, t3, 'w2'), // L5
     tool('Bash', { command: `cat > ${proj}/.team/items/hot-fix.json <<'EOF'\n{"slug":"hot-fix","pipeline":"fix","findings":[]}\nEOF` }, t3, 'b9'), // L6: a heredoc item write
-    tool('Edit', { file_path: `${proj}/.team/ISSUES.md`, old_string: 'x', new_string: '| I7 | VAT off | bug | major | P1 | CART | open | escaped cart-tax | – |' }, t3, 'e1'), // L6
+    tool('Edit', { file_path: `${proj}/.team/backlog.json`, old_string: '"issues": []', new_string: '"issues": [{ "id": "I7", "title": "VAT off", "type": "bug", "status": "open", "escaped": "CART" }]' }, t3, 'e1'),
   ]);
   const sub = path.join(root, 'projI', 's9', 'subagents');
   const agent = (id, item, ts) => {
@@ -324,11 +324,56 @@ test('per item: lead turns + runs naming the item, findings by gate, reopen, esc
   assert.equal(m.bashItemWrites, 1, 'a shell write of an item skips the post-write hook');
   assert.deepEqual([m.blockingQa, m.blockingSecurity, m.blockingReview, m.blockingDba], [1, 1, 0, 0]);
   assert.equal(m.reopenRatePct, 33);
-  assert.equal(m.escapedBugs, 1, 'the ISSUES.md row marked escaped');
+  assert.equal(m.escapedBugs, 1, 'the backlog issue marked escaped');
   assert.equal(m.escapedBugsByFile, 1, 'fix-tax touches src/tax.js of cart-tax, closed 3 days before');
   assert.ok(m.boardDrift >= 1 && d.signals.board[0].problems.some((p) => p.kind === 'view-stale'));
   const md = renderDigest(d);
   assert.match(md, /\| tokensPerItem \| \d+ \|/);
   assert.match(md, /\| Plugin version\(s\) \| Items \|/);
   assert.match(md, /view-stale/);
+});
+
+// A minimal session of the current flow; `rows` follow the typed command.
+const oneSession = (rows) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'retro-one-'));
+  write(path.join(root, 'projN', 'n1.jsonl'), [user('<command-name>/technical-team:run</command-name>\n<command-args>fix login</command-args>', at(2), { uuid: 'n-1' }), ...rows]);
+  return collect({ root, now: NOW, days: 14, since: SINCE });
+};
+
+test('a command the orchestrator invokes with the Skill tool counts as a command, not as an unknown skill', () => {
+  const d = oneSession([tool('Skill', { skill: 'technical-team:run-kit' }, at(2)), tool('Skill', { skill: 'technical-team:fix' }, at(2))]);
+  assert.deepEqual(d.signals.usage.commands, { run: 1, fix: 1 });
+  assert.deepEqual(d.signals.usage.skills, { 'run-kit': 1 });
+  assert.ok(!d.signals.neverUsed.includes('commands/fix'));
+  assert.ok(!d.signals.list.some((x) => x.id === 'unknown-skills'));
+});
+
+test('escaped bugs: issues marked `escaped` in a story or the backlog, by Write or Edit, once per issue ID', () => {
+  const iss = (id) => ({ id, title: 'VAT off', type: 'bug', status: 'open', escaped: 'CART' });
+  const edit = (new_string, old_string = 'x') => tool('Edit', { file_path: '/w/app/.team/backlog.json', old_string, new_string }, at(2));
+  const d = oneSession([
+    tool('Write', { file_path: '/w/app/.team/backlog.json', content: JSON.stringify({ ...emptyBacklog(), issues: [iss('I8'), { ...iss('I9'), escaped: undefined }] }) }, at(2)),
+    tool('Write', { file_path: '/w/app/.team/stories/I7.json', content: JSON.stringify({ v: 2, key: 'I7', issues: [iss('I7')] }) }, at(2)),
+    edit(JSON.stringify([iss('I8'), iss('I10')], null, 2)), // I8 again
+    edit('"status": "open", "escaped": "CART"', '"status": "open"'), // names no issue: still counted
+  ]);
+  assert.deepEqual(d.signals.items.escapes.map((e) => e.id).slice(0, 3).sort(), ['I10', 'I7', 'I8']);
+  assert.equal(d.signals.metrics.escapedBugs, 4);
+});
+
+test('guard: each refusal guard.mjs writes today is counted under its rule', () => {
+  const src = fs.readFileSync(path.join(REPO, 'plugins/team/hooks/guard.mjs'), 'utf8') + fs.readFileSync(path.join(REPO, 'plugins/team/tools/team-state.mjs'), 'utf8');
+  const cases = [
+    ['board-view', 'TASKS.md is generated from .team/stories/*.json and .team/backlog.json; write those', 'is generated from .team/stories/*.json and .team/backlog.json; write those'],
+    ['board-write', 'stories/Z9.json refused:\n- v must be 2', '} refused:\\n- '],
+    ['board-write', 'backlog.json would not be valid JSON (Unexpected end).', ' would not be valid JSON ('],
+    ['board-shell', 'the board (.team/stories/, backlog.json and its views) is written with Write or Edit, so', 'the board (.team/stories/, backlog.json and its views) is written with Write or Edit'],
+    ['builder-spawn', ".team/stories/CART.json has no contract.out: name at least one thing near the request that will not be done before a builder's spawn", "that will not be done before a builder's spawn"],
+    ['temp-patch', `${'TEAM-TEMP'}-PATCH left in the working tree (src/a.js:1).`, ' left in the working tree ('],
+  ];
+  for (const [rule, text, source] of cases) {
+    assert.ok(src.includes(source), `guard text changed: ${source}`);
+    const d = oneSession([tool('Write', {}, at(2), 'g'), result('g', `PreToolUse:Write hook error: technical-team: ${text}`, at(2), true)]);
+    assert.ok(d.signals.list.some((x) => x.id === `guard-${rule}-orchestrator`), `${rule}: ${text}`);
+  }
 });

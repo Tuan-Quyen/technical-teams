@@ -385,3 +385,13 @@ test('page: data is embedded inert, in the board\'s language, and its script par
   assert.equal(vm.runInNewContext(`(${code.match(/const D=(.*);\n/)[1]})`).issues[0].title, '</script><b>$& x');
   assert.match(code, /merged '\+d\.merge/);
 });
+
+test('run: an issue somebody works on in a story outside the batch is not started a second time', () => {
+  const p = project([issue(1), issue(2)]);
+  p.run('plan');
+  ts.fromIssue(p.team, 'I1');
+  const out = p.run('run', 'B1');
+  assert.match(out, /B1 not started: I1 \(story I1\)/); assert.doesNotMatch(out, /"prompt"/);
+  p.run('reset', 'B1'); // the user says that work is dead: the batch resumes the story
+  assert.match(p.run('run', 'B1'), /Already in a story[^\n]*I1\.json/);
+});

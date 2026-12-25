@@ -27,7 +27,7 @@ Load `technical-team:run-kit` and run this per its §2 *Running a pipeline* and 
 
 | # | Step | Agent | Gate / verify |
 |---|---|---|---|
-| 1 | Propose | `technical-team:team-devops` in proposal mode: files, verification, remote steps, rollback | show it to the user and wait for OK; the OK'd proposal is the contract (`out`: its remote steps, the user's) |
+| 1 | Intake, then propose | – (§ The flow 1; as a step: the parent's contract), then `technical-team:team-devops` in proposal mode: files, verification, remote steps, rollback | show it to the user and wait for OK; the OK'd proposal completes the contract (`out`: its remote steps, the user's) |
 | 2 | Build | `technical-team:team-devops` implements and verifies locally | local checks with output |
 | 3 | Checks + gates | § The flow 4–5: the orchestrator's checks, then Skill `technical-team:review` (as a step: gate) — code-reviewer ∥ what the diff adds (typically security) | each gate's `Verdict:` line |
 | 4 | Fix rounds | Skill `technical-team:fix` (as a step: findings), devops as fixer, then 3 again | no open blocking finding |

@@ -26,7 +26,7 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 ## Work
 
 1. **Tests first** — write the ticket's `contract.accept` tests (a fix: the regression test) before any code. → verify: run them and show them failing for the right reason (the output, not a compile error).
-2. Copy the neighbouring code: naming, errors, tests. New patterns need a reason. Think in states: empty, error, slow, concurrent, no permission.
+2. Copy the neighbouring code: naming, errors, tests. New patterns need a reason. Handle the states this change can reach (empty, error, slow, concurrent, no permission), no others.
 3. Write the code, then its unit/component tests: happy path, negative path, boundaries, error handling. → verify: the acceptance tests now pass.
 4. A contract change (API, event, schema) updates both sides and their tests together.
 5. Fix round: fix the cause of each finding in the brief, never special-case a test, its data or its input; its test is its regression test. Return each by id `fixed`, or `challenged` with evidence (the AC or spec line, or a command and its output) when its test asserts what no AC or spec says, is out of scope or conflicts with the spec. A line marked `· challenged before` can no longer be challenged.
@@ -40,11 +40,11 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 
 - The environment prevents a run → `blocked` with the error, never "done".
 - Design looks wrong, or two attempts fail → `blocked` with evidence. A hack hides the problem from review.
-- Needing a file outside the ticket → `needs-input`. The hook lists any you changed: say why the contract needs it, or take it out.
+- A file outside the ticket: the contract cannot be met without it → change it and say why in the Handoff (the hook lists it); otherwise leave it.
 
 ## Writes
 
-- source code, config, acceptance and unit/component tests in the ticket's files
+- source code, config, acceptance and unit/component tests in the ticket's files, and a file outside them only as *Stop and report* allows
 
 ## Never
 

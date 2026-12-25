@@ -43,11 +43,14 @@ const snip = (s, n = SNIP) => redact(String(s ?? '').replace(/\s+/g, ' ').trim()
 const GUARD_RULES = [
   ['handoff-missing', /end with your Handoff block/],
   ['no-commit', /specialists never commit or push/],
-  ['state-write', /item state \(\.team\/items\/, \.team\/STATE\.md\) belongs/],
-  ['state-generated', /\.team\/STATE\.md is generated from/],
-  ['item-schema', /breaks the item schema/],
-  ['spec-rules', /technical-team spec rules for/],
+  ['board-view', /is generated from \.team\/stories\//],
+  ['board-write', /technical-team: \S+\.json (refused:|would not be valid JSON)/],
+  ['board-shell', /the board \(\.team\/stories\/.* is written with Write or Edit/],
+  ['builder-spawn', /before a builder's spawn|was dropped by the user: open a new issue/],
+  ['temp-patch', /TEMP-PATCH left in the working tree/],
 ];
+// A refusal in a tool result: with the harness's hook prefix, or the guard's own text alone.
+const REFUSED_RE = /hook (error|blocking)|^technical-team: /i;
 const guardRule = (text) => (GUARD_RULES.find(([, re]) => re.test(text)) || [])[0];
 const STATUSES = ['done', 'blocked', 'needs-input'];
 
@@ -242,11 +245,17 @@ export function collect(opts = {}) {
     excluded: { dev: dev.map((s) => s.ref), probes: probes.map((s) => s.ref), olderVersions: older.map((s) => s.ref) } };
 }
 
-// A write to the team workspace: an item JSON (its last full state, and the turn touched it) or ISSUES.md rows
-// whose Source marks a bug that escaped a closed item (`escaped <slug>`, set by qa).
+// A write to the team workspace: an item JSON (its last full state, and the turn touched it), and the issues in it or in
+// backlog.json marked `escaped: <KEY>` (a bug in code a closed story changed).
 // ≤0.43 wrote .team/items/<slug>.json; 0.44 writes one story per file, .team/stories/<KEY>.json (same role here).
 const ITEM_FILE_RE = /\/\.team\/(?:items\/([a-z0-9][a-z0-9-]{0,47})|stories\/([A-Z][A-Z0-9]{1,5}))\.json$/;
-const ESCAPE_ROW_RE = /^\s*\|\s*(I\d+)\s*\|.*\|\s*`?escaped\s+`?([a-z0-9][a-z0-9-]{0,47})\b/gm;
+const ESCAPED_RE = /"escaped"\s*:\s*"([A-Z][A-Z0-9]{1,5})"/g;
+// The issue a mark belongs to: the nearest `id` before it in the written text; none there → the write itself, still counted.
+function escapesIn(s, i, e) {
+  for (const text of i.content != null ? [String(i.content)] : (i.edits || [i]).map((x) => String(x.new_string ?? ''))) {
+    for (const m of text.matchAll(ESCAPED_RE)) s.escapes.push({ id: [...text.slice(0, m.index).matchAll(/"id"\s*:\s*"(I\d+)"/g)].pop()?.[1] || e.ref, from: m[1], ...e });
+  }
+}
 // The orchestrator also writes items from the shell (a heredoc, a python one-off): the turn touched the item,
 // a heredoc gives its full text, other edits leave its state unknown. Each is counted (bashItemWrites): such a
 // write skips the post-write hook (0.44+ refuses shell writes to the board; a count above 0 there is drift).
@@ -264,6 +273,7 @@ function bashItemWrite(s, cmd, lt, e) {
 }
 
 function teamWrite(s, fp, i, lt, e) {
+  if (/\/\.team\/(stories\/[^/]+|backlog)\.json$/.test(fp)) escapesIn(s, i, e);
   const m0 = fp.match(ITEM_FILE_RE);
   const m = m0 && [m0[0], m0[1] || m0[2]];
   if (m) {
@@ -279,15 +289,10 @@ function teamWrite(s, fp, i, lt, e) {
     if (text == null) return;
     s.itemText.set(m[1], text);
     try { s.itemStates.set(m[1], { ...JSON.parse(text), ts: e.ts }); } catch { /* invalid JSON mid-edit */ }
-    return;
-  }
-  if (/\/\.team\/ISSUES\.md$/.test(fp)) {
-    const text = String(i.content ?? i.new_string ?? (i.edits || []).map((x) => x.new_string).join('\n'));
-    for (const r of text.matchAll(ESCAPE_ROW_RE)) s.escapes.push({ id: r[1], from: r[2], ...e });
   }
 }
 
-function scanSession({ project, id, file, subs, cutoff, P, re, ev }) {
+function scanSession({ project, id, file, subs, cutoff, P, re, ev, inv }) {
   const s = { project, id, ref: `${project}/${id}.jsonl`, cwd: null, start: null, end: null, entrypoint: null, ccVersion: null,
     pluginVersions: new Set(), usesPlugin: false, dev: false, probe: false, commands: [], spawns: [], workflows: [], skills: [], leadEdits: [], otherAgents: [],
     bash: [], prompts: [], corrections: [], interrupts: [], compactions: [], apiErrors: [], hookErrors: [], guard: [], leadContextMax: 0, leadCost: 0, agents: [],
@@ -325,8 +330,11 @@ function scanSession({ project, id, file, subs, cutoff, P, re, ev }) {
           teamUse(`workflow:${i.name.slice(P.length)}`);
           if (/build-loop|review|release/.test(i.name)) { s.reviewed = true; s.tested = true; }
         } else if (b.name === 'Skill' && String(i.skill || '').startsWith(P)) {
-          s.skills.push({ name: i.skill.slice(P.length), who: 'orchestrator', ...ev(file, n, ts, i.skill) });
-          teamUse(`skill:${i.skill.slice(P.length)}`);
+          // The flow invokes commands with the Skill tool too (`retrospect` is both: the orchestrator runs the command).
+          const name = i.skill.slice(P.length), command = inv.commands.includes(name);
+          if (command) s.commands.push({ name, ...ev(file, n, ts, i.args || i.skill) });
+          else s.skills.push({ name, who: 'orchestrator', ...ev(file, n, ts, i.skill) });
+          teamUse(`${command ? 'command' : 'skill'}:${name}`);
         } else if (/^(Edit|Write|MultiEdit|NotebookEdit)$/.test(b.name)) {
           const fp = String(i.file_path || i.notebook_path || '').replace(/\\/g, '/');
           if (PLUGIN_SRC_RE.test(fp)) s.editsPlugin = true;
@@ -361,7 +369,7 @@ function scanSession({ project, id, file, subs, cutoff, P, re, ev }) {
       for (const b of Array.isArray(c) ? c : []) {
         if (b.type !== 'tool_result') continue;
         const t = textOf(b.content);
-        if (/hook (error|blocking)/i.test(t.slice(0, 120))) { const r = guardRule(t); if (r) s.guard.push({ rule: r, who: 'orchestrator', ...ev(file, n, ts, t) }); }
+        if (REFUSED_RE.test(t.slice(0, 120))) { const r = guardRule(t); if (r) s.guard.push({ rule: r, who: 'orchestrator', ...ev(file, n, ts, t) }); }
       }
     } else if (o.type === 'attachment' && /hook_blocking_error|hook_error/.test(o.attachment?.type || '')) {
       const t = JSON.stringify(o.attachment); const r = guardRule(t);
@@ -438,7 +446,7 @@ function scanAgent(file, s, { cutoff, P, re, ev }) {
       for (const b of Array.isArray(c) ? c : []) {
         if (b.type !== 'tool_result') continue;
         const t = textOf(b.content); const tool = names.get(b.tool_use_id) || '?';
-        const r = /hook (error|blocking)/i.test(t.slice(0, 120)) ? guardRule(t) : null;
+        const r = REFUSED_RE.test(t.slice(0, 120)) ? guardRule(t) : null;
         if (r) guard(r, ev(file, n, ts, t));
         else if (o.toolDenialKind || /permission (request )?(denied|aborted)|was denied/i.test(t.slice(0, 160))) a.denials.push({ tool, ...ev(file, n, ts, t) });
         else if (b.is_error) a.toolErrors.push({ tool, ...ev(file, n, ts, t) });
@@ -511,7 +519,7 @@ export function itemMetrics(sessions, P) {
   const findings = list.flatMap((it) => it.state?.findings || []);
   const blockingByGate = {};
   for (const f of findings.filter((x) => x.blocking)) blockingByGate[f.by] = (blockingByGate[f.by] || 0) + 1;
-  // Hard escapes: ISSUES.md rows qa marked `escaped <slug>` (one per project row ID). Secondary (inference): a fix item
+  // Hard escapes: issues marked `escaped: <KEY>` (one per project and issue ID). Secondary (inference): a fix item
   // whose files overlap an item that ended ≤14 days before it started.
   const hard = [...new Map(escapes.map((e) => [`${sessionOf(e.ref).split('/')[0]}|${e.id}`, e])).values()];
   const byFile = [];
@@ -565,7 +573,7 @@ export function signals(sessions, inv, P, work = sessions) {
     const one = kind.slice(0, -1);
     const unused = list.filter((name) => !use[kind].get(name) && !(kind === 'agents' && name === 'team-orchestrator'));
     neverUsed.push(...unused.map((n) => `${kind}/${n}`));
-    if (unused.length && sessions.length >= MIN_SESSIONS_FOR_UNUSED) out.push({ id: `unused-${kind}`, kind: 'unused', component: unused.map((n) => `${kind}/${n}`).join(', '), action: 'remove|merge|edit-description', summary: `${unused.length} ${kind} never used in ${sessions.length} plugin sessions: ${unused.join(', ')}${kind === 'commands' ? ' (counts typed commands only; /run picks pipelines itself, see workflows)' : ''}`, metric: { unused, sessions: sessions.length }, sessions: 0, total: 0, evidence: [] });
+    if (unused.length && sessions.length >= MIN_SESSIONS_FOR_UNUSED) out.push({ id: `unused-${kind}`, kind: 'unused', component: unused.map((n) => `${kind}/${n}`).join(', '), action: 'remove|merge|edit-description', summary: `${unused.length} ${kind} never used in ${sessions.length} plugin sessions: ${unused.join(', ')}`, metric: { unused, sessions: sessions.length }, sessions: 0, total: 0, evidence: [] });
     const unknown = [...use[kind]].filter(([name]) => !list.includes(name));
     if (unknown.length) add({ id: `unknown-${kind}`, kind: 'unknown', component: kind, action: 'discount-evidence|docs', summary: `${kind} used but not shipped in ${inv.version || 'this version'} (older version, renamed or removed): ${unknown.map(([n, k]) => `${n} ${k}×`).join(', ')}`, metric: Object.fromEntries(unknown), evidence: unknown.slice(0, 3).map(([n]) => (evid.get(`${one}:${n}`) || []).at(-1)).filter(Boolean) });
   }
@@ -716,7 +724,7 @@ export function renderDigest(d) {
     const was = prev?.metrics?.[k];
     L.push(prev ? `| ${k} | ${was ?? '–'} | ${v} | ${typeof was === 'number' ? +(v - was).toFixed(2) : '–'} |` : `| ${k} | ${v} |`);
   }
-  L.push('', `Items: ${sg.items.list.length} (tokensPerItem and minutesPerItem are medians; cost = orchestrator turns that wrote the item + runs whose brief names it) · escapedBugs = ISSUES.md rows marked \`escaped <slug>\`; escapedBugsByFile is an inference (a fix item touching files of an item closed ≤${ESCAPE_DAYS} days before) · boardDrift = \`team-state.mjs drift\` problems in each project's .team/ at mining time`);
+  L.push('', `Items: ${sg.items.list.length} (tokensPerItem and minutesPerItem are medians; cost = orchestrator turns that wrote the item + runs whose brief names it) · escapedBugs = issues marked \`escaped: <KEY>\` on the board; escapedBugsByFile is an inference (a fix item touching files of an item closed ≤${ESCAPE_DAYS} days before) · boardDrift = \`team-state.mjs drift\` problems in each project's .team/ at mining time`);
   if (sg.items.byVersion.length) {
     L.push('', '| Plugin version(s) | Items | Sessions | Median cost-tokens | Median minutes |', '|---|---|---|---|---|');
     for (const v of sg.items.byVersion) L.push(`| ${v.version} | ${v.items} | ${v.sessions} | ${v.medianCost} | ${v.medianMinutes} |`);

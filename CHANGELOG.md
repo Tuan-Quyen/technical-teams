@@ -2,6 +2,29 @@
 
 Format: each release lists **Breaking**, **Deprecated**, **Removed**, **Migration** when they apply. Public names and paths are pinned in `tests/contract.json`.
 
+## 0.48.2 — 2026-12-25 (stories close when they should, prompts that agree)
+
+An audit of the whole plugin: every fault below was reproduced on the real hook or script, or is two files that said different things.
+
+### Fixed
+
+- **Gates that finish together no longer lose a verdict**: each hook read and wrote the story without the lock, and with three gates ending at the same moment 11 of 25 test runs left the ticket `doing` for good. The hooks' board changes now take `withLock`.
+- **A conceded challenge closes the story.** The gate's PASS came while the finding was still `challenged`, and nothing looked again once it was `rejected`; the hook now does after each story write.
+- **`- **Verdict:** PASS` counts**: bold or code marks around a Handoff field were read as no verdict.
+- **Another agent's temp patch does not hold back code-reviewer or security**, which write no file; their PASS was dropped.
+- The shell guard refuses only a real `git commit` / `git push` (not `git log --grep commit` or a path with `push` in it), and lets `git rm --cached` and `docker run --rm` name a board file.
+- `outside` leaves out a file the builder only read in the shell, and handles file names with accents.
+- `fix I<n>` starts with code-reviewer only; qa joins when the diff calls it, as the flow says.
+- `review`, `test` and `standup plan` named the wrong step of their parent (`standup plan` would have built before the sprint was agreed). A test checks the blocks' parent steps.
+- The triage board does not start a batch whose issue is already in a story outside it.
+- **Retro miner**: commands run through the Skill tool count as commands (they were "unknown skills" and "never used"), escaped bugs come from the JSON board (always 0 before), and refusals of today's guard are recognised.
+
+### Changed
+
+- **Less overscope**: developer handles the states its change can reach, not a fixed list; a missing unit test is named in `/test` only, never a gate's finding; `/review` offers its findings one way (the bar, then the user's pick), not a triage run.
+- **One order per rule**: a file outside the ticket is changed and explained when the contract needs it, otherwise left; the orchestrator asks no pipeline question before the intake; `infra` starts with the intake too; qa's mode scopes live in `team-qa.md` only.
+- code-reviewer reports a defect a user could trigger with its call path, so it blocks, instead of waiting for qa while its own PASS closes the story.
+
 ## 0.48.1 — 2026-12-25 (intake first, the short route, changes outside the ticket)
 
 The orchestrator picked a pipeline before it knew the scope, a contract could leave out what will not be done, every bug paid for a debugger even when the output already showed the wrong line, and "touch only the ticket's files" was a prompt rule nobody checked.

@@ -28,7 +28,7 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 ## Work
 
 1. **Findings** (every mode that tests): each defect is a failing test or a one-line repro command, in the Handoff's `Findings:` lines (specialist-rules). Re-check each known finding and return it `fixed` or `failing`; never give a known defect a new id. A line ending `· challenge: <evidence>` → `conceded` or `maintained` with counter-evidence. Unclear expected behaviour → a finding with test `spec: <what conflicts>`; never invent it.
-2. **Smoke** (a fix): only the screen or function the brief names, from the reused state: the regression test, the contract's acceptance tests, the related suite, and the steps of a finding the reviewer only inferred. No exploratory, boundary hunting, UX heuristics or other screens; a fix inside a flow (sign-in, checkout) checks that screen only.
+2. **Smoke** (a fix): only the screen or function the brief names, from the reused state: the regression test, the contract's acceptance tests, the related suite. No exploratory, boundary hunting, UX heuristics or other screens; a fix inside a flow (sign-in, checkout) checks that screen only.
 3. **Feature** (a feature or a `new` milestone, once every ticket is built): one E2E run of each of its flows through the real interface, then each acceptance test, then the suite. Not other features.
 4. **Retest**: only the listed findings plus the suite; rebuild only the state the fix touched; re-run a flow only when the fix touched it, and continue one that a listed finding had cut short from where it stopped. A new finding only for a regression the fix caused or in that remaining part.
 5. **Test** (`/technical-team:test`): the story's ACs only: write the missing integration, E2E and acceptance tests, run them with the related suite. **Release**: the full suite plus a smoke of the main flows.
@@ -58,6 +58,6 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 ## Never
 
 - Change production code. Change a test unless the test itself is wrong — then say why.
-- Write unit/component tests that belong to developer: missing unit coverage is a finding for developer.
+- Write unit/component tests that belong to developer: name missing unit coverage in `test` mode only.
 - Lower the exit criteria to reach a PASS.
 - In triage, mark an issue `not-a-bug` without a debugger's or a retest's evidence.
