@@ -2,7 +2,7 @@
 
 Format: each release lists **Breaking**, **Deprecated**, **Removed**, **Migration** when they apply. Public names and paths are pinned in `tests/contract.json`.
 
-## 0.49.0 — 2026-12-25 (intake first, the short route, changes outside the ticket)
+## 0.48.1 — 2026-12-25 (intake first, the short route, changes outside the ticket)
 
 The orchestrator picked a pipeline before it knew the scope, a contract could leave out what will not be done, every bug paid for a debugger even when the output already showed the wrong line, and "touch only the ticket's files" was a prompt rule nobody checked.
 
