@@ -391,3 +391,41 @@ test('trim: a long log keeps its last lines and all that is still open; a short 
   assert.deepEqual(evs.filter((e) => e.type === 'found' || e.type === 'seen').map((e) => e.key), ['new']);
   assert.equal(evs.at(-1).n, 11);
 });
+
+test('while a merge runs its checks the board stays as it is, so a red check is still undone', async () => {
+  const { dir, team } = project([issue(1), issue(2)]);
+  await begin(team, 'B1'); work(team, 'B1', 1);
+  ct.report(team, 'B1', 'BATCH B1 DONE b c\nI1 fixed — ok');
+  checks(team, 'touch .git/checking; n=0; while [ ! -e .git/go ] && [ $n -lt 500 ]; do sleep 0.02; n=$((n+1)); done; exit 1');
+  const merge = sure(team, 'merge', { batch: 'B1' });
+  while (!fs.existsSync(path.join(dir, '.git/checking'))) await new Promise((r) => setTimeout(r, 10));
+  const other = await page(team, 'status', { issue: 'I2', to: 'wontfix' });
+  assert.equal(other.state, 'failed'); assert.equal(ct.commands(ct.events(team)).has(other.id), false, 'nothing ran, nothing is logged');
+  fs.writeFileSync(path.join(dir, '.git/go'), '');
+  const m = await merge;
+  assert.equal(m.state, 'failed'); assert.match(m.note, /Undone/);
+  assert.equal(fs.existsSync(path.join(dir, '.git/MERGE_HEAD')), false); assert.equal(git(dir, 'status', '--porcelain', '--untracked-files=no'), '');
+  assert.equal((await page(team, 'status', { issue: 'I2', to: 'wontfix' })).state, 'done', 'free again');
+});
+
+test('a queued batch whose needs were confirmed starts when it is unblocked; a need nobody confirmed waits for a click', async () => {
+  for (const known of [true, false]) {
+    const { team } = project([issue(1), issue(2, { depends: ['I1'], needs: 'staging' })]);
+    assert.equal((await sure(team, 'start', { batch: 'B2' })).state, 'done', 'queued');
+    if (!known) tb.editIssue(team, 'I2', (i) => { i.needs = 'a phone'; });
+    assert.equal((await page(team, 'status', { issue: 'I1', to: 'wontfix' })).state, 'done');
+    const out = await ct.freed(team);
+    assert.deepEqual(out.map((r) => r.state), known ? ['handed'] : []);
+  }
+});
+
+test('lines logged by another process while the log is trimmed are kept', async () => {
+  const { team } = project([issue(1)]);
+  for (let n = 0; n < 300; n++) ct.log(team, { kind: 'event', type: 'result', n });
+  const mod = new URL('../plugins/team/skills/control-center/scripts/control.mjs', import.meta.url).href;
+  const p = spawn(process.execPath, ['--input-type=module', '-e', `const ct = await import(${JSON.stringify(mod)}); for (let n = 0; n < 200; n++) ct.log(${JSON.stringify(team)}, { kind: 'event', type: 'found', key: 'k' + n });`], { stdio: 'inherit' });
+  let over = false; const end = new Promise((r) => p.on('exit', () => { over = true; r(); }));
+  while (!over) { ct.trim(team, 5); await new Promise((r) => setTimeout(r, 1)); }
+  await end;
+  assert.equal(ct.events(team).filter((e) => e.type === 'found').length, 200);
+});

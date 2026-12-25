@@ -57,7 +57,7 @@ const say = (team) => (vi, en) => (langOf(team) === 'vi' ? vi : en);
 const logFile = (team) => join(dir(team), 'events.jsonl');
 export function log(team, e) {
   own(team);
-  appendFileSync(logFile(team), `${JSON.stringify({ at: new Date().toISOString(), ...e })}\n`);
+  ts.withLock(team, () => appendFileSync(logFile(team), `${JSON.stringify({ at: new Date().toISOString(), ...e })}\n`)); // never while `trim` rewrites the file
 }
 export function events(team) {
   if (!existsSync(logFile(team))) return [];
@@ -75,11 +75,10 @@ export function commands(evs) {
 export const trim = (team, keep = 2000) => ts.withLock(team, () => {
   const f = logFile(team), evs = events(team);
   if (evs.length <= 2 * keep) return 0;
-  const size = statSync(f).size, last = evs.slice(-keep), idOf = (e) => (e.kind === 'cmd' ? e.id : e.type === 'found' || e.type === 'seen' ? e.key : null);
+  const last = evs.slice(-keep), idOf = (e) => (e.kind === 'cmd' ? e.id : e.type === 'found' || e.type === 'seen' ? e.key : null);
   const seen = new Set(evs.filter((e) => e.type === 'seen').map((e) => e.key));
   const stay = new Set([...last.map(idOf), ...[...commands(evs).values()].filter((c) => OPEN_CMD.includes(c.state)).map((c) => c.id), ...evs.filter((e) => e.type === 'found' && !seen.has(e.key)).map((e) => e.key)].filter(Boolean));
   const left = evs.filter((e, n) => n >= evs.length - keep || stay.has(idOf(e)));
-  if (statSync(f).size !== size) return 0; // another process wrote meanwhile: next time
   writeFile(f, `${left.map((e) => JSON.stringify(e)).join('\n')}\n`);
   return evs.length - left.length;
 });
@@ -106,6 +105,10 @@ export function claim(team, name) {
   }
   return null;
 }
+
+// A merge waits for the project's checks: the board stays as it is until then, or a failed merge could not be undone.
+const merging = (team) => { const d = join(dir(team), 'locks', 'merge'); try { return existsSync(d) && alive(Number(readFileSync(`${d}.pid`, 'utf8'))); } catch { return false; } };
+const MEANWHILE = ['seen', 'work', 'triage', 'merge']; // these write no board file; a second merge says so itself
 
 const run = (cmd, args, opt = {}) => new Promise((ok, no) => {
   execFile(cmd, args, { encoding: 'utf8', timeout: 60000, maxBuffer: 32e6, ...opt }, (e, out, err) => (e ? no(new Error(e.code === 'ENOENT' ? `${cmd}: not found on PATH` : clip(err || out || e.message))) : ok(out + err)));
@@ -347,6 +350,7 @@ async function decide(team, verb, { cmd }, confirm, actor) {
 }
 async function execute(team, c, was) {
   const { at, first, token, pid, ...e } = c;
+  if (!MEANWHILE.includes(c.action) && merging(team)) return { id: c.id, action: c.action, state: 'failed', note: say(team)('Đang merge một batch: đợi xong rồi bấm lại', 'A batch is being merged: try again when it is over') }; // not logged: an approval still waits
   const done = ({ brief, ...x }) => { log(team, { ...e, ...x }); return { ...e, ...x, brief }; };
   const other = enter(team, { ...e, state: 'running', pid: process.pid, note: '' }, was);
   if (other) return other;
@@ -396,7 +400,15 @@ export function snapshot(team) {
 // The user asked for these batches while they were blocked, and nothing blocks them any more.
 export async function freed(team) {
   const t = tb.loadTriage(team), out = [];
-  if (t) for (const b of tb.view(team, t).batches) if (b.queued && b.state === 'ready' && !handed(team, 'start', 'batch', b.id)) out.push(await dispatch(team, { action: 'start', args: { batch: b.id } }));
+  if (!t || merging(team)) return out;
+  for (const b of tb.view(team, t).batches) {
+    if (!b.queued || b.state !== 'ready' || handed(team, 'start', 'batch', b.id)) continue;
+    const go = { action: 'start', args: { batch: b.id } }, r = await dispatch(team, go);
+    if (r.state !== 'confirm') { out.push(r); continue; }
+    // What it needs was confirmed when it was queued. If not (queued in the chat, or the need is new) it stays ready, for the user to run.
+    const was = [...commands(events(team)).values()].filter((c) => ['start', 'fix'].includes(c.action) && c.args.batch === b.id).at(-1);
+    if (was?.state === 'done' && tb.needsOf(team, batchOf(team, b.id).b).every((i) => was.risk?.includes(i.needs))) out.push(await dispatch(team, { ...go, confirm: r.token }));
+  }
   return out;
 }
 
