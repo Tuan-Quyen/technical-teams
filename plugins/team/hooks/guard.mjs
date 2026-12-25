@@ -15,6 +15,7 @@
 //                  the ticket's `outside` (noteOutside)
 //   post-write     PostToolUse Write|Edit|MultiEdit (any session): a board write → TASKS.md and ISSUES.md regenerated, plan
 //                  rules and drift told to the writer (never a block)
+//   stop           Stop (main session) → it changed the board and the project's page (control center) was not made since: sent back once
 //   session-start  SessionStart → stalled tickets, drift, a ≤0.43 workspace to migrate
 // Exit 0 with no output = no opinion. Any internal error also exits 0: a broken guard must not block work.
 import { readFileSync, statSync, existsSync } from 'node:fs';
@@ -191,6 +192,9 @@ if (mode === 'pre-shell') {
 // Brief lines of a team spawn: `Ticket: CART-T2` and `Story: CART` (or `Key: CART`).
 const briefTicket = (t) => (String(t).match(/\bTicket:\s*`?([A-Z][A-Z0-9]{1,5}-T\d+)\b/) || [])[1] || null;
 const briefStory = (t) => (String(t).match(/\b(?:Story|Key):\s*`?([A-Z][A-Z0-9]{1,5})\b/) || [])[1] || null;
+// The board changed in this session: its page is behind until control.mjs makes it again (mode stop).
+const hub = () => import(new URL('../skills/control-center/scripts/control.mjs', import.meta.url));
+const behind = async () => { try { (await hub()).mark(String(input.cwd || ''), String(input.session_id || '')); } catch { /* never block */ } };
 const teamDir = () => { const c = String(input.cwd || ''); return c && existsSync(`${c}/.team`) ? `${c}/.team` : null; };
 
 if (mode === 'pre-agent') {
@@ -205,6 +209,7 @@ if (mode === 'pre-agent') {
       const ts = await board();
       const lines = ts.onSpawn(team, { agent, ticket });
       ts.renderTeam(team);
+      await behind();
       tell('PreToolUse', lines);
     } catch { /* never block */ }
   }
@@ -262,6 +267,7 @@ async function handoffEvent() {
     }
     lines.push(...ts.onHandoff(team, { agent: type, ticket, story, status, verdict }));
     ts.renderTeam(team);
+    await behind();
     if (lines.length) process.stderr.write(`technical-team board: ${lines.join(' · ')}\n`);
   } catch { /* never block */ }
 }
@@ -300,8 +306,18 @@ if (mode === 'post-write') {
       }
       lines.push(...ts.driftTeam(bm[1], { commits: [] }).filter((p) => p.kind !== 'view-stale').map((p) => `${p.file} ${p.kind} — ${p.text}`));
     } catch { /* views and warnings only */ }
+    await behind();
     tell('PostToolUse', lines);
   }
+}
+
+// ---- end of a turn: the project's page follows the board ----
+// A shell command of the plugin's own tools that changes the board leaves no other trace (`accept` closes a story).
+if (mode === 'pre-shell' && /team-state\.mjs["']?\s+(from-issue|accept|drop|close-sprint|merge-backlog)\b|triage-board\.mjs["']?\s+(plan|apply|name|move|priority|close|archive|reset|run|running|collect|progress|merged)\b/.test(String(input.tool_input?.command || ''))) await behind();
+if (mode === 'stop' && !input.stop_hook_active) {
+  let o = null;
+  try { o = (await hub()).owed(String(input.cwd || ''), String(input.session_id || '')); } catch { /* never block */ }
+  if (o) out({ decision: 'block', reason: `technical-team: the board changed in this session and the project's page does not show it yet. Load technical-team:control-center and do its Method 1: \`control.mjs page\`, then ${o.page ? `republish it to ${o.page}` : 'publish it if the user agreed to a page; not asked yet → ask them once (no → `control.mjs hub off`)'}. No artifact tool or it fails → say so in one line and stop. Do not repeat your report.` });
 }
 
 // ---- session start: stalled tickets, drift, an old workspace ----

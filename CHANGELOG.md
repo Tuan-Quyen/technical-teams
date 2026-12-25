@@ -2,6 +2,19 @@
 
 Format: each release lists **Breaking**, **Deprecated**, **Removed**, **Migration** when they apply. Public names and paths are pinned in `tests/contract.json`.
 
+## 0.48.3 — 2026-12-25 (the hub follows every command)
+
+The control center's page changed only when `/technical-team:control` was running: the pipelines never named it, so a feature moved for hours while its hub stood still.
+
+### Added
+
+- **The hub** (run-kit §2 *Outside changes*): `run`, `feature`, `fix`, `infra`, `new` and `triage` give the project's page before the first spawn, so its buttons reach that session, and every command that changed the board republishes at the end of the turn. The first page of a project is published on the user's yes, once; `control.mjs hub off` turns it off for the project. The hub never stops work.
+- **`Stop` hook**: a session that changed the board and did not make the page since is sent back once. Not a batch's own session (the Main Session reports it), and not a session that only talked. It sees that the page was made, not that it was published.
+
+### Fixed
+
+- A story worked on in a git worktree outside a batch was missing from the hub. It is shown now with its branch, without the buttons that would act on the main checkout.
+
 ## 0.48.1 — 2026-12-25 (intake first, the short route, changes outside the ticket)
 
 The orchestrator picked a pipeline before it knew the scope, a contract could leave out what will not be done, every bug paid for a debugger even when the output already showed the wrong line, and "touch only the ticket's files" was a prompt rule nobody checked.

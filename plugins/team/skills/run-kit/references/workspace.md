@@ -14,7 +14,7 @@ Spec files and their owners: run-kit §1 Writes; templates under `requirements/`
 | `archive/<sprint>.jsonl` — one line per ticket / issue closed in that sprint | written by `close-sprint` | agents never read it, unless tracing a bug |
 | `test-env.md` — how to reach a test state: accounts (no secrets), saved session paths, deep links, seeds | setup, template `core/test-env.md` | qa; developer and debugger read it |
 | `triage/` — `board.json` (batches and their run state), `index.html` (the page); git-ignored, local | written by `triage-board.mjs` | nobody by hand |
-| `control/` — `events.jsonl` (every command of the control center, batch results and findings), `config.json`, `index.html` (the project's page); git-ignored, local | written by `control.mjs` | nobody by hand |
+| `control/` — `events.jsonl` (every command of the control center, batch results and findings), `config.json`, `index.html` (the project's page), `pending` (sessions whose board change is not on the page yet; the hooks'); git-ignored, local | written by `control.mjs` | nobody by hand |
 | `archive/<slug>/` — spec files of a closed story | — | orchestrator |
 | `team.json` — the project's gates: `{"gates": {"always": ["qa"], "never": ["dba"], "paths": {"security": ["src/legacy/**"]}}}` (code-reviewer always runs) | config, checked on write | the user (or on their word) |
 

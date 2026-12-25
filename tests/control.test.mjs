@@ -292,3 +292,42 @@ test('a click is sent from an element still on the page, although the page redra
   assert.equal(sent[0].anchor, view);
   assert.match(JSON.parse(sent[0].text.split('\n').at(-1)).id, /^[\w-]{6,64}$/, 'an ID the script takes');
 });
+
+const storyFile = (team, key, x = {}) => { fs.mkdirSync(path.join(team, 'stories'), { recursive: true }); fs.writeFileSync(path.join(team, 'stories', `${key}.json`), JSON.stringify({ v: 2, key, title: key, status: 'todo', next: 'build', tickets: [{ id: `${key}-T1`, title: 'Add', owner: 'developer', status: 'todo' }], ...x })); };
+
+test('a story worked on in a worktree is on the page with its branch; copies of the main board are not', async () => {
+  const { dir, team } = project([]);
+  storyFile(team, 'OLD'); storyFile(team, 'BOTH'); git(dir, 'add', '-A'); git(dir, 'commit', '-qm', 'stories');
+  const w = path.join(TMP, `w${++count}`); git(dir, 'worktree', 'add', '-q', '-b', 'feat', w);
+  const own = path.join(w, '.team');
+  storyFile(own, 'NEW'); storyFile(own, 'BOTH', { next: 'gates' }); storyFile(team, 'OLD', { next: 'moved here' });
+  const see = () => Object.fromEntries(ct.snapshot(team).stories.map((s) => [s.key, [s.next, s.branch]]));
+  assert.deepEqual(see(), { OLD: ['moved here', null], BOTH: ['gates', 'feat'], NEW: ['build', 'feat'] });
+  assert.match((await page(team, 'work', { story: 'NEW' })).note, /feat/);
+  assert.match((await page(team, 'status', { ticket: 'NEW-T1', to: 'doing' })).note, /feat/);
+  git(w, 'add', '-A'); git(w, 'commit', '-qm', 'feat'); assert.deepEqual(see().NEW, ['build', 'feat'], 'committed on its branch');
+  git(dir, 'checkout', '-q', '--', '.team'); git(dir, 'merge', '-q', '--no-edit', 'feat');
+  assert.deepEqual(see(), { OLD: ['build', null], BOTH: ['gates', null], NEW: ['build', null] }, 'merged: the main checkout holds it');
+});
+
+test('a worktree whose .team/ is a link or git-ignored', () => {
+  const { dir, team } = project([], { ignored: true });
+  storyFile(team, 'MAIN');
+  const [a, b] = ['link', 'copy'].map((n) => { const w = path.join(TMP, `w${++count}`); git(dir, 'worktree', 'add', '-q', '-b', n, w); return w; });
+  fs.rmSync(path.join(a, '.team'), { recursive: true, force: true }); fs.symlinkSync(team, path.join(a, '.team'), 'dir'); storyFile(path.join(b, '.team'), 'OWN');
+  assert.deepEqual(ct.snapshot(team).stories.map((s) => [s.key, s.branch]), [['MAIN', null], ['OWN', 'copy']]);
+});
+
+test('the page is owed by the session that changed the board, until it is made; never by a batch session or with the hub off', async () => {
+  const { dir, team } = project([issue(1)]);
+  ct.mark(dir, 's1');
+  assert.deepEqual(ct.owed(dir, 's1'), { team, page: null }); assert.equal(ct.owed(dir, 's2'), null); assert.equal(ct.owed(dir, ''), null);
+  await ct.render(team); assert.equal(ct.owed(dir, 's1'), null);
+  await begin(team, 'B1');
+  const w = path.dirname(tb.worktreeTeam(team, batch(team, 'B1').run.branch));
+  ct.mark(w, 's3'); assert.equal(ct.owed(w, 's3'), null);
+  ct.mark(dir, 's1');
+  const cli = (...a) => execFileSync('node', [path.resolve('plugins/team/skills/control-center/scripts/control.mjs'), ...a], { cwd: dir, encoding: 'utf8' });
+  cli('hub', 'off'); assert.equal(ct.owed(dir, 's1'), null); assert.match(cli('page'), /hub: off/);
+  ct.mark(dir, 's1'); cli('hub', 'on'); assert.equal(ct.owed(dir, 's1'), null, 'nothing was marked while off');
+});

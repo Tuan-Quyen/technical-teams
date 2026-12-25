@@ -7,7 +7,7 @@ description: "The control center: one page per project (an artifact) that shows 
 
 ## When to load
 
-`/technical-team:control`, a comment from the page, the end of a batch started from it, or a question about a command in `.team/control/`. The script: `node ${CLAUDE_PLUGIN_ROOT}/skills/control-center/scripts/control.mjs <cmd>` (below: `ct <cmd>`), run in the project folder.
+`/technical-team:control`, a comment from the page, the hub step of a pipeline (run-kit §2 *Outside changes*), the end of a batch started from it, or a question about a command in `.team/control/`. The script: `node ${CLAUDE_PLUGIN_ROOT}/skills/control-center/scripts/control.mjs <cmd>` (below: `ct <cmd>`), run in the project folder.
 
 You are the Main Session: the user sees and decides on the page, you carry the commands out and keep the page true.
 
@@ -55,6 +55,7 @@ Test: the page has no field to type in but the search.
 
 - **`artifact` is a link** → republish `page` to it (the file's path, never its content). **`none yet`** → publish it as a new private artifact with that title, declare the capability `{"comments": {}}`, then `ct published <url>`. The page holds the project's documents: private, the user decides on sharing.
 - This session must get the page's comments: publishing arms that; else the tool that watches an artifact. A tool that shows the artifact beside the chat → use it.
+- **`hub: off`** → the user wants no page for this project's commands: publish only when they ask for it (`ct hub on` on their word).
 - No artifact tools → give the user the file; its buttons then show the text to paste here.
 
 ### 2. A comment from the page
@@ -70,7 +71,8 @@ Test: the page has no field to type in but the search.
 ### 3. Keep it true
 
 - A batch's session ended a turn with `BATCH <B> DONE` → Write that message unchanged to `.team/control/report.txt`, then `ct report <B> .team/control/report.txt [--branch <its real branch>]`: results and findings go on the board. No such line → leave it `running`.
-- The board or a document changed in this session (a story moved, a triage) → `ct page` and republish, once, at the end of the turn. No polling.
+- The board or a document changed in this session (a story moved, a triage) → `ct page` and republish, once, at the end of the turn. No polling. A hook sends the session back once when it forgot; a page that could not be published is said in one line, never tried in a loop.
+- Another session's version is newer (the publish is refused as a conflict) → `ct page` again and republish on the live version: the page always holds the whole board.
 - `new finding <key>` → below the bar (run-kit `workspace.md` § Issues and the backlog) → say so in one line, ignored; else ask the user here: into the backlog or ignored; then `ct do '{"action":"seen","args":{"key":"<key>"}}'`.
 - A question for the user (a story's `questions`) is asked and answered here in the chat; the page only shows that it waits. Answered → take it out of the story, so the notice goes.
 

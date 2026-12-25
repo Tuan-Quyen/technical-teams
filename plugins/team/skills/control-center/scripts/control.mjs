@@ -4,18 +4,20 @@
 // the Main Session (the chat the user is in) a ready brief. No model runs here.
 //   .team/control/events.jsonl  append-only: every command with its states, every batch result and finding. A command's
 //                               state is folded from it; nothing else stores it. Local, git-ignored.
-//   .team/control/config.json   checks (command run before a merge is committed), deny, lang, page (the artifact)
+//   .team/control/config.json   checks (command run before a merge is committed), deny, lang, page (the artifact), hub (false = no page)
+//   .team/control/pending       the sessions that changed the board since the page was last made (the hooks write it)
 //   .team/control/index.html    the project's page with its data
 // The board stays in .team/stories, backlog.json and triage/board.json: written only through team-state.mjs and triage-board.mjs.
 // Usage: node control.mjs <cmd> [--team <.team>]
 //   page [--lang vi|en]              write the project's page with its data; prints its path and the known artifact
 //   published <url>                  remember the project's artifact
+//   hub on|off                       whether this project's commands keep the page; off = as the user said
 //   apply <file>                     the commands of a comment sent from the page (one JSON per line), as the user; then `page`
 //   report <B> <file> [--branch <b>] a batch session's last message: its results and findings go on the board; then `page`
 //   do '{"action":…,"args":{…}}'     one command; --asked = the user asked for it in the chat, else it waits for their word
 //   checks <command>                 what runs before a merge is committed ('' = nothing), as the user said
 //   status | log [<n>]               what runs, what waits for the user | the last events
-import { readFileSync, writeFileSync, appendFileSync, existsSync, mkdirSync, rmdirSync, statSync, readdirSync, realpathSync, renameSync } from 'node:fs';
+import { readFileSync, writeFileSync, appendFileSync, existsSync, mkdirSync, rmdirSync, statSync, readdirSync, realpathSync, renameSync, unlinkSync } from 'node:fs';
 import { join, dirname, basename, resolve, sep } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { execFile, execFileSync } from 'node:child_process';
@@ -55,6 +57,24 @@ export const config = (team) => ({ ...DEFAULTS, ...readJson(join(dir(team), 'con
 const setConfig = (team, patch) => writeFile(join(own(team), 'config.json'), `${JSON.stringify({ ...readJson(join(dir(team), 'config.json'), {}), ...patch }, null, 2)}\n`);
 const langOf = (team) => config(team).lang || tb.loadTriage(team)?.lang || 'en';
 const say = (team) => (vi, en) => (langOf(team) === 'vi' ? vi : en);
+
+// ---- is the page behind the board? ----
+// A hook marks the session that changed the board; making the page clears it, because a page holds the whole board.
+const pendingFile = (team) => join(dir(team), 'pending');
+const waiting = (team) => { try { return readFileSync(pendingFile(team), 'utf8').split('\n').filter(Boolean); } catch { return []; } };
+// A batch's own session never makes the page: the Main Session does, from its report.
+const inBatch = (team, cwd) => { const br = git(cwd, ['branch', '--show-current']); return !!br && arr(tb.loadTriage(team)?.batches).some((b) => b.run?.branch === br); };
+export function mark(cwd, session) {
+  const team = session && mainTeam(cwd);
+  if (!team || config(team).hub === false || waiting(team).includes(session) || inBatch(team, cwd)) return;
+  own(team);
+  appendFileSync(pendingFile(team), `${session}\n`);
+}
+// What the session still owes the page, null = nothing.
+export function owed(cwd, session) {
+  const team = session && mainTeam(cwd);
+  return team && config(team).hub !== false && waiting(team).includes(session) && !inBatch(team, cwd) ? { team, page: config(team).page || null } : null;
+}
 
 // ---- the log ----
 const logFile = (team) => join(dir(team), 'events.jsonl');
@@ -129,10 +149,27 @@ const readDoc = (team, path) => { const text = readFileSync(docFile(team, path),
 // ---- the board ----
 const board = (team, line) => ts.withLock(team, () => tb.exec(team, line));
 const batchOf = (team, id) => { const t = tb.loadTriage(team) || fail('no batches yet'); return { t, b: t.batches.find((x) => x.id === id) || fail(`${id}: no such batch`), v: tb.view(team, t).batches.find((x) => x.id === id) }; };
-// Every story, with the .team/ that holds it: a running batch's are in its worktree.
+// The stories another worktree of this project added or changed since it left the main checkout. The rest there are
+// only its copies of the main board. A linked .team/ is the main board itself.
+function treeStories(team) {
+  const list = (git(root(team), ['worktree', 'list', '--porcelain']) || '').split('\n\n').slice(1), out = [];
+  const sub = git(root(team), ['rev-parse', '--show-prefix']) || '', head = git(root(team), ['rev-parse', 'HEAD']);
+  for (const w of list) {
+    const at = w.split('\n')[0].slice(9), there = join(at, sub, basename(resolve(team))), dirThere = join(there, 'stories');
+    if (!existsSync(dirThere) || realpathSync(there) === realpathSync(team)) continue;
+    const from = head && git(at, ['merge-base', 'HEAD', head]);
+    const names = [from && git(dirThere, ['diff', '--name-only', '--relative', from, '--', '.']), git(dirThere, ['ls-files', '--others', '--', '.'])].join('\n').split('\n');
+    const branch = (w.match(/^branch refs\/heads\/(.+)$/m) || [])[1] || basename(at);
+    for (const { file, data: s } of ts.readBoard(there).stories) if (s && names.includes(basename(file))) out.push({ team: there, batch: null, branch, s });
+  }
+  return out;
+}
+// Every story, with the .team/ that holds it: one worked on in a worktree is there.
 function stories(team) {
   const at = new Map(ts.readBoard(team).stories.filter((s) => s.data).map((s) => [s.data.key, { team, batch: null, s: s.data }]));
-  for (const b of arr(tb.loadTriage(team)?.batches)) {
+  const batches = arr(tb.loadTriage(team)?.batches), theirs = new Set(batches.map((b) => b.run?.branch));
+  for (const x of treeStories(team)) if (!theirs.has(x.branch) && (!at.has(x.s.key) || ts.storyStatus(at.get(x.s.key).s) !== 'done')) at.set(x.s.key, x);
+  for (const b of batches) {
     const own = ['running', 'review', 'failed'].includes(b.run?.state) && b.run.branch && tb.worktreeTeam(team, b.run.branch);
     if (own && existsSync(own)) for (const { data: s } of ts.readBoard(own).stories) if (s && arr(s.issues).some((i) => b.issues.includes(i.id))) at.set(s.key, { team: own, batch: b.id, s });
   }
@@ -164,7 +201,7 @@ function setStatus(team, { issue, ticket, to }) {
   const T = say(team);
   if (ticket) {
     const x = stories(team).get(ts.storyKeyOf(ticket)) || fail(`${ticket}: no such ticket`);
-    if (x.batch) fail(T(`${ticket} đang được làm trong ${x.batch}`, `${ticket} is worked on in ${x.batch}`));
+    if (x.batch || x.branch) fail(T(`${ticket} đang được làm trong ${x.batch || x.branch}`, `${ticket} is worked on in ${x.batch || x.branch}`));
     return { note: ts.withLock(team, () => ts.setTicket(team, ticket, to)).join('. ') };
   }
   const t = tb.loadTriage(team), b = t?.batches.find((x) => x.issues.includes(issue));
@@ -186,7 +223,7 @@ function statusRisk(team, { ticket, to }) {
 }
 function workOn(team, key) {
   const T = say(team), x = stories(team).get(key) || fail(`${key}: no such story`);
-  if (x.batch) fail(T(`${key} đang được làm trong ${x.batch}`, `${key} is worked on in ${x.batch}`));
+  if (x.batch || x.branch) fail(T(`${key} đang được làm trong ${x.batch || x.branch}`, `${key} is worked on in ${x.batch || x.branch}`));
   if (ts.storyStatus(x.s) === 'done') fail(T(`${key} đã xong`, `${key} is done`));
   if (handed(team, 'work', 'story', key)) fail(T(`${key} đã giao cho Main Session`, `the Main Session has ${key} already`));
   return { state: 'handed', note: T('Đã giao cho Main Session', 'The Main Session has it'), brief: { story: key, resume: `/technical-team:run ${key}: resume this story from its \`step\` and \`next\`${x.s.next ? ` (${clip(x.s.next, 200)})` : ''}` } };
@@ -356,7 +393,7 @@ export function snapshot(team) {
     v: 1, project: t?.project || basename(root(team)), lang: langOf(team), base: t?.base || null, branch: git(root(team), ['branch', '--show-current']), planned: !!t,
     checks: c.checks,
     batches: v.batches.map(({ session, ...b }) => b), issues: v.issues,
-    stories: [...stories(team).values()].map(({ batch, s }) => ({ key: s.key, title: s.title, status: ts.storyStatus(s), step: s.step, next: s.next, round: s.round || 0, batch, gates: arr(s.gates), verdicts: s.verdicts || {}, questions: arr(s.questions), scope: s.contract?.scope, accept: arr(s.contract?.accept), findings: arr(s.findings).map(({ id, title, by: g, severity, blocking, status, owner, detail, test }) => ({ id, title, by: g, severity, blocking, status, owner, detail, test })), tickets: arr(s.tickets).map(({ id, title, owner, status, priority, desc, files, depends, acs, sprint }) => ({ id, title, owner, status, priority, desc, files, depends, acs, sprint, issues: arr(s.issues).filter((i) => i.ticket === id).map((i) => i.id) })), issues: arr(s.issues).map((i) => i.id) })),
+    stories: [...stories(team).values()].map(({ batch, branch, s }) => ({ key: s.key, title: s.title, status: ts.storyStatus(s), step: s.step, next: s.next, round: s.round || 0, batch, branch: branch || null, gates: arr(s.gates), verdicts: s.verdicts || {}, questions: arr(s.questions), scope: s.contract?.scope, accept: arr(s.contract?.accept), findings: arr(s.findings).map(({ id, title, by: g, severity, blocking, status, owner, detail, test }) => ({ id, title, by: g, severity, blocking, status, owner, detail, test })), tickets: arr(s.tickets).map(({ id, title, owner, status, priority, desc, files, depends, acs, sprint }) => ({ id, title, owner, status, priority, desc, files, depends, acs, sprint, issues: arr(s.issues).filter((i) => i.ticket === id).map((i) => i.id) })), issues: arr(s.issues).map((i) => i.id) })),
     commands: [...all.filter((x) => OPEN_CMD.includes(x.state)), ...all.filter((x) => !OPEN_CMD.includes(x.state)).slice(0, 60)],
     events: evs.filter((e) => e.kind === 'event' && e.type !== 'seen').slice(-120).reverse(),
     found: evs.filter((e) => e.type === 'found' && !known.has(e.key)), docs: docs(team),
@@ -366,6 +403,7 @@ export function snapshot(team) {
 // The page of one project, for an artifact: a browser cannot reach this computer, so the data is in the page and its
 // buttons send comments, which a Claude session hands to `apply`. The texts are as large as an artifact can bear.
 export async function render(team) {
+  try { unlinkSync(pendingFile(team)); } catch { /* nothing waited */ }
   const s = snapshot(team), risks = {}, texts = {};
   const asks = [...s.batches.flatMap(({ id: batch }) => [['start', { batch }], ['merge', { batch }], ['cancel', { batch }], ['cancel', { batch, discard: true }]]),
     ...s.issues.filter((i) => i.needs).map((i) => ['fix', { issue: i.id }]), ...s.stories.flatMap((x) => x.tickets.flatMap((k) => ['done', 'dropped'].map((to) => ['status', { ticket: k.id, to }])))];
@@ -378,7 +416,7 @@ export async function render(team) {
   const data = JSON.stringify({ ...s, at: new Date().toISOString(), risks, texts }).replace(/</g, '\\u003c').replace(/\u2028|\u2029/g, ' ');
   const f = join(own(team), 'index.html'), title = `${s.project} control`.replace(/[&<>]/g, '');
   writeFile(f, readFileSync(PAGE, 'utf8').replace(/<title>.*<\/title>/, () => `<title>${title}</title>`).replace('"__DATA__"', () => data));
-  return [`page: ${resolve(f)}`, `title: ${title}`, `artifact: ${config(team).page || 'none yet'}`].join('\n');
+  return [`page: ${resolve(f)}`, `title: ${title}`, `artifact: ${config(team).page || 'none yet'}`, ...(config(team).hub === false ? ['hub: off, do not publish'] : [])].join('\n');
 }
 // A comment's commands. What it did not confirm waits on the page; the same comment twice runs once.
 export async function apply(team, text) {
@@ -400,7 +438,7 @@ export async function apply(team, text) {
 }
 function status(team) {
   const s = snapshot(team);
-  return JSON.stringify({ batches: s.batches.map((b) => ({ id: b.id, name: b.name, state: b.state, branch: b.branch, waits: b.waits.map((w) => w.id) })), commands: s.commands.filter((c) => OPEN_CMD.includes(c.state)).map(({ id, action, args, state, note }) => ({ id, action, args, state, note })), stories: s.stories.filter((x) => x.status !== 'done').map((x) => ({ key: x.key, status: x.status, next: x.next, batch: x.batch })), found: s.found.length }, null, 1);
+  return JSON.stringify({ batches: s.batches.map((b) => ({ id: b.id, name: b.name, state: b.state, branch: b.branch, waits: b.waits.map((w) => w.id) })), commands: s.commands.filter((c) => OPEN_CMD.includes(c.state)).map(({ id, action, args, state, note }) => ({ id, action, args, state, note })), stories: s.stories.filter((x) => x.status !== 'done').map((x) => ({ key: x.key, status: x.status, next: x.next, batch: x.batch, branch: x.branch })), found: s.found.length }, null, 1);
 }
 async function cli(argv) {
   const opt = {}, pos = [];
@@ -412,10 +450,11 @@ async function cli(argv) {
   if (cmd === 'apply') return [...await apply(team, readFileSync(pos[1] || fail('apply <file>'), 'utf8')), await render(team)].join('\n');
   if (cmd === 'report') return [...report(team, pos[1], readFileSync(pos[2] || fail('report <B> <file>'), 'utf8'), opt.branch), await render(team)].join('\n');
   if (cmd === 'published') { setConfig(team, { page: /^https:\/\//.test(pos[1]) ? pos[1] : fail('published <url>') }); return `page at ${pos[1]}`; }
+  if (cmd === 'hub') { if (!['on', 'off'].includes(pos[1])) fail('hub on|off'); setConfig(team, { hub: pos[1] === 'on' }); return `hub: ${pos[1]}`; }
   if (cmd === 'checks') { setConfig(team, { checks: pos[1] ?? fail("checks '<command>'") }); return `checks: ${pos[1] || 'none'}`; }
   if (cmd === 'do') { const r = await dispatch(team, JSON.parse(pos[1] || fail("do '<json>'")), opt.asked ? 'page' : 'main'); if (['failed', 'rejected'].includes(r.state)) process.exitCode = 1; return JSON.stringify({ id: r.id, action: r.action, state: r.state, note: r.note || r.risk || '', ...(r.state === 'confirm' ? { confirm: r.token } : {}), ...(r.brief ? { brief: r.brief } : {}) }); }
   if (cmd === 'status') return status(team);
   if (cmd === 'log') return events(team).slice(-(Number(pos[1]) || 30)).map((e) => JSON.stringify(e)).join('\n');
-  return fail('commands: page published apply report do checks status log');
+  return fail('commands: page published hub apply report do checks status log');
 }
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(SELF)) cli(process.argv.slice(2)).then((x) => { if (x) console.log(x); }, (e) => { console.error(e.message); process.exit(1); });

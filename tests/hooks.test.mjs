@@ -108,6 +108,22 @@ test('hooks.json wires pre-shell, pre-handback, pre-write, pre-agent, post-write
   assert.match(h.SessionStart[0].hooks[0].command, /guard\.mjs" session-start$/);
 });
 
+test('stop: a session that changed the board is sent back once to make the page; others and a page made since are not', () => {
+  const h = JSON.parse(fs.readFileSync(path.join(ROOT, 'hooks/hooks.json'), 'utf8')).hooks;
+  assert.match(h.Stop[0].hooks[0].command, /guard\.mjs" stop$/);
+  const d = tmpTeam(), s = { cwd: d, session_id: 's1' }, stopped = (x = {}) => run('stop', { ...s, ...x });
+  assert.equal(stopped(), null, 'nothing changed');
+  run('pre-shell', { ...s, tool_input: { command: 'node "/p/tools/team-state.mjs" report .team' } });
+  assert.equal(stopped(), null, 'a read');
+  run('pre-shell', { ...s, tool_input: { command: 'node "/p/tools/team-state.mjs" accept CART qa' } });
+  assert.equal(stopped()?.decision, 'block'); assert.match(stopped().reason, /control-center/);
+  assert.equal(stopped({ stop_hook_active: true }), null, 'once'); assert.equal(stopped({ session_id: 's2' }), null, 'another session');
+  execFileSync('node', [path.join(ROOT, 'skills/control-center/scripts/control.mjs'), 'page'], { cwd: d });
+  assert.equal(stopped(), null, 'page made');
+  run('post-write', { ...s, tool_input: { file_path: path.join(d, '.team/backlog.json') } });
+  assert.equal(stopped()?.decision, 'block', 'a board write');
+});
+
 test('pre-write: the views are refused; a story write that breaks the schema or moves a status is refused, any session', () => {
   const d = tmpTeam();
   const f = putStory(d, story());

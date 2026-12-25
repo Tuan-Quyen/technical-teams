@@ -20,4 +20,4 @@
 
 States: `running`, `handed` (this session has the brief), `awaiting` (the user answers in the chat), `confirm` (asked first, nothing ran), `done`, `failed`, `rejected`, `cancelled`, `unknown` (the process died: check before repeating).
 
-`config.json`: `checks` run before a merge is committed (`ct checks '<command>'`, on the user's word), `deny` a list of actions nobody may run (the user sets it in the file), `lang`, `page` (the artifact).
+`config.json`: `checks` run before a merge is committed (`ct checks '<command>'`, on the user's word), `deny` a list of actions nobody may run (the user sets it in the file), `lang`, `page` (the artifact), `hub` (`ct hub off`, on the user's word: this project's commands keep no page).
