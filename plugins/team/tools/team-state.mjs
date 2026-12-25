@@ -345,6 +345,7 @@ export function applyTriggers(team, key, files, added) {
 const LOCKFILE = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|bun\.lockb|go\.sum)$/;
 // The files a builder changed that no ticket of its story lists → the ticket's `outside`, for the orchestrator to settle before the gates.
 // `touched(file)`: did this builder change it (the tree is shared with the user and with other agents)? Tests and docs are left out.
+// A file noted before stays while it is still changed and unlisted, whoever hands back next.
 export function noteOutside(team, ticket, files, touched = () => true) {
   const s = loadStory(team, storyKeyOf(ticket));
   const t = s && arr(s.tickets).find((x) => x.id === ticket);
@@ -352,7 +353,8 @@ export function noteOutside(team, ticket, files, touched = () => true) {
   const norm = (f) => String(f).replace(/\\/g, '/').replace(/^\.\//, '').replace(/:\d+(-\d+)?$/, '').replace(/\/+$/, '');
   const listed = [...arr(s.tickets).flatMap((x) => arr(x.files)), ...arr(s.contract?.accept).map((a) => a.split('::')[0])].map(norm).filter(Boolean);
   const inside = (f) => listed.some((p) => f === p || f.startsWith(`${p}/`) || (/[*?]/.test(p) && glob(p).test(f)));
-  const out = arr(files).map(norm).filter((f) => !IGNORED.test(f) && !LOCKFILE.test(f) && !inside(f) && touched(f)).slice(0, 10);
+  const noted = arr(t.outside);
+  const out = arr(files).map(norm).filter((f) => !IGNORED.test(f) && !LOCKFILE.test(f) && !inside(f) && (noted.includes(f) || touched(f))).slice(0, 10);
   if (JSON.stringify(out) === JSON.stringify(arr(t.outside))) return [];
   if (out.length) t.outside = out; else delete t.outside;
   writeStory(team, s);
