@@ -14,7 +14,7 @@
 //   subagent-stop  also: a Handoff with the brief's Ticket/Story → blocked, built, a gate's Verdict (PASS/FAIL) → done / doing;
 //                  a builder's done → its diff adds gates to the story (team-state.mjs triggersFrom); files it changed that no ticket of the story lists go to
 //                  the ticket's `outside` (noteOutside), new folders ARCHITECTURE.md does not show to the story's `folders` (noteFolders)
-//   post-write     PostToolUse Write|Edit|MultiEdit (any session): a board write → the story closes if that write cleared its last blocker after every gate passed (settle), TASKS.md and ISSUES.md regenerated, plan
+//   post-write     PostToolUse Write|Edit|MultiEdit (any session): a board write → the story closes if that write cleared its last blocker after every gate passed (closeCleared), TASKS.md and ISSUES.md regenerated, plan
 //                  rules and drift told to the writer (never a block); a document (work/<KEY>.md, ARCHITECTURE.md, DESIGN.md) → its problems told;
 //                  DESIGN.md written → the page of options goes to archive/
 //   session-start  SessionStart → stalled tickets, drift, a ≤0.43 workspace to migrate
@@ -331,7 +331,7 @@ if (mode === 'post-write') {
     const lines = [];
     try {
       const ts = await board();
-      if (bm[2].startsWith('stories/')) lines.push(...ts.settle(bm[1], bm[2].slice(8, -5)));
+      if (bm[2].startsWith('stories/')) lines.push(...ts.closeCleared(bm[1], bm[2].slice(8, -5)));
       lines.push(...ts.renderTeam(bm[1]));
       if (bm[2].startsWith('stories/')) {
         const s = JSON.parse(readFileSync(filePath, 'utf8'));

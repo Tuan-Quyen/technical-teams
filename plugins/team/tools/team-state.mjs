@@ -635,7 +635,7 @@ function closePassed(s, now) {
   return out;
 }
 // After the orchestrator writes findings: a conceded challenge (`rejected`) can clear the last blocker after the gate's PASS.
-export const settle = (team, key, now = Date.now()) => withLock(team, () => {
+export const closeCleared = (team, key, now = Date.now()) => withLock(team, () => {
   const s = loadStory(team, key);
   if (!s || storyStatus(s) === 'done') return [];
   const out = closePassed(s, now);
