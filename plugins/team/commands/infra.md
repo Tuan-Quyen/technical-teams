@@ -31,7 +31,7 @@ Load `technical-team:run-kit` and run this per its §2 *Running a pipeline* and 
 | 2 | Build | `technical-team:team-devops` implements and verifies locally | local checks with output |
 | 3 | Checks + gates | § The flow 4–5: the orchestrator's checks, then Skill `technical-team:review` (as a step: gate) — code-reviewer ∥ what the diff adds (typically security) | each gate's `Verdict:` line |
 | 4 | Fix rounds | Skill `technical-team:fix` (as a step: findings), devops as fixer, then 3 again | no open blocking finding |
-| 5 | Runbook | `technical-team:team-writer` writes `.team/docs/runbooks/<slug>.md` (build, deploy, rollback) from the real files; `technical-team:team-architect` updates "Operations" in `ARCHITECTURE.md` if it changed | – |
+| 5 | Runbook | `technical-team:team-writer` writes the project's `docs/runbooks/<slug>.md` (build, deploy, rollback) from the real files; `technical-team:team-architect` updates `## Commands` in `ARCHITECTURE.md` if one changed | shown first → the user's go |
 | 6 | Close | orchestrator §6 | the exact remote commands for the user in order, plus rollback |
 
 ## Done when

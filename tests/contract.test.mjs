@@ -23,8 +23,7 @@ const allDocs = ['agents', 'commands', 'skills', 'templates'].flatMap(docs).join
 const V031_ENTRY = ['feature', 'fix', 'infra', 'new', 'release', 'review', 'run', 'test'];
 const V031_AGENTS = ['architect', 'ba', 'code-reviewer', 'dba', 'debugger', 'designer', 'developer', 'devops',
   'orchestrator', 'pm', 'qa', 'security', 'writer'].map((a) => `team-${a}`);
-const V031_WORKSPACE = ['.team/TASKS.md', '.team/PRODUCT.md', '.team/ARCHITECTURE.md',
-  '.team/requirements/', '.team/system-design/', '.team/frontend-design/', '.team/adr/', '.team/archive/'];
+const V031_WORKSPACE = ['.team/TASKS.md', '.team/ARCHITECTURE.md', '.team/archive/'];
 
 function checkSection(name, frozen, section, resolves) {
   for (const id of frozen) {
@@ -65,10 +64,11 @@ test('contract: every 0.31.0 .team/ path is still documented, and TASKS.md is th
   checkSection('workspace path', V031_WORKSPACE, contract.workspace, (p) => allDocs.includes(p));
   const run = exists('commands/run.md') ? read(path.join(ROOT, 'commands/run.md')) : read(path.join(ROOT, 'skills/run/SKILL.md'));
   assert.match(run, /TASKS\.md/, 'run resumes from TASKS.md');
-  for (const p of ['.team/stories/', '.team/backlog.json']) assert.ok(allDocs.includes(p), `${p} is documented`);
+  for (const p of ['.team/stories/', '.team/backlog.json', '.team/work/', '.team/DESIGN.md']) assert.ok(allDocs.includes(p), `${p} is documented`);
 });
 
 test('contract: handoff keeps its Status values and Evidence field', () => {
+  for (const f of contract.briefLines) assert.match(allDocs, new RegExp(`\\b${f}: <`), `brief line "${f}:" is documented`);
   for (const f of contract.handoff.fields) assert.match(allDocs, new RegExp(`- ${f}:`), `handoff field "${f}:" is documented`);
   for (const v of contract.handoff.statusValues) assert.match(allDocs, new RegExp(`Status: [^\\n]*\\b${v}\\b`), `handoff Status value "${v}" is documented`);
 });

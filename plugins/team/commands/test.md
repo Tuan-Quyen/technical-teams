@@ -12,7 +12,7 @@ Load `technical-team:run-kit` and run this per its §2 *Running a pipeline*.
 ## When to use
 
 - "Add tests / is this covered". No production code changes.
-- Scope: a story key, a path, or the current changes (`git diff --stat`). Criteria: the story's `contract.accept` and ACs (`.team/requirements/<slug>.md`), else documented behaviour (qa lists what it assumed). Only those ACs: no exploratory, no other areas.
+- Scope: a story key, a path, or the current changes (`git diff --stat`). Criteria: the story's `contract.accept` and ACs (`.team/work/<KEY>.md`), else documented behaviour (qa lists what it assumed). Only those ACs: no exploratory, no other areas.
 
 ## As a step
 
@@ -28,7 +28,7 @@ Steps 3–4 do not run as a step; qa adds no issues (the story's own issues go `
 | # | Step | Agent | Gate / verify |
 |---|---|---|---|
 | 1 | Scope | – | scope and criteria named in the qa brief |
-| 2 | Test | `technical-team:team-qa`, `QA mode: test`: writes the missing integration, E2E and acceptance tests for the ACs in scope, runs them with the related suite | a verdict with the ACs covered |
+| 2 | Test | `technical-team:team-qa`, `QA mode: test`: writes the missing integration, E2E and acceptance tests for the ACs in scope, runs them with the related suite | the tests to add and their files shown → the user's go; a verdict with the ACs covered |
 | 3 | Report | – | the verdict, the ACs covered and the findings (failing tests) |
 | 4 | Close | – | as run-kit §2 *Check-only* |
 
