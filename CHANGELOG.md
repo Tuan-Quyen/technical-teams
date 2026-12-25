@@ -23,6 +23,7 @@ The orchestrator picked a pipeline before it knew the scope, a contract could le
 
 ### Changed
 
+- **Agent descriptions name the job role only**, each with `Use PROACTIVELY`; the procedure stays in the agent's own sections.
 - **The retrospect report is the reply**, not a file; full drafts and diffs are written only for the proposals the user picks.
 - Replies to the user are short item lists, `none` for an empty group.
 - **The debugger runs when a bug's cause is not known.** Output that shows the wrong line itself → straight to the owner, whose regression test must fail as described, or the bug goes back to the debugger.

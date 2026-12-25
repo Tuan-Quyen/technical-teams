@@ -40,7 +40,7 @@ An agent draft:
 ```markdown
 ---
 name: team-<kebab-case>
-description: "<Role>: <what it does>. Use PROACTIVELY when <trigger conditions seen in the evidence>. Not for <the neighbouring agent's job>."
+description: "<Role>: expert in <field>. Use PROACTIVELY when <the situations seen in the evidence>."
 model: <sonnet | opus | haiku | inherit>
 color: <one of the 8, by role group>
 disallowedTools: <only what the role must not do>
