@@ -50,14 +50,14 @@ Test: every issue shown as passed is closed in its story on the branch.
 
 1. **Rank** — the steps of `/technical-team:triage` (qa → advisers → pm).
 2. **Group** — `tb plan --lang <vi|en: the user's> [--max <n>]`. Read the batches once: a dependency or conflict the files do not show → `tb move <I> <B|new>`; a name people understand → `tb name <B> <words>`. Every open issue is in a batch; the summary lists those left out and why.
-3. **Report** — show the printed summary, then the page: a tool that publishes files from disk → publish `.team/triage/index.html` (the file's path, never its content), private, `comments` capability declared (`{"comments": {}}`), then `tb published <url>`; already published → republish the same page. No such tool → give the user the file.
+3. **Report** — show the printed summary and the hub's address (`control-center` Method 1): it shows the batches and runs them. `.team/triage/index.html` is a file for this computer, never published.
 4. **Act** — on the user's word only: `references/batch-run.md`.
 
-Edits (`tb`): `name`, `move <I…> <B|new>`, `priority <I> <P1|P2|P3>`, `close <I> <verified|wontfix|not-a-bug|duplicate>` (the user's call), `reset <B>` (a dead run). After any change republish the page once, at the end.
+Edits (`tb`): `name`, `move <I…> <B|new>`, `priority <I> <P1|P2|P3>`, `close <I> <verified|wontfix|not-a-bug|duplicate>` (the user's call), `reset <B>` (a dead run).
 
 ## Done when
 
-- `tb plan` ran without an error, its summary is shown, the page is published or handed over.
+- `tb plan` ran without an error, its summary is shown, the user has the hub's address.
 - No batch started without the user's word; each started one is `running` with its session, later `review`, `failed` or merged.
 
 ## References

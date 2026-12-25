@@ -41,8 +41,9 @@ plugins/team/
 │                test state + data patching),
 │                retrospect (+ scripts/retro-miner.mjs, transcript miner),
 │                triage-board (+ scripts/triage-board.mjs: batches, run state, page from assets/board.html),
-│                control-center (+ scripts/control.mjs: the project's page from assets/control.html, and its
-│                commands → board, git, or a brief for the session; log in .team/control/events.jsonl)
+│                control-center (+ scripts/control.mjs: its commands → board, git, or a brief for the session; log in
+│                .team/control/events.jsonl · scripts/hub.mjs: the local server of assets/control.html, and
+│                `wait`, which brings a click to the chat)
 ├── hooks/       hooks.json → guard.mjs (deterministic rule enforcement)
 ├── tools/       team-state.mjs (story/backlog schema, write rule, state machine, triggers, views, report, drift,
 │                close-sprint, migrate) — shared: hook, orchestrator's shell, retro miner, tests
@@ -57,7 +58,7 @@ How the pieces connect (each needs several files to see):
 - **One path.** Every pipeline runs inline: the orchestrating session spawns each specialist (no Workflow-tool scripts). The QA-Fix loop is `skills/run-kit/references/qa-loop.md`: one `round` counter, the user asked at the cap (`ROUND_CAP` in `team-state.mjs`).
 - **QA is dev-test, and only a gate when the diff calls it.** A fix → smoke of the screen or function it names; a feature or `new` milestone → one E2E run; `/test` → the story's ACs only. Comprehensive testing (exploratory, UX/a11y, test plans, wide regression) belongs to a separate plugin (`tester-teams`, its own `.tester/` workspace): do not add it back here.
 - **A rule lives with the agent that executes it.** How qa, code-reviewer, security and developer find, report and fix is in their own agent files; a brief (run-kit §3) carries only story data and the user's decisions, and points to files instead of restating them.
-- **Hook = only the rules that need code.** `guard.mjs`: for `technical-team:team-*` specialists only, it blocks `git commit`/`push` and rejects reports without a `### Handoff` (Status + Evidence) or with a leftover temp-patch marker. For any session it refuses writes to the generated views, invalid or status-changing board writes (Write/Edit) and shell writes to the board; moves statuses on spawn and SubagentStop; adds gates from a builder's diff; at Stop sends a session back once when it changed the board and did not make the hub's page since; and at SessionStart reports stalled tickets and drift. A guard error must exit 0 (never block work).
+- **Hook = only the rules that need code.** `guard.mjs`: for `technical-team:team-*` specialists only, it blocks `git commit`/`push` and rejects reports without a `### Handoff` (Status + Evidence) or with a leftover temp-patch marker. For any session it refuses writes to the generated views, invalid or status-changing board writes (Write/Edit) and shell writes to the board; moves statuses on spawn and SubagentStop; adds gates from a builder's diff; at Stop sends the chat that takes the hub's clicks back once when it stopped waiting for them; and at SessionStart reports stalled tickets and drift. A guard error must exit 0 (never block work).
 - **One home per rule.** Rules every pipeline shares (routing table, the flow and its triggers, the board, task list, check-only close, no commit/push) live in run-kit §2 *Running a pipeline*; a command file holds only its own steps. Add a shared rule there, not to each command.
 - **Agent colors** live only in agent frontmatter `color:` (mirrored in the run-kit roster, checked by test); no personas.
 - **Agents declare no `tools` allowlist** so they inherit project MCP servers and skills; `disallowedTools` only removes what the role must not do (e.g. debugger has no `Edit`, ba, pm, architect and designer have no `Bash`).

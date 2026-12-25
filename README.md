@@ -10,7 +10,7 @@ Plugin Claude Code gồm một team kỹ thuật gọn nhẹ:
 - **Màu phân loại agent**: mỗi agent có một `color:` trong frontmatter (nhãn trong UI + badge khi orchestrator spawn).
 - **9 template** trong `plugins/team/templates/`, chia folder theo loại (`core/`, `requirements/`, `design/`, `adr/`).
 - **`run-kit`**: tài liệu tra cứu khi chạy team — roster, các lệnh pipeline, cách viết brief, workspace `.team/`, handoff. Orchestrator nạp khi cần; không tự spawn ai.
-- **5 skill** nạp khi cần: `plan` (thiết kế + ticket + lập sprint: ai tham gia bước nào, xếp theo priority, vừa mục tiêu sprint), `test-process` (dev-test của qa: phạm vi từng mode, dựng và dùng lại trạng thái test), `retrospect` (playbook audit team: nguồn, ngưỡng tín hiệu, luật evidence, report, tự phản biện; kèm script `retro-miner.mjs` đọc transcript), `triage-board` (gom issue thành batch, dựng trang báo cáo bằng script `triage-board.mjs`, chạy mỗi batch một session), `control-center` (trang điều khiển và Main Session; mọi lệnh do script `control.mjs` chạy, kiểm chứng rồi ghi nhật ký).
+- **5 skill** nạp khi cần: `plan` (thiết kế + ticket + lập sprint: ai tham gia bước nào, xếp theo priority, vừa mục tiêu sprint), `test-process` (dev-test của qa: phạm vi từng mode, dựng và dùng lại trạng thái test), `retrospect` (playbook audit team: nguồn, ngưỡng tín hiệu, luật evidence, report, tự phản biện; kèm script `retro-miner.mjs` đọc transcript), `triage-board` (gom issue thành batch, dựng trang báo cáo bằng script `triage-board.mjs`, chạy mỗi batch một session), `control-center` (trang điều khiển và Main Session; mọi lệnh do script `control.mjs` chạy, kiểm chứng rồi ghi nhật ký; `hub.mjs` là server trên máy).
 
 <img src=".github/assets/pipeline.png" alt="/technical-team:fix, sửa bug: debugger tái hiện và tìm nguyên nhân rồi chuyển cho người sửa (không có bug thì bạn đóng story); hợp đồng là regression test theo triệu chứng; developer viết test fail trước rồi sửa; orchestrator tự chạy build, lint, test; code-reviewer song song với các gate mà diff gọi (security, dba, qa smoke); FAIL thì sửa một lô, tối đa 3 vòng; mọi gate PASS thì hook đóng story.">
 
@@ -86,7 +86,10 @@ Mở session tự động cần app Claude Code desktop; ở terminal, lệnh in
 
 ### Trung tâm điều khiển
 
-`/technical-team:control` tạo (hoặc cập nhật) **một artifact riêng cho project**: nhìn được toàn bộ công việc, chuyển trạng thái và chạy ngay trên đó, không phải soạn prompt. Thêm issue, sửa nội dung và trả lời câu hỏi thì làm trong chat; trang chỉ báo có việc đang chờ. Mỗi nút gửi một lệnh cho Main Session, tức phiên chat bạn đang mở; script `control.mjs` ghi vào `.team/` và git thật, kiểm lại, rồi trang cập nhật.
+`/technical-team:control` mở **trang riêng của project, chạy ngay trên máy bạn** (`localhost`, một server Node nhỏ, không đăng lên claude.ai): nhìn được toàn bộ công việc, chuyển trạng thái và chạy ngay trên đó, không phải soạn prompt. Mở nó trong khung trình duyệt của Claude Desktop, cạnh khung chat. Thêm issue, sửa nội dung và trả lời câu hỏi thì làm trong chat; trang chỉ báo có việc đang chờ.
+
+- **Đổi trạng thái, merge, hủy:** server làm ngay trên `.team/` và git thật, không cần Claude.
+- **Chạy batch, fix, làm tiếp story, triage:** phiên chat để sẵn một lệnh chờ chạy ngầm; bạn bấm thì lệnh đó kết thúc và gọi phiên chat dậy làm. Phiên chat đang bận thì lệnh xếp hàng.
 
 | Màn | Làm được |
 |---|---|
@@ -97,8 +100,9 @@ Mở session tự động cần app Claude Code desktop; ở terminal, lệnh in
 | Nhật ký | mọi lệnh kèm kết quả thật (`.team/control/events.jsonl`) |
 
 - **Chạy batch:** prompt do script viết sẵn, Main Session mở session cho batch (app có thể hỏi bạn bấm Start) rồi đưa kết quả về trang. Trang chỉ báo "đang chạy" khi session đã mở thật.
-- **Tự cập nhật:** `run`, `feature`, `fix`, `infra`, `new`, `triage` nối với trang này lúc bắt đầu, và lệnh nào đổi board thì đăng lại trang ở cuối lượt (hook nhắc nếu quên). Lần đầu của mỗi project sẽ hỏi bạn một lần; không muốn thì bảo tắt hub. Hub lỗi không làm dừng việc.
-- **Phiên chat phải còn mở** thì nút mới có tác dụng. Không gửi được thì trang đưa sẵn đoạn lệnh để dán vào chat.
+- **Tự nối:** `run`, `feature`, `fix`, `infra`, `new`, `triage` mở hub và nối với nó lúc bắt đầu. Trang tự cập nhật mỗi 2 giây, không tốn token. Hub lỗi không làm dừng việc.
+- **Góc trên trang cho biết đã nối phiên chat hay chưa.** Chưa nối (phiên đã đóng, hoặc 2 giờ không bấm gì) thì lệnh nằm chờ; gõ `/technical-team:control` trong chat để nhận.
+- **Chỉ dùng được trên máy này**, không mở từ điện thoại hay phiên cloud. Địa chỉ trang có mã khóa: đừng gửi cho người khác.
 - **Merge** chạy lệnh kiểm tra bạn cấu hình trước khi commit; xung đột hoặc test đỏ thì nhánh chính giữ nguyên. Không bao giờ push.
 - Trang chứa tài liệu của project và mặc định chỉ bạn xem được, nên cân nhắc trước khi chia sẻ.
 
@@ -154,7 +158,7 @@ Mọi pipeline chạy một đường duy nhất: session điều phối spawn t
 | `team-writer` | README, API docs, CHANGELOG, runbook | docs sản phẩm, `.team/docs/**` | 🩵 ✍️ |
 | `team-retrospector` | retro + audit chính team: theo skill `retrospect`: transcript local (`retro-miner.mjs`), `.team/`, git, định nghĩa agent; đối chiếu từng tín hiệu với file của plugin, đề xuất sửa kèm evidence; không sửa plugin | `retrospect/<YYYY-MM-DD>/` | 🟪 🔭 |
 
-Quy tắc chung + mẫu `### Handoff` của 13 agent chuyên môn nằm ở **một chỗ**: skill `specialist-rules`, mỗi agent preload qua `skills:` trong frontmatter. Ba quy tắc được **hook** cưỡng chế (`hooks/hooks.json`, chỉ áp cho subagent `technical-team:team-*`, không chạm session của bạn hay orchestrator): specialist không được `git commit`/`git push`, báo cáo thiếu `### Handoff` (Status + Evidence) bị trả lại, và không được bàn giao khi cây làm việc còn dòng patch data tạm (marker `TEAM-TEMP-PATCH`, xem `test-process/references/data-patching.md`). Board do hook ghi: spawn developer kèm `Ticket:` → `doing`; Handoff `blocked` → `blocked`; dòng `- Verdict:` của gate → khi mọi gate PASS thì ticket `done`, issue `fixed`; diff của builder → thêm gate theo trigger. Ghi tay trạng thái, ghi `TASKS.md`/`ISSUES.md` hay ghi board bằng shell đều bị chặn. Cuối lượt, phiên nào đổi board mà chưa cập nhật trang điều khiển thì hook nhắc một lần. Lúc mở phiên, hook báo ticket treo quá 24 giờ và chỗ board lệch. Luật chung của mọi pipeline (luồng, trigger, task list, không commit/push) nằm **một chỗ**: run-kit §2.
+Quy tắc chung + mẫu `### Handoff` của 13 agent chuyên môn nằm ở **một chỗ**: skill `specialist-rules`, mỗi agent preload qua `skills:` trong frontmatter. Ba quy tắc được **hook** cưỡng chế (`hooks/hooks.json`, chỉ áp cho subagent `technical-team:team-*`, không chạm session của bạn hay orchestrator): specialist không được `git commit`/`git push`, báo cáo thiếu `### Handoff` (Status + Evidence) bị trả lại, và không được bàn giao khi cây làm việc còn dòng patch data tạm (marker `TEAM-TEMP-PATCH`, xem `test-process/references/data-patching.md`). Board do hook ghi: spawn developer kèm `Ticket:` → `doing`; Handoff `blocked` → `blocked`; dòng `- Verdict:` của gate → khi mọi gate PASS thì ticket `done`, issue `fixed`; diff của builder → thêm gate theo trigger. Ghi tay trạng thái, ghi `TASKS.md`/`ISSUES.md` hay ghi board bằng shell đều bị chặn. Cuối lượt, phiên đang nhận lệnh từ hub mà lệnh chờ đã tắt thì hook nhắc bật lại một lần. Lúc mở phiên, hook báo ticket treo quá 24 giờ và chỗ board lệch. Luật chung của mọi pipeline (luồng, trigger, task list, không commit/push) nằm **một chỗ**: run-kit §2.
 
 ## Màu agent
 
@@ -258,7 +262,7 @@ Test và validate nằm ngoài plugin, ở `tests/` của repo (Node ≥ 21):
 | `tests/hooks.test.mjs` | chặn commit/push của specialist, Handoff bắt buộc, không còn patch data tạm, chặn ghi tay view và trạng thái (Write/Edit và shell), spawn → `doing`, Handoff/verdict → `blocked`/`done` |
 | `tests/retrospect.test.mjs` | `skills/retrospect/scripts/retro-miner.mjs` trên transcript giả: lọc phiên plugin/probe, cửa sổ ngày, usage, work inventory, correction, health (Status/Next, StructuredOutput), guard, evidence ref đúng dòng, `--show`, che secret |
 | `tests/triage-board.test.mjs` | `skills/triage-board/scripts/triage-board.mjs`: gom batch theo file/khu vực/phụ thuộc, vòng đời batch trên git thật (worktree, collect, merge), sửa từ trang, dữ liệu nhúng an toàn |
-| `tests/control.test.mjs` | `skills/control-center/scripts/control.mjs` trên git thật: giao batch và story, lệnh gửi trùng, duyệt, kết quả và phát hiện, merge có kiểm tra, chạy fix một issue, chuyển trạng thái, trang mang dữ liệu của project |
+| `tests/control.test.mjs` | `skills/control-center/scripts/control.mjs` trên git thật: giao batch và story, lệnh gửi trùng, duyệt, kết quả và phát hiện, merge có kiểm tra, chạy fix một issue, chuyển trạng thái, server trên máy và lệnh chờ của phiên chat |
 | `tests/structure.test.mjs` | khung section của từng loại file: agent, command, skill, reference (CLAUDE.md § Document format) |
 | `tests/contract.test.mjs` | tên lệnh, agent, đường dẫn `.team/` công khai (`tests/contract.json`) |
 | `tests/commands.test.mjs` | bộ lệnh/agent/skill, file được nhắc tới tồn tại, layout `.team/`, README, manifest, `claude plugin validate --strict` |

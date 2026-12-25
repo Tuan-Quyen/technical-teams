@@ -14,7 +14,6 @@
 //   merged <B> [--squashed]                  the branch is in the base: sync the backlog, unblock the next batches
 //   reset <B> [--discard]                    forget a run that is dead; --discard: its work is thrown away, its issues reopen
 //   apply "<line>"…                          several of the lines above, edits first, as the page sends them
-//   published <url or slug>                  remember where the page is hosted
 //   pull <main .team>                        in a batch's worktree: give it the triaged backlog
 import { readFileSync, writeFileSync, existsSync, mkdirSync, symlinkSync, realpathSync, unlinkSync, renameSync } from 'node:fs';
 import { join, dirname, basename, resolve } from 'node:path';
@@ -527,7 +526,6 @@ export function exec(team, argv, part = false) {
   }
   let out;
   if (cmd === 'render') out = [`page: ${pagePath(team)}`];
-  else if (cmd === 'published') { t.page = pos[0] || fail('published <url or slug>'); out = [`page at ${t.page}`]; }
   else if (cmd === 'name') { batch(t, pos[0]).name = pos.slice(1).join(' ').slice(0, 40) || fail('name <B> <words>'); out = [`${pos[0]}: ${batch(t, pos[0]).name}`]; }
   else if (cmd === 'move') {
     if (pos.length < 2) fail('move <I…> <B|new>');
@@ -559,7 +557,7 @@ export function exec(team, argv, part = false) {
   else if (cmd === 'collect') out = collect(team, t, pos[0], opt.branch, opt.note);
   else if (cmd === 'progress') out = collect(team, t, pos[0], opt.branch, opt.note, true);
   else if (cmd === 'merged') out = merged(team, t, pos[0], opt.squashed);
-  else fail(`unknown command ${cmd || ''}: plan summary render name move priority close run running progress collect merged archive reset apply published pull`);
+  else fail(`unknown command ${cmd || ''}: plan summary render name move priority close run running progress collect merged archive reset apply pull`);
   save(team, part ? t : prune(t));
   return out;
 }

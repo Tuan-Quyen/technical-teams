@@ -3,9 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Team control center</title>
-<meta name="claude:search" content="Control center of a project run by a coding agent team: what waits for the user, which batch to run next, what runs now, a board, stories with tickets and gates, documents and a log. Its buttons send commands to the Claude session of the project, which carries them out and updates the page with the true result.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
 <style>
 /* Neutral surfaces; colour is only a status: blue runs, amber waits for the user, green is merged, red failed. */
 :root{color-scheme:light dark;--bg:light-dark(#fff,#161616);--sf:light-dark(#f5f5f5,#212121);--hov:light-dark(#ededed,#2b2b2b);--ink:light-dark(#171717,#ededed);--mut:light-dark(#5f5f5f,#a3a3a3);--line:light-dark(#e5e5e5,#303030);--rail:light-dark(#bdbdbd,#525252);--run:light-dark(#1769f5,#5b9bff);--ask:light-dark(#e59a00,#f2b33d);--ok:light-dark(#2b9a40,#4cc264);--bad:light-dark(#dc3b40,#f2676b);--badt:light-dark(#bd2a2f,#ff8c8f);--mono:ui-monospace,Menlo,Consolas,monospace}
@@ -85,29 +83,24 @@ dl{display:grid;grid-template-columns:104px minmax(0,1fr);gap:9px 16px;margin:20
 <script>
 {
 const $=i=>document.getElementById(i),esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-let D=null,vi=!/^en/i.test(navigator.language),view='home',mode=innerWidth<1180?'list':'board',q='',open=null,doc=null,busy=new Map(),drag=null,finding=false,folds=new Map(),theme='',cm=null,thread=null,sent=[];
-const BAKED="__DATA__",art=typeof BAKED==='object';
+let D=null,vi=!/^en/i.test(navigator.language),view='home',mode=innerWidth<1180?'list':'board',q='',open=null,doc=null,busy=new Map(),drag=null,finding=false,folds=new Map(),theme='',tag='',lost=false,drawn=0;
 const t=(v,e)=>vi?v:e;
 try{const s=JSON.parse(localStorage.getItem('tt-control')||'{}');view=s.view||view;mode=s.mode||mode;theme=s.theme||'';if(theme)document.documentElement.dataset.theme=theme}catch{}
 const keep=()=>{try{localStorage.setItem('tt-control',JSON.stringify({view,mode,theme}))}catch{}};
 
-// ---- the link: a comment to the project's Claude session; its answer is the next version of the page ----
-// `el` is the button the user pressed; a redraw since then took it off the page, and only what is on the page can hold a comment.
-async function post(cmds,el){
- const text=`${cmds.map(what).join(', ')}\n/technical-team:control apply\n${cmds.map(c=>JSON.stringify(c)).join('\n')}`,size=new TextEncoder().encode(text).length;
- if(size>4096){toast(t('Nội dung dài quá 4 KB nên không gửi được từ đây. Nhờ Claude sửa trong khung chat.','Over 4 KB, too long to send from here. Ask Claude in the chat to change it.'),1);return false}
- let why='';try{cm=cm||await claude.use('comments');const can=await cm.canSendToClaude();if(can!=='available')throw{code:can};
-  const r=await cm.sendToClaude(thread?{threadId:thread,text}:{anchor:await cm.anchorFor(el.isConnected?el:$('view')),text});thread=r.threadId;sent.push(...cmds.map(c=>c.id));toast(t('Đã gửi cho Main Session. Trang tự cập nhật khi có kết quả.','Sent to the Main Session. The page updates itself with the result.'));return true}
- catch(e){if(e?.code==='reply_limit')thread=null;why=e?.code==='no_session'?t('Chưa có session Claude nào nhận lệnh từ trang này.','No Claude session takes commands from this page yet.'):t('Trang chưa gửi được cho Claude','The page could not send it to Claude')+(e?.code?` (${e.code}).`:'.')}
- const g=$('dlg');g.innerHTML=`<h2>${t('Chưa gửi được','Not sent')}</h2><p>${esc(why)} ${t('Chép đoạn này vào khung chat của Claude trong project.','Paste this into a Claude chat in the project.')}</p><pre class="said" id="cp">${esc(text)}</pre><div class="acts"><button class="btn go tx" value="c">${t('Chép','Copy')}</button><button class="btn tx" value="n">${t('Đóng','Close')}</button></div>`;
- g.onclose=null;g.onclick=async e=>{if(e.target.value==='c'){try{await navigator.clipboard.writeText(text);e.target.textContent=t('Đã chép','Copied')}catch{getSelection().selectAllChildren($('cp'))}}else if(e.target.value)g.close()};g.showModal();return false}
+// ---- the link: the project's server on this computer (hub.mjs) answers every click ----
+// One command; the server's answer, or null when it cannot be reached. `confirm` in the answer = ask the user, then send the same one again.
+async function post(c){try{const r=await fetch('do',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(c)});return await r.json()}catch{return null}}
 const uid=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join(''); // randomUUID is missing on plain http
 async function order(list){
- const el=document.activeElement?.closest?.('#app')?document.activeElement:$('view'),cmds=list.map(([action,args])=>{const r=D.risks[kb(action,args)];return{id:uid(),action,args,...(r?{confirm:r.token,risk:r.risk}:{})}});
- const risky=cmds.filter(c=>c.risk);
- if(risky.length&&!await ask(what(risky[0])+'?',risky.map(c=>c.risk).join('\n'),AC()[risky[0].action]))return null;
- const ks=list.map(([a,x])=>kb(a,x));ks.forEach(k=>busy.set(k,1));draw();
- const ok=await post(cmds.map(({risk,...c})=>c),el);if(!ok)ks.forEach(k=>busy.delete(k));draw();return ok?{state:'sent'}:null}
+ const ks=list.map(([a,x])=>kb(a,x)),said=[];ks.forEach(k=>busy.set(k,1));draw();
+ for(const[action,args]of list){const c={id:uid(),action,args};let r=await post(c);
+  if(r?.state==='confirm'){if(!await ask(what(c)+'?',r.risk,AC()[action]))break;r=await post({...c,confirm:r.token});if(r?.state==='confirm')r={state:'failed',note:r.risk}}
+  said.push(r);
+  if(!r)toast(t('Không gửi được: server trên máy đã tắt. Gõ /technical-team:control trong phiên chat để bật lại.','Not sent: the server on this computer is off. Type /technical-team:control in the chat to start it.'),1);
+  else if(r.state==='handed'&&r.main==='none')toast(`${what(c)}: ${t('đã xếp hàng, chưa có phiên chat nào nối. Gõ /technical-team:control trong phiên chat để nhận.','queued, no chat is connected. Type /technical-team:control in the chat to take it.')}`,1);
+  else if(action!=='seen')toast(`${what(c)}: ${(ST()[r.state]||r.state).toLowerCase()}${r.note?'. '+r.note:''}`,['failed','rejected','unknown'].includes(r.state))}
+ ks.forEach(k=>busy.delete(k));await pull();draw();return said.at(-1)||null}
 
 // ---- commands: the page shows what the computer answered, never what was only asked for ----
 const ST=()=>({running:t('Đang thực thi','Running'),handed:t('Đã giao, chờ bắt đầu','Handed over'),awaiting:t('Chờ bạn duyệt','Waits for you'),done:t('Đã xong','Done'),failed:t('Thất bại','Failed'),rejected:t('Bị từ chối','Refused'),cancelled:t('Đã bỏ','Dropped'),unknown:t('Không rõ kết quả','Result unknown')});
@@ -134,8 +127,7 @@ const bt=(l,action,args,cls='',icon)=>{const b=busy.has(kb(action,args));return 
 const pb=p=>`<span class="pb ${esc(p)}">${esc(p||'–')}</span>`,stp=(s,l)=>`<span class="st">${gl(s)}${esc(l)}</span>`,ct=n=>`<span class="ct">${n}</span>`;
 const IS=()=>({review:t('Đạt, chờ merge','Passed, to merge'),failed:t('Chưa đạt','Not passed'),running:t('Đang chạy','Running'),ready:t('Sẵn sàng','Ready'),blocked:t('Chờ batch khác','Waits for a batch'),done:t('Xong','Done'),out:t('Ngoài batch','Not in a batch')});
 const hm=x=>{const d=new Date(x),s=d.toLocaleTimeString(vi?'vi-VN':'en-GB',{hour:'2-digit',minute:'2-digit'});return d.toDateString()===new Date().toDateString()?s:d.toLocaleDateString(vi?'vi-VN':'en-GB',{day:'2-digit',month:'2-digit'})+' '+s};
-// How long a run had taken when the page was made: the page is not live, so the number does not move.
-const took=b=>{const m=Math.max(0,Math.round((new Date(b.ended||D.at)-new Date(b.started))/6e4));return!b.started?'':m<60?m+t('p','m'):m<1440?Math.floor(m/60)+t('g','h')+String(m%60).padStart(2,'0'):Math.floor(m/1440)+t(' ngày','d')};
+const took=b=>{const m=Math.max(0,Math.round((new Date(b.ended||Date.now())-new Date(b.started))/6e4));return!b.started?'':m<60?m+t('p','m'):m<1440?Math.floor(m/60)+t('g','h')+String(m%60).padStart(2,'0'):Math.floor(m/1440)+t(' ngày','d')};
 const fold=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/gi,'d').toLowerCase(),hit=(...a)=>fold(q).split(/\s+/).every(w=>fold(a.flat().join(' ')).includes(w));
 const batch=id=>D.batches.find(b=>b.id===id),openI=i=>!['fixed','duplicate','not-a-bug','wontfix','verified'].includes(i.status),free=i=>openI(i)&&!i.story&&!['running','review','failed'].includes(batch(i.batch)?.state);
 const pend=(a,k,v)=>D.commands.find(c=>c.state==='handed'&&(c.action===a||a==='start'&&c.action==='fix')&&c.args[k]===v);
@@ -246,6 +238,8 @@ function paneV(){const k=open[0],id=open.slice(2);
  const own=free(i)||!openI(i)&&!i.story&&!['running','review','failed'].includes(batch(i.batch)?.state),l=[...new Set([openI(i)?i.status:'open',...(openI(i)&&i.status!=='open'?['open']:[]),...CLV(i).map(x=>x[0]),i.status])];
  return`<h2>${esc(i.title)} <span class="id">${esc(i.id)}</span></h2><p style="margin-top:4px">${iSt(i)}</p>${own||canFix(i)?`<div class="pa">${fixB(i,'go tx')}${own?stS(l,i.status,`data-is="${esc(i.id)}"`,i.id):''}</div>`:''}${i.note?h3(t('Kết quả','Result'))+`<p>${txc(i.note)}</p>`:''}${i.commits?.length?h3('Commit')+i.commits.map(c=>`<p class="ln"><span class="h">${esc(c.h)}</span> ${esc(c.s)}</p>`).join(''):''}<dl>${L.map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`}
 
+const LK=()=>lost?['failed',t('Mất kết nối','Offline'),t('Server trên máy đã tắt. Gõ /technical-team:control trong phiên chat để bật lại.','The server on this computer is off. Type /technical-team:control in the chat to start it.')]:D.main==='waiting'?['done',t('Đã nối chat','Chat connected'),t('Lệnh bấm ở đây tới thẳng phiên chat. Bấm để đọc lại các batch đang chạy.','A click here goes straight to the chat. Press to read the running batches again.')]:D.main==='busy'?['running',t('Chat đang làm','Chat at work'),t('Lệnh mới sẽ xếp hàng và được nhận khi phiên chat xong lượt.','New commands queue until the chat ends its turn.')]:['waiting',t('Chưa nối chat','No chat'),t('Gõ /technical-team:control trong phiên chat để nối. Đổi trạng thái và merge vẫn dùng được.','Type /technical-team:control in the chat to connect. Statuses and merges work without it.')];
+
 // ---- the frame: a top bar, a drawer to move between views, one detail at the right ----
 const VW=()=>[['home',t('Tổng quan','Overview')],['kanban','Board'],['stories','Story'],['docs',t('Tài liệu','Documents')],['log',t('Nhật ký','Log')]];
 const dark=()=>getComputedStyle(document.documentElement).colorScheme==='dark'||!document.documentElement.dataset.theme&&matchMedia('(prefers-color-scheme:dark)').matches;
@@ -253,7 +247,7 @@ const same=e=>{if(!e||e===document.body)return null;if(e.id)return()=>$(e.id);co
 // Every draw keeps the focus and the scroll.
 function draw(){if(!D)return;const act=document.activeElement,again=same(act),sel=act?.matches?.('input')&&[act.selectionStart,act.selectionEnd],sc=['pane','kan'].map(i=>[i,$(i)?.scrollTop,$(i)?.scrollLeft]);
  const name=VW().find(x=>x[0]===view)[1],wide=view==='kanban'&&mode==='board',d=dark();
- $('bar').innerHTML=`${bi(t('Mở menu','Open the menu'),'menu','id="menu"')}<h1><span class="pj">HUB<i>/</i></span>${name}</h1>${bi(t('Tìm','Search'),'search',`id="fb" aria-expanded="${finding}"`)}<span id="net">${busy.has(kb('sync',{}))?bt('','sync',{}):`<button type="button" class="btn" data-do="sync" data-a="{}" data-tip="${esc(t(`Cập nhật lúc ${hm(D.at)}. Bấm để làm mới.`,`Updated ${hm(D.at)}. Press to refresh.`))}" aria-label="${esc(t(`Làm mới, cập nhật lúc ${hm(D.at)}`,`Refresh, updated ${hm(D.at)}`))}">${ic('sync')}${hm(D.at)}</button>`}</span>${bi(d?t('Nền sáng','Light'):t('Nền tối','Dark'),d?'sun':'moon','id="theme"')}`;
+ $('bar').innerHTML=`${bi(t('Mở menu','Open the menu'),'menu','id="menu"')}<h1><span class="pj">HUB<i>/</i></span>${name}</h1>${bi(t('Tìm','Search'),'search',`id="fb" aria-expanded="${finding}"`)}<span id="net">${(([k,l,tip])=>`<button type="button" class="btn" data-do="sync" data-a="{}" ${busy.has(kb('sync',{}))?'disabled':''} data-tip="${esc(tip)}" aria-label="${esc(l)}">${gl(k)}${esc(l)}</button>`)(LK())}</span>${bi(d?t('Nền sáng','Light'):t('Nền tối','Dark'),d?'sun':'moon','id="theme"')}`;
  for(const e of[$('bar'),$('find'),$('view')])e.classList.toggle('wide',wide);
  $('find').hidden=!finding;$('q').placeholder=t('Tìm issue, batch, story, tài liệu','Search issues, batches, stories, documents');$('q').setAttribute('aria-label',t('Tìm','Search'));
  const n=inbox().length;
@@ -264,7 +258,7 @@ function draw(){if(!D)return;const act=document.activeElement,again=same(act),se
  for(const[i,y,x]of sc){const e=$(i);if(e&&y!=null){e.scrollTop=y;e.scrollLeft=x}}
  if(inP)refocus();
 }
-function load(p){if(!p){doc=null;return draw()}const x=D.texts[p];if(!x)return toast(t('Tài liệu quá dài nên không có trong trang này. Mở file trên máy để xem.','Too long to be in this page. Open the file on your computer.'),1);doc=x;draw();scrollTo(0,0)}
+async function load(p,stay){if(!p){doc=null;return draw()}let x;try{const r=await fetch('doc?path='+encodeURIComponent(p));if(!r.ok)throw 0;x=await r.json()}catch{return stay||toast(t('Không đọc được tài liệu này.','This document could not be read.'),1)}if(stay&&doc?.path!==p)return;doc={...x,at:D.docs.find(d=>d.path===p)?.at};draw();if(!stay)scrollTo(0,0)}
 const show=o=>{open=o;if(o)$('pane').scrollTop=0;draw()},seek=on=>{finding=on;if(!on)q=$('q').value='';draw();if(on)$('q').focus()};
 
 document.addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value;draw()}});
@@ -294,12 +288,16 @@ document.addEventListener('dragover',e=>{const x=target(e);for(const o of docume
 document.addEventListener('drop',e=>{const x=target(e),g=drag;drag=null;if(!x)return;e.preventDefault();g.i?act('fix',{issue:g.i}):act(x.dataset.col==='running'?'start':'merge',{batch:g.b})});
 document.addEventListener('dragend',()=>{drag=null;for(const o of document.querySelectorAll('.over'))o.classList.remove('over')});
 
-// A new version of the page reloads it: the place the user was at comes back.
-window.claude?.hot?.snapshot(()=>({doc,open,view,thread,sent,folds:[...folds]}));
-const back=d=>{({doc,open,view,thread,sent}=d);folds=new Map(d.folds);if(doc)doc=D?.texts?.[doc.path]||null;const ds=D?.commands.filter(c=>sent.includes(c.id))||[];sent=[];draw();for(const c of ds)toast(`${what(c)}: ${ST()[c.state].toLowerCase()}${c.note?'. '+c.note:''}`,['failed','rejected','unknown'].includes(c.state))};
-if(art){D=BAKED;vi=D.lang==='vi';document.documentElement.lang=D.lang;if(!['home','kanban','stories','docs','log'].includes(view))view='home';$('gate').hidden=true;$('app').hidden=false;draw()}
-else{$('gh').textContent=t('Trang này cần dữ liệu của một project','This page needs a project’s data');$('gp').textContent=t('Chạy /technical-team:control trong project để tạo trang của nó.','Run /technical-team:control in a project to make its page.')}
-window.claude?.hot?.ready?.(d=>{if(d?.view)back(d)});
+// The page follows the board: it asks the server every 2 seconds and draws only what is new, never under an open list or a drag.
+async function pull(){try{const r=await fetch('data',{headers:tag?{'if-none-match':tag}:{}}),was=lost;lost=false;
+  if(r.status===200){tag=r.headers.get('etag');D=await r.json();vi=D.lang==='vi';document.documentElement.lang=D.lang;document.title=D.project+' hub';const d=doc&&D.docs.find(x=>x.path===doc.path);if(d&&d.at!==doc.at)load(d.path,1);return true}
+  if(r.status!==304)throw 0;return was}catch{const was=lost;lost=true;return!was}}
+const gate=()=>{$('gate').hidden=!!D;$('app').hidden=!D;if(!D){$('gh').textContent=t('Chưa nối được với project','Not connected to the project');$('gp').textContent=t('Gõ /technical-team:control trong phiên chat của project để bật hub.','Type /technical-team:control in the project’s chat to start the hub.')}};
+async function tick(){let fresh=false;if(!document.hidden)fresh=await pull();gate();
+ if(D&&(fresh||pend1)){pend1=document.activeElement?.tagName==='SELECT'||!!drag;if(!pend1){draw();drawn=Date.now()}}else if(D&&Date.now()-drawn>3e4&&document.activeElement?.tagName!=='SELECT'&&!drag){draw();drawn=Date.now()}
+ setTimeout(tick,2000)}
+let pend1=false;if(!['home','kanban','stories','docs','log'].includes(view))view='home';tick();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull().then(f=>{gate();if(f&&D)draw()})});
 }
 </script>
 </body>

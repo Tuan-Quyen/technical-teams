@@ -2,14 +2,23 @@
 
 Format: each release lists **Breaking**, **Deprecated**, **Removed**, **Migration** when they apply. Public names and paths are pinned in `tests/contract.json`.
 
-## 0.48.3 — 2026-12-25 (the hub follows every command)
+## 0.48.3 — 2026-12-25 (the hub runs on your computer and follows every command)
 
-The control center's page changed only when `/technical-team:control` was running: the pipelines never named it, so a feature moved for hours while its hub stood still.
+The control center was an artifact: it lived in the claude.ai organization of the account, stood still until a session published it again, and only `/technical-team:control` did that.
+
+### Breaking
+
+- **The hub is no artifact any more.** A small Node server (`scripts/hub.mjs`, `localhost`, started by `control.mjs open`) shows it; nothing is published. `control.mjs page`, `published` and `apply` are gone, and `triage-board.mjs published` with them. An artifact made before stays on claude.ai until you delete it. It cannot be opened from another device, and a cloud session has none.
 
 ### Added
 
-- **The hub** (run-kit §2 *Outside changes*): `run`, `feature`, `fix`, `infra`, `new` and `triage` give the project's page before the first spawn, so its buttons reach that session, and every command that changed the board republishes at the end of the turn. The first page of a project is published on the user's yes, once; `control.mjs hub off` turns it off for the project. The hub never stops work.
-- **`Stop` hook**: a session that changed the board and did not make the page since is sent back once. Not a batch's own session (the Main Session reports it), and not a session that only talked. It sees that the page was made, not that it was published.
+- **A click reaches the chat.** `control.mjs wait` runs in the background of the Main Session and ends when you click something for Claude (batch, fix, story, triage); that end wakes the chat with the brief. Clicks made while it works queue up. The page says whether a chat is connected.
+- **Statuses, merges and cancels need no Claude**: the server does them at once, and asks on the page first where there is a risk.
+- **The page is live**: it reads the board every 2 seconds, at no token cost.
+- **Every pipeline connects the hub** (run-kit §2 *Outside changes*): `run`, `feature`, `fix`, `infra`, `new` and `triage`, before the first spawn. It never stops work.
+- **`Stop` hook**: the chat that takes the clicks is sent back once when its wait is over.
+- `work` takes a `ticket`: build one ticket of a story.
+- Only the page itself can send a command: the server listens on this computer alone, its address holds a key, and it refuses other origins and host names.
 
 ### Fixed
 
