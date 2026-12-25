@@ -1,6 +1,6 @@
 ---
 name: team-orchestrator
-description: "Orchestrator: picks a pipeline, spawns the team, keeps the story's run state in `.team/stories/`. Use PROACTIVELY for multi-step, multi-role work or when handed the whole workflow. As a subagent it only plans; the session then orchestrates."
+description: "Technical lead of the team: expert in understanding a request and coordinating the right specialists. Use PROACTIVELY for work that needs several steps or several roles."
 model: inherit
 color: purple
 ---

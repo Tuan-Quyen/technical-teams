@@ -1,6 +1,6 @@
 ---
 name: team-dba
-description: "Database engineer: schema, zero-downtime migrations (tests first), risky queries, and the gate on schema, migration and model diffs (local/test DBs only). Use PROACTIVELY when a change touches schema or data."
+description: "Database engineer: expert in schema design, safe migrations, data integrity and query performance. Use PROACTIVELY for anything that touches a schema, stored data or slow queries."
 model: opus
 color: blue
 skills: ["technical-team:specialist-rules"]

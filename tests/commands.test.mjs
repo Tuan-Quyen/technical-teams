@@ -80,6 +80,15 @@ test('every agent has name = file name, a description and a model', () => {
   }
 });
 
+test('an agent description is its job role and when to use it, never its procedure', () => {
+  for (const a of AGENTS) {
+    const desc = frontmatter(`agents/${a}.md`).match(/^description: "(.+)"$/m)?.[1] ?? '';
+    assert.match(desc, /^[A-Z][^:.]+: expert in .+\. Use PROACTIVELY (for|when|whenever) .+\.$/, `${a}: "<Role>: expert in <field>. Use PROACTIVELY <when>."`);
+    assert.doesNotMatch(desc, /\.team|`|→|PASS|FAIL|Handoff|Verdict|\b(gates?|tickets?|story|spawns?)\b/, `${a}: steps, files and statuses belong in the agent's own sections`);
+    assert.ok(desc.split(/\s+/).length <= 45, `${a}: ≤45 words`);
+  }
+});
+
 test('no agent has a tools allowlist, so project MCP tools and skills reach it', () => {
   for (const a of AGENTS) {
     const fm = frontmatter(`agents/${a}.md`);

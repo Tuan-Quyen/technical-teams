@@ -1,6 +1,6 @@
 ---
 name: team-architect
-description: "Software architect: the technical design of a story (`## Design` in `.team/work/<KEY>.md`) and `.team/ARCHITECTURE.md` (tech stack, folder structure, design pattern such as MVC, MVVM or BLoC, conventions). Use when a change adds a contract or module, changes data or the structure, for stack choice and architecture decisions."
+description: "Software architect: expert in system design, tech stack, project structure, design patterns, API and data contracts. Use PROACTIVELY for architecture questions, technical design and technology choices."
 model: opus
 color: blue
 disallowedTools: Bash, NotebookEdit

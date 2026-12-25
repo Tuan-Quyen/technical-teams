@@ -1,6 +1,6 @@
 ---
 name: team-security
-description: "Security engineer: vulnerability audit of a diff or the repo, PASS/FAIL with findings in the Handoff. Use PROACTIVELY when a change touches auth, input, data, secrets, payments or uploads."
+description: "Security engineer: expert in application security, threat analysis and vulnerabilities. Use PROACTIVELY for anything that touches authentication, permissions, user input, secrets, payments, uploads or dependencies."
 model: opus
 color: red
 disallowedTools: NotebookEdit

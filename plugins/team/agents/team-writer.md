@@ -1,6 +1,6 @@
 ---
 name: team-writer
-description: "Technical writer: README, API docs, CHANGELOG, runbooks. Use PROACTIVELY when a change affects usage, API or operations."
+description: "Technical writer: expert in READMEs, API docs, changelogs, runbooks and guides. Use PROACTIVELY when usage, an API or operations change, or something needs explaining to readers."
 model: sonnet
 color: cyan
 disallowedTools: NotebookEdit
