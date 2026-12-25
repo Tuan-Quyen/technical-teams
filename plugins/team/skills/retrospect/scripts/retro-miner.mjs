@@ -13,7 +13,7 @@
 // (.team/retrospect/<date>/evidence/) gives the "last retro" column, so each version is compared with the one before.
 //   node retro-miner.mjs --show <project>/<session>.jsonl:L<n> [--radius 4]   → the context of one evidence item
 // → <out>/digest.md (short, for the retrospector) and <out>/digest.json (everything).
-import { readFileSync, readdirSync, statSync, existsSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync, existsSync, writeFileSync, mkdirSync, rmSync, rmdirSync } from 'node:fs';
 import { join, dirname, relative, sep, resolve } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -789,7 +789,23 @@ export function previousDigest(out) {
       if (!best || at > best.generated) best = { generated: at, date: d.name, version: j.meta?.pluginVersion || '?', metrics: j.signals?.metrics || {} };
     } catch { /* unreadable: skip */ }
   }
+  // A second run on the same day: what the first one was compared with, its folder is gone by now.
+  if (!best) try { best = JSON.parse(readFileSync(join(dir, 'digest.json'), 'utf8')).previous || null; } catch { /* first run */ }
   return best;
+}
+// The digest just written holds the last one's metrics, so the earlier ones go; the drafts and changes.md the user picked stay.
+export function pruneDigests(out) {
+  const dir = resolve(out), gone = [];
+  if (!/[\\/]evidence$/.test(dir)) return gone;
+  const retro = dirname(dirname(dir));
+  for (const d of readdirSync(retro, { withFileTypes: true })) {
+    const day = join(retro, d.name), old = join(day, 'evidence');
+    if (!d.isDirectory() || !/^\d{4}-\d\d-\d\d$/.test(d.name) || old === dir || !existsSync(old)) continue;
+    for (const f of ['digest.json', 'digest.md']) rmSync(join(old, f), { force: true });
+    for (const x of [old, day]) try { rmdirSync(x); } catch { /* holds something else: keep */ }
+    gone.push(d.name);
+  }
+  return gone;
 }
 
 const isMain = process.argv[1] && fileURLToPath(import.meta.url).toLowerCase() === resolve(process.argv[1]).toLowerCase();
@@ -801,5 +817,6 @@ if (isMain) {
   mkdirSync(out, { recursive: true });
   writeFileSync(join(out, 'digest.json'), JSON.stringify(d, null, 1));
   writeFileSync(join(out, 'digest.md'), renderDigest(d));
+  if (d.meta.pluginSessions) pruneDigests(out);
   console.log(`${d.meta.pluginSessions} plugin sessions (${d.meta.scanned} scanned, last ${d.meta.days} days), ${d.signals.list.length} signals → ${join(out, 'digest.md')}`);
 }

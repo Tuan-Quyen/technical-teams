@@ -360,3 +360,21 @@ test('a worktree whose .team/ is a link or git-ignored', () => {
   fs.rmSync(path.join(a, '.team'), { recursive: true, force: true }); fs.symlinkSync(team, path.join(a, '.team'), 'dir'); storyFile(path.join(b, '.team'), 'OWN');
   assert.deepEqual(ct.snapshot(team).stories.map((s) => [s.key, s.branch]), [['MAIN', null], ['OWN', 'copy']]);
 });
+
+test('trim: a long log keeps its last lines and all that is still open; a short one is left alone', () => {
+  const { team } = project([issue(1)]);
+  const cmd = (id, state) => ct.log(team, { kind: 'cmd', id, action: 'triage', args: {}, state });
+  cmd('open-1', 'running'); cmd('open-1', 'handed'); cmd('late-1', 'running'); cmd('over-1', 'running'); cmd('over-1', 'done');
+  for (const key of ['new', 'old']) ct.log(team, { kind: 'event', type: 'found', key });
+  ct.log(team, { kind: 'event', type: 'seen', key: 'old' });
+  for (let n = 0; n < 11; n++) ct.log(team, { kind: 'event', type: 'result', n });
+  ct.log(team, { kind: 'cmd', id: 'late-1', state: 'cancelled' });
+  assert.equal(ct.trim(team, 10), 0, 'exactly twice: left alone');
+  ct.log(team, { kind: 'event', type: 'result', n: 11 });
+  assert.equal(ct.trim(team, 10), 7);
+  const evs = ct.events(team), cmds = ct.commands(evs);
+  assert.deepEqual([...cmds.keys()], ['open-1', 'late-1']);
+  assert.equal(cmds.get('late-1').action, 'triage', 'a command is kept whole');
+  assert.deepEqual(evs.filter((e) => e.type === 'found' || e.type === 'seen').map((e) => e.key), ['new']);
+  assert.equal(evs.at(-1).n, 11);
+});
