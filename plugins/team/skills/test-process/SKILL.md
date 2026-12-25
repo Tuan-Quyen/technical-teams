@@ -41,16 +41,7 @@ Test: did each check start from the reused state?
 
 ### Modes
 
-| Mode | When | Scope |
-|---|---|---|
-| `smoke` | a fix, as a gate in parallel with review | the screen or function it names: its regression test, the contract's acceptance tests, the related suite |
-| `feature` | a feature or a `new` milestone, once every ticket is built | one E2E run of each of its flows through the real interface, then each acceptance test, then the suite |
-| `retest` | after a fix round | the listed findings and the suite; a flow again only when the fix touched it |
-| `test` | `/technical-team:test` | the story's ACs: the missing integration, E2E and acceptance tests |
-| `check` | an issue of type `check`, in a batch or alone | what its `accept` names, once what it `needs` is there; no story, no test files |
-| `release` | `/technical-team:release` | the full suite and a smoke of the main flows |
-
-No mode runs exploratory, boundary hunting or UX heuristics. qa runs only when it is one of the story's gates; a `check` has no story.
+The scope of each mode: `team-qa.md` § Work. No mode runs exploratory, boundary hunting or UX heuristics. qa runs only when it is one of the story's gates; a `check` has no story.
 
 ## Done when
 

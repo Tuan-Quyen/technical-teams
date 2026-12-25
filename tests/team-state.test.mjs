@@ -247,6 +247,7 @@ test('from-issue makes a one-ticket story; close-sprint archives done work (or d
     issues: [{ id: 'I3', title: 'Total wrong', type: 'bug', status: 'open', area: 'CART' }, { id: 'I4', title: 'Dup', type: 'bug', status: 'duplicate' }] });
   const s = ts.fromIssue(team, 'I3');
   assert.deepEqual([s.key, s.tickets[0].id, s.tickets[0].sprint, s.issues[0].ticket], ['I3', 'I3-T1', 'S1', 'I3-T1']);
+  assert.deepEqual(s.gates, ['code-reviewer'], 'qa joins when the diff calls it');
   assert.ok(!JSON.parse(fs.readFileSync(ts.backlogPath(team), 'utf8')).issues.some((i) => i.id === 'I3'), 'moved out of the backlog');
   assert.throws(() => ts.fromIssue(team, 'I3'), /not in \.team\/backlog\.json/);
   ts.writeStory(team, story({ tickets: [tk({ status: 'done', closed: '2026-12-07' })] }));

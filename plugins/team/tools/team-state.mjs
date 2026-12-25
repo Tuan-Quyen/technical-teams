@@ -47,9 +47,6 @@ export const FINDING_SEVERITIES = ['blocker', 'critical', 'major', 'minor'];
 // open → fixed, or fixed → reopened → fixed …; open → challenged (the fixer's evidence, once) → rejected or back to open.
 export const FINDING_STATUSES = ['open', 'fixed', 'reopened', 'challenged', 'deferred', 'rejected'];
 export const FINDING_CLOSED = ['fixed', 'deferred', 'rejected'];
-// Allowed ticket moves, each made by one event: spawn (todo/blocked/done → doing), Handoff blocked (doing → blocked),
-// every gate PASS (doing → done), a gate FAIL on a done ticket (done → doing).
-export const TICKET_MOVES = { todo: ['doing'], doing: ['blocked', 'done'], blocked: ['doing'], done: ['doing'] };
 export const LIMITS = { titleWords: 8, title: 60, desc: 25, next: 30, detail: 40, notes: 5, line: 300, story: 20000, scope: 40 };
 export const STALL_HOURS = 24;
 export const SCAN_DAYS = 90;
@@ -316,7 +313,7 @@ export function triggersFrom(files, config = {}, { newFiles = null } = {}) {
 }
 // The diff of the working tree against HEAD, untracked files included (new = untracked or added).
 export function changedFiles(cwd) {
-  const git = (args) => execFileSync('git', args, { cwd, encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }).split('\n').filter(Boolean);
+  const git = (args) => execFileSync('git', ['-c', 'core.quotePath=false', ...args], { cwd, encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }).split('\n').filter(Boolean);
   try {
     // --relative: paths from cwd and only its subtree (a project inside a monorepo sees its own diff).
     const changed = git(['diff', '--name-only', '--relative', 'HEAD']);
@@ -591,7 +588,6 @@ export function spawnBlock(team, ticket) {
   return null;
 }
 
-// Spawn of a builder (developer, dba, devops) for a ticket → doing; its issues → in-progress.
 // The user moves a ticket by hand; its issues follow. Reopened work needs its gates again. Run only on the user's word.
 export function setTicket(team, id, to, now = Date.now()) {
   if (!TICKET_STATUSES.includes(to)) throw new Error(`status one of ${TICKET_STATUSES.join(', ')}`);
@@ -612,6 +608,7 @@ export function setTicket(team, id, to, now = Date.now()) {
   return out;
 }
 
+// Spawn of a builder (developer, dba, devops) for a ticket → doing; its issues → in-progress.
 export function onSpawn(team, { agent, ticket }) {
   const r = role(agent);
   const key = storyKeyOf(ticket);
@@ -627,6 +624,26 @@ export function onSpawn(team, { agent, ticket }) {
   writeStory(team, s);
   return out;
 }
+
+// Every required gate's last verdict PASS and no open blocker → built tickets done, and the story with them.
+function closePassed(s, now) {
+  const out = [];
+  const gates = arr(s.gates).length ? s.gates : ['code-reviewer'];
+  const passed = gates.every((g) => s.verdicts?.[g]?.v === 'PASS' && (g !== 'code-reviewer' || s.verdicts[g].round === (s.round || 0)));
+  if (passed && !openBlocking(s).length) {
+    for (const x of arr(s.tickets)) if (x.status === 'doing' && x.built) { closeTicket(s, x, now); out.push(`${x.id} doing → done`); }
+    if (storyStatus(s) === 'done') { compactStory(s, now); out.push(`${s.key} done`); }
+  }
+  return out;
+}
+// After the orchestrator writes findings: a conceded challenge (`rejected`) can clear the last blocker after the gate's PASS.
+export const closeCleared = (team, key, now = Date.now()) => withLock(team, () => {
+  const s = loadStory(team, key);
+  if (!s || storyStatus(s) === 'done') return [];
+  const out = closePassed(s, now);
+  if (out.length) writeStory(team, s);
+  return out;
+});
 
 // A specialist's Handoff: a builder's `Status: blocked` → blocked, `done` → built, and the first `done` after a FAIL at
 // this round is a new fix batch (round + 1; the batch's other builders add nothing); a gate's `Verdict:` → the story's
@@ -664,21 +681,18 @@ export function onHandoff(team, { agent, ticket, story, status, verdict }, now =
       for (const x of arr(s.tickets)) if (owners.has(x.id)) x.built = false;
     }
   }
-  const gates = arr(s.gates).length ? s.gates : ['code-reviewer'];
-  const passed = gates.every((g) => s.verdicts?.[g]?.v === 'PASS' && (g !== 'code-reviewer' || s.verdicts[g].round === (s.round || 0)));
-  if (passed && !openBlocking(s).length) {
-    for (const x of arr(s.tickets)) if (x.status === 'doing' && x.built) { closeTicket(s, x, now); out.push(`${x.id} doing → done`); }
-    if (storyStatus(s) === 'done') { compactStory(s, now); out.push(`${s.key} done`); }
-  }
+  out.push(...closePassed(s, now));
   writeStory(team, s);
   return out;
 }
 
 // The user accepts a gate's `PASS (not run: …)` as PASS: the same event as the gate's Handoff, then the views.
 export function acceptGate(team, key, gate, now = Date.now()) {
-  const out = onHandoff(team, { agent: `technical-team:team-${gate}`, story: key, status: 'done', verdict: 'PASS' }, now);
-  if (out.length) renderTeam(team);
-  return out;
+  return withLock(team, () => {
+    const out = onHandoff(team, { agent: `technical-team:team-${gate}`, story: key, status: 'done', verdict: 'PASS' }, now);
+    if (out.length) out.push(...renderTeam(team));
+    return out;
+  });
 }
 
 // ---- reports ----
@@ -766,7 +780,7 @@ function takeIssues(team, ids) {
   if (existsSync(storyPath(team, id))) throw new Error(`stories/${id}.json exists`);
   const t = { id: `${id}-T1`, title, owner: 'developer', status: 'todo', files: [...new Set(own.flatMap((x) => arr(x.files)).map((f) => f.replace(/:\d+(-\d+)?$/, '')))] };
   if (b.sprint?.current) t.sprint = b.sprint.current.id;
-  const s = { v: 2, key: id, title, area: i.area, status: 'todo', step: 'intake', next: 'intake: the contract; then the debugger, or the owner when the cause is shown', round: 0, gates: ['code-reviewer', 'qa'], tickets: [t], issues: own.map((x) => ({ ...x, ticket: t.id })) };
+  const s = { v: 2, key: id, title, area: i.area, status: 'todo', step: 'intake', next: 'intake: the contract; then the debugger, or the owner when the cause is shown', round: 0, gates: ['code-reviewer'], tickets: [t], issues: own.map((x) => ({ ...x, ticket: t.id })) };
   if (!s.area) delete s.area;
   b.issues = b.issues.filter((x) => !list.includes(x.id));
   writeStory(team, s); writeBacklog(team, b); renderTeam(team);

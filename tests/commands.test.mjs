@@ -170,6 +170,18 @@ test('the board: stories and backlog are the truth, the views are generated, sta
   }
 });
 
+test('a block\'s parent step is the step of the parent that runs it', () => {
+  for (const block of ['review', 'test', 'infra', 'release']) {
+    const section = read(`commands/${block}.md`).split('## As a step\n')[1].split('\n## ')[0];
+    for (const row of section.split('\n').filter((l) => /^\| `/.test(l))) {
+      for (const [, parent, step] of row.split('|')[2].matchAll(/`([a-z]+)` (\d+)/g)) {
+        const line = read(`commands/${parent}.md`).split('\n').find((l) => l.startsWith(`| ${step} |`)) || '';
+        assert.ok(line.includes(`technical-team:${block}\``), `${block}: ${parent} step ${step} runs it`);
+      }
+    }
+  }
+});
+
 test('every referenced agent, skill and plugin file exists', () => {
   for (const f of DOCS) {
     const s = read(f);
