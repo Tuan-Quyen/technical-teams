@@ -345,11 +345,11 @@ async function copy(s,w){try{await navigator.clipboard.writeText(s)}catch{const 
 const clear=()=>{q='';F=noF()},turn=f=>{first=true;keep();glide(f)};
 // The page's own clicks: `data-ui="name:argument"`; `data-do` are the commands.
 const UI={
- go(v,k,m){if(k){kind=k;sort=[k==='batch'?'st':'pr',1];clear()}if(m)mode=m;view=v;anom=doc=null;turn(()=>{draw();scrollTo(0,0)})},
+ go(v,k,m,s){if(k){kind=k;sort=[k==='batch'?'st':'pr',1];clear();F.st=s||''}if(m)mode=m;view=v;anom=doc=null;turn(()=>{draw();scrollTo(0,0)})},
  open(...a){if(!sel)back=same(document.activeElement);sel=a.join(':');$('#hits').hidden=true;panel()},
  close(){sel=null;panel();back?.()?.focus({preventScroll:true});back=null},
  theme(){theme=dark()?'light':'dark';paint();keep();draw()},
- slice(s){UI.go('work','ticket','list');F.st=s},
+ slice(s){UI.go('work','ticket','list',s)},
  cell(p,s){const on=F.pr===p&&F.st===s;F.pr=on?'':p;F.st=on?'':s;draw()},
  clear(){clear();draw()},kind(k){kind=k;clear();sort=[k==='batch'?'st':'pr',1];turn(draw)},mode(m){mode=m;turn(draw)},only(k){only=k;turn(draw)},
  sort(c){sort=[c,sort[0]===c?-sort[1]:1];rows()},an(i){anom=anom===+i?null:+i;draw()},
