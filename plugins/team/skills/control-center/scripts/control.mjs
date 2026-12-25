@@ -231,7 +231,7 @@ function workOn(team, { story: key, ticket }) {
 function triage(team) {
   const T = say(team);
   if (handed(team, 'triage')) fail(T('Main Session đã nhận yêu cầu triage', 'the Main Session has a triage to do already'));
-  return { state: 'handed', note: T('Đã giao cho Main Session', 'The Main Session has it'), brief: { triage: '/technical-team:triage' } };
+  return { state: 'handed', note: T('Đã giao cho Main Session', 'The Main Session has it'), brief: { triage: '/technical-team:triage (a click on the hub: every step up to `tb plan`, however few the issues)' } };
 }
 // Finished batches leave the page; their sessions are the app's, so the Main Session archives those.
 function archive(team, id) {

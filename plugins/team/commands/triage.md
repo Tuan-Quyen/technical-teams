@@ -11,7 +11,7 @@ Load `technical-team:run-kit` and run this per its §2 *Running a pipeline*, wit
 
 ## When to use
 
-- "Sort / rank / which issue first", or several bugs or issues at once. Fewer than ~5 open issues → rank them in the reply, no spawn, no board.
+- "Sort / rank / which issue first", or several bugs or issues at once. Fewer than ~5 open issues → rank them in the reply, no spawn, no board. A click on the hub → every step, however few: it shows only what is on the board.
 - `run`, `merged`, `apply`, `progress` → skip the steps below: triage-board's `references/batch-run.md`.
 
 ## Steps

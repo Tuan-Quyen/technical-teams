@@ -215,7 +215,7 @@ test('one issue is fixed on its own: a batch of one, started like any batch', as
 test('triage is handed over once and done when the board was planned again', async () => {
   const { team } = project([issue(1)]);
   const r = await page(team, 'triage', {});
-  assert.equal(r.state, 'handed'); assert.equal(r.brief.triage, '/technical-team:triage');
+  assert.equal(r.state, 'handed'); assert.match(r.brief.triage, /^\/technical-team:triage .*however few/);
   assert.equal((await page(team, 'triage', {})).state, 'failed');
   ct.snapshot(team); assert.equal(state(team, r.id), 'handed');
   await new Promise((ok) => setTimeout(ok, 5)); tb.exec(team, ['plan']);

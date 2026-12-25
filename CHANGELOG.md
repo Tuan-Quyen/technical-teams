@@ -20,6 +20,7 @@ The control center was an artifact: it lived in the claude.ai organization of th
 - `work` takes a `ticket`: build one ticket of a story.
 - **The designer's five styles open from the hub** (`.team/work/design-options.html`), at an address of their own, until one is picked.
 - **The log cleans itself**: past 4,000 lines, `control/events.jsonl` keeps its last 2,000 when the hub starts, plus every command and finding still open.
+- A triage clicked on the hub always groups batches, also with fewer than 5 issues; a batch run in a terminal is recorded with its branch, and its result goes through `control.mjs report`, so the page and its charts show both.
 - Only the page itself can send a command: the server listens on this computer alone, its address holds a key, and it refuses other origins and host names.
 
 ### Fixed
