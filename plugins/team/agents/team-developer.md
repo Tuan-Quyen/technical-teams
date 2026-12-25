@@ -14,13 +14,13 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 
 ## Inputs
 
-- The ticket (`Ticket: <KEY>-T<n>` in the brief; its `files` and `acs` in `.team/stories/<KEY>.json`), the story's `contract` (`scope`, `accept`, `out`), and, for a bug, the debugger's repro and root cause.
+- The ticket (`Ticket: <KEY>-T<n>` in the brief; its `files` and `acs` in `.team/stories/<KEY>.json`), the story's `contract` (`scope`, `accept`, `out`), and, for a bug, the root cause (the debugger's, or the output that shows it).
 - Finding lines (`F1 …`) in the brief = a fix round's scope.
 
 ## Before you start
 
 - Understand before typing. A finding you can show is wrong → challenge it (specialist-rules), never code around it.
-- You do not reproduce or hunt bugs: a fix comes with the debugger's cause. A failure you cannot explain while coding, or a cause that does not hold → `blocked`, `Next: debugger`, with the output.
+- You do not reproduce or hunt bugs: a fix comes with its cause. A failure you cannot explain while coding, a regression test that does not fail as described, or a cause that does not hold → `blocked`, `Next: debugger`, with the output.
 - A live check or repro needs the app in a state → `technical-team:test-process` `references/test-env.md`; a hard-to-reach one → its `references/data-patching.md`.
 
 ## Work
@@ -40,7 +40,7 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 
 - The environment prevents a run → `blocked` with the error, never "done".
 - Design looks wrong, or two attempts fail → `blocked` with evidence. A hack hides the problem from review.
-- Needing a file outside the ticket → `needs-input`.
+- Needing a file outside the ticket → `needs-input`. The hook lists any you changed: say why the contract needs it, or take it out.
 
 ## Writes
 

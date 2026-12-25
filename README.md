@@ -46,8 +46,8 @@ Orchestrator phải chạy ở session chính: subagent không spawn được su
 | Lệnh | Vấn đề |
 |---|---|
 | `/technical-team:run` | bất kỳ; orchestrator tự phân loại (trống = resume) |
-| `/technical-team:feature` | làm tính năng: hợp đồng + test chấp nhận viết trước, gate theo diff (`+security`, `+qa`, `-qa` để ép) |
-| `/technical-team:fix` | sửa bug: debugger tìm nguyên nhân trước, regression test fail trước rồi sửa; `fix I3` sửa issue trên board, trạng thái do hook cập nhật |
+| `/technical-team:feature` | làm tính năng: intake hỏi tới khi hợp đồng rõ, test chấp nhận viết trước, gate theo diff (`+security`, `+qa`, `-qa` để ép) |
+| `/technical-team:fix` | sửa bug: intake chốt hợp đồng, debugger tìm nguyên nhân (bỏ qua khi nguyên nhân đã rõ), regression test fail trước rồi sửa; `fix I3` sửa issue trên board, trạng thái do hook cập nhật |
 | `/technical-team:review` | review diff, không sửa code; finding còn mở khi kết thúc → qa nhập thành issue (P3 tới khi `triage`), không mất |
 | `/technical-team:test` | bổ sung và chạy test cho AC của story (không exploratory) |
 | `/technical-team:infra` | CI/CD, Docker, deploy |
@@ -104,10 +104,14 @@ Mở session tự động cần app Claude Code desktop; ở terminal, lệnh in
 **Một luồng, gọi agent theo trigger** (chi tiết: run-kit § The flow):
 
 ```
-hợp đồng ──▶ [ba? designer? architect (+ bạn OK)? pm?] ──▶ developer: test trước, code sau
+intake ⟲ tới khi hợp đồng rõ ──▶ [debugger? ba? designer? architect (+ bạn OK)? pm?] ──▶ developer: test trước, code sau
    ──▶ orchestrator tự chạy build/lint/test ──▶ code-reviewer ∥ security? ∥ dba? ∥ qa?
    ──▶ [sửa một lô, round + 1]* ──▶ hook đóng story ──▶ writer? ──▶ bàn giao
 ```
+
+**Intake** không đoán trước việc to hay nhỏ. Orchestrator đọc yêu cầu và code liên quan, viết nháp hợp đồng 3 dòng: làm gì, xong khi nào, không làm gì. Nó chỉ hỏi chỗ không tự tìm được mà câu trả lời làm đổi việc phải làm, mỗi lần một câu, rồi viết lại nháp. Đủ rõ thì dừng; điểm nhỏ còn lại ghi thành giả định. Hỏi tới 5 câu vẫn chưa rõ thì nó đề xuất tách việc hoặc để ba viết spec trước. Lệnh, agent và đường đi chỉ được chọn sau bước này. Hook không cho builder chạy khi hợp đồng thiếu test chấp nhận hoặc thiếu dòng "không làm gì".
+
+**File ngoài ticket:** builder sửa file mà không ticket nào của story liệt kê (trừ test và tài liệu) thì hook ghi vào `outside` của ticket. Trước khi chạy gate, orchestrator hoặc nhận file đó khi có lý do, hoặc trả lại để bỏ thay đổi.
 
 | Agent | Vào khi |
 |---|---|
@@ -116,9 +120,9 @@ hợp đồng ──▶ [ba? designer? architect (+ bạn OK)? pm?] ──▶ de
 | devops / writer | diff đổi CI, Docker, deploy / usage, API, vận hành (gợi ý trong `suggest`) |
 | designer | màn hình hoặc flow UI mới |
 | architect | contract hoặc module mới, đổi cấu trúc → bạn duyệt plan |
-| ba | yêu cầu chưa có tiêu chí xong kiểm được |
+| ba | hết intake mà chưa có tiêu chí xong kiểm được, hoặc bạn chọn viết spec trước |
 | pm | từ 3 ticket, hoặc sprint |
-| debugger | luôn chạy đầu tiên với bug: tái hiện, tìm nguyên nhân, chỉ người sửa |
+| debugger | bug chưa rõ nguyên nhân: tái hiện, tìm nguyên nhân, chỉ người sửa |
 
 Ép tay: `+security`, `+qa`, `-qa` (không tắt được code-reviewer). Dự án đặt gate luôn chạy / không chạy / theo path trong `.team/team.json`.
 

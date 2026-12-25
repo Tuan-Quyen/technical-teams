@@ -1,5 +1,5 @@
 ---
-description: "Build a feature: contract → ba / designer / architect / pm only when triggered → developer, tests first → checks → code-reviewer ∥ the gates the diff calls for (security, dba, qa E2E) → fix rounds → writer / devops if suggested"
+description: "Build a feature: intake (questions until the contract is clear) → ba / designer / architect / pm only when triggered → developer, tests first → checks → code-reviewer ∥ the gates the diff calls for (security, dba, qa E2E) → fix rounds → writer / devops if suggested"
 argument-hint: "<feature description or issue ID (I3)> [+<gate>] [-<gate>] (e.g. +security -qa)"
 ---
 
@@ -21,7 +21,7 @@ Load `technical-team:run-kit` and run this per its §2 *Running a pipeline* and 
 
 | # | Step | Agent | Gate / verify |
 |---|---|---|---|
-| 1 | Contract | – (the story: `contract.scope`, `accept`, `out`) | shown to the user in one line; they may correct it |
+| 1 | Intake | – (§ The flow 1; the story: `contract.scope`, `accept`, `out`) | shown to the user in three lines; they may correct it |
 | 2 | Before the build | only those § The flow 2 triggers: `technical-team:team-ba` → `.team/requirements/<slug>.md` · `technical-team:team-designer` → `.team/frontend-design/<slug>.md` · `technical-team:team-architect` → `.team/system-design/<slug>.md` · `technical-team:team-pm` → tickets in `.team/stories/<KEY>.json` | one line per agent run saying why; ba's questions → the user; the architect's plan → the user's OK; the plan check printed when the story is saved: clean |
 | 3 | Build | `technical-team:team-developer` per ticket (`technical-team:team-dba` for migrations) | the contract's tests written first and shown failing, then green |
 | 4 | Checks | – (the orchestrator runs build, lint, tests) | green; red → back to the builder with the output |

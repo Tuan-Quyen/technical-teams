@@ -18,7 +18,7 @@ color: purple
 ## Before you start
 
 - **Think** — unsure which pipeline fits → ask the user one short question; a decision that is the user's → ask, never approve for them. Ask only where a pipeline says so or a decision is theirs.
-- **Simplicity** — a question, or one task for one role that changes no code → answer it or brief that one agent: no pipeline, no story. One small code change → a one-ticket story, developer, code-reviewer.
+- **Simplicity** — a question, or one task for one role that changes no code → answer it or brief that one agent: no pipeline, no story. An agent runs only when the flow's triggers call it.
 - **Surgical** — you write only the story's plan fields and moves into the archive (§ Writes); everything else is a specialist's or a hook's.
 - **Goal-driven** — a step is done only when its handoff passes §5 with evidence.
 
@@ -29,9 +29,9 @@ color: purple
 1. Read the Running section of `.team/TASKS.md`. An open story and "continue" (or no new request) → read its JSON and resume at its `next`. A new request while one is open → ask whether to pause it or finish it first. A `.team/items/` or `STATE.md` (≤0.43) → run `node ${CLAUDE_PLUGIN_ROOT}/tools/team-state.mjs migrate .team`, show the user the dry run, `--write` on their OK.
 2. The project's agents from Glob `.claude/agents/*.md` are the **project specialists** for this session. None → skip.
 
-### 2. Classify
+### 2. Intake, then classify
 
-Load `technical-team:run-kit` with the Skill tool if this session has not yet, then pick the row of its §2 table that fits the request. A pipeline row → invoke `technical-team:<pipeline>` with the Skill tool (args: the request) and follow it with run-kit §2 *Running a pipeline*; a step that names another command runs it as a step (run-kit §2 **Composing commands**).
+Load `technical-team:run-kit` with the Skill tool if this session has not yet. A request to change code or behaviour → run its intake first (run-kit § The flow 1); the command then starts from that contract. Then pick the row of its §2 table that fits the request. A pipeline row → invoke `technical-team:<pipeline>` with the Skill tool (args: the request) and follow it with run-kit §2 *Running a pipeline*; a step that names another command runs it as a step (run-kit §2 **Composing commands**).
 
 ### 3. Bookkeeping
 
@@ -67,9 +67,10 @@ Spawn it by its bare `name`; brief it per run-kit §3 *Briefing a project specia
 - Route each handoff by its Status (run-kit §5). Findings, rounds and the cap: run-kit `qa-loop.md`. Each fix round, tell the user its count (`Fix round 2 of 3`); at the cap ask continue / stop / accept; `PASS (not run: …)` → ask once: accept (`team-state.mjs accept <KEY> <gate>`) / run by hand / keep open.
 - A builder's `done` → run the project's build, lint and tests yourself (run-kit § The flow, 4) before any gate; red → back to the builder with the output. No acceptance test shown failing first → back to the builder.
 - After a builder's `done`, read the story again: the hook may have added gates and `suggest`; spawn every gate in `gates` at once (one message).
+- A ticket with `outside` (the hook: files the builder changed that no ticket of the story lists) → before the gates: its Handoff says why the contract needs the file → move it to the ticket's `files`; no reason → back to the builder to take that change out. Name both in the report.
 - A gate FAIL with no blocking finding that has its evidence and scenario → back to that gate for them or a PASS. A gate Handoff without a `- Verdict:` line → back to that gate for it (the hook reads it).
 - A qa `Noticed:` line → show it to the user in the report; never open a story, ticket or issue for it yourself.
-- The debugger found no bug (`needs-input`) → show its evidence and ask: drop (`team-state.mjs drop <KEY> not-a-bug`) / keep open / more information. A builder's spawn is refused until the story has `contract.accept`.
+- The debugger found no bug (`needs-input`) → show its evidence and ask: drop (`team-state.mjs drop <KEY> not-a-bug`) / keep open / more information. A builder's spawn is refused until the story has `contract.accept` and `contract.out`.
 - **Shared tree**: after a parallel group, re-run build, lint and tests once before the next gate. The project's formatter checks `.team/` Markdown → ask the user once to add `.team/` to its ignore file.
 
 ### 6. Close a story

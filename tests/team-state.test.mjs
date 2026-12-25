@@ -197,13 +197,27 @@ test('views: TASKS.md has the sprint progress, Running, questions and every stor
   assert.deepEqual(ts.driftTeam(team, { commits: [] }), [], 'a board just rendered has no drift');
 });
 
+test('noteOutside: a folder, a glob, another ticket of the story and an accept test count as listed', () => {
+  const team = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tt-outside-')), '.team');
+  made.push(path.dirname(team));
+  fs.mkdirSync(path.join(team, 'stories'), { recursive: true });
+  const t = (n, files) => ({ id: `CART-T${n}`, title: 'x', owner: 'developer', status: 'doing', files });
+  const put = (files) => fs.writeFileSync(ts.storyPath(team, 'CART'), JSON.stringify({ v: 2, key: 'CART', title: 'x', status: 'doing', contract: { scope: 'x', accept: ['checks/cart.js::total'], out: ['y'] }, tickets: [t(1, files), t(2, ['src/b.js'])] }));
+  put(['src/cart/', 'lib/*.js:12', 'src/a.js:3-9']);
+  const files = ['src/cart/x.js', 'src/cartoon.js', 'src/a.js', 'src/b.js', 'checks/cart.js', 'package-lock.json', '.team/backlog.json'];
+  ts.noteOutside(team, 'CART-T1', files);
+  assert.deepEqual(load(team, 'CART').tickets[0].outside, ['src/cartoon.js']);
+  put([]);
+  assert.deepEqual(ts.noteOutside(team, 'CART-T1', files), [], 'a ticket with no files: no opinion (the plan check says so)');
+});
+
 test('drop: the user ends a story with nothing to fix; tickets dropped, issues closed, story done and compact', () => {
   const team = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tt-drop-')), '.team');
   made.push(path.dirname(team));
   fs.mkdirSync(path.join(team, 'stories'), { recursive: true });
   fs.writeFileSync(ts.backlogPath(team), JSON.stringify({ v: 2, nextIssue: 4, sprint: { current: null, next: null }, issues: [{ id: 'I3', title: 'Snackbar unseen after dialer', type: 'bug', status: 'open' }] }));
   const s0 = ts.fromIssue(team, 'I3');
-  assert.deepEqual([s0.step, s0.next], ['debug', 'debugger: reproduce, find the cause, name the owner']);
+  assert.deepEqual([s0.step, s0.next], ['intake', 'intake: the contract; then the debugger, or the owner when the cause is shown']);
   assert.match(ts.spawnBlock(team, 'I3-T1'), /no contract\.accept/, 'no builder before the contract');
   ts.onSpawn(team, { agent: 'technical-team:team-developer', ticket: 'I3-T1' });
   assert.throws(() => ts.dropStory(team, 'I3', 'fixed'), /drop as one of/);

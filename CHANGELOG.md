@@ -2,6 +2,25 @@
 
 Format: each release lists **Breaking**, **Deprecated**, **Removed**, **Migration** when they apply. Public names and paths are pinned in `tests/contract.json`.
 
+## 0.49.0 — 2026-12-25 (intake first, the short route, changes outside the ticket)
+
+The orchestrator picked a pipeline before it knew the scope, a contract could leave out what will not be done, every bug paid for a debugger even when the output already showed the wrong line, and "touch only the ticket's files" was a prompt rule nobody checked.
+
+### Breaking
+
+- **`contract.out` is required**: the hook refuses a builder's spawn while it is empty, as it does for `contract.accept`. An open story needs the line before its next build.
+
+### Added
+
+- **Intake** (run-kit § The flow 1, `references/intake.md`), before the pipeline is picked: read the request and the code, draft the contract, ask only the gaps that change the work, one question at a time, and redraft after each answer. It stops when nothing is guessed, not at a number of questions; 5 is only the limit at which it proposes a split or a spec. The user sees three lines: do, done when, not doing.
+- **`outside` on a ticket** (hook): files the builder changed that no ticket of its story lists, tests, docs and lockfiles left out. The orchestrator settles each before the gates: a reason → the ticket's `files`, none → taken out. Only files this builder edited or named in a shell command count, so the user's own changes in the tree do not.
+
+### Changed
+
+- **The debugger runs when a bug's cause is not known.** Output that shows the wrong line itself → straight to the owner, whose regression test must fail as described, or the bug goes back to the debugger.
+- No row for "one small code change": the route follows from the contract, and a flow with nothing triggered is already developer → checks → code-reviewer.
+- `from-issue` stories start at `intake`.
+
 ## 0.48.0 — 2026-12-25 (the loop converges)
 
 176 review and QA findings of recent stories (PromptStore, o2o `mobile`), classified by hand: 86 were not worth fixing, 13 came from an earlier fix, and 41 of the 62 real bugs the diffs caused were tagged non-blocking. Leftovers were imported as issues without being asked for, and `round` stayed 0 through a dozen FAILs because the orchestrator had to raise it.

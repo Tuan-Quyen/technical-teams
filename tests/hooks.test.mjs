@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { spawnSync } from 'node:child_process';
+import { spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'plugins/team');
@@ -90,7 +90,7 @@ const tmpTeam = () => {
   return dir;
 };
 const story = (o = {}) => ({ v: 2, key: 'CART', title: 'Fix full discount total', status: 'todo', round: 0, gates: ['code-reviewer'],
-  contract: { scope: 'Round the full discount total', accept: ['test/cart.test.js::full discount'] },
+  contract: { scope: 'Round the full discount total', accept: ['test/cart.test.js::full discount'], out: ['coupon codes'] },
   tickets: [{ id: 'CART-T1', title: 'Round the discount', owner: 'developer', status: 'todo', files: ['src/cart.js'] }],
   issues: [{ id: 'I1', title: 'Full discount adds a cent', type: 'bug', status: 'open', ticket: 'CART-T1' }], ...o });
 const putStory = (d, s) => { const f = path.join(d, '.team', 'stories', `${s.key}.json`); fs.writeFileSync(f, JSON.stringify(s, null, 2)); return f; };
@@ -171,6 +171,8 @@ test('pre-agent: a builder spawn for a story with no contract.accept is denied; 
   assert.equal(r.hookSpecificOutput.permissionDecision, 'deny');
   assert.match(r.hookSpecificOutput.permissionDecisionReason, /no contract\.accept/);
   assert.equal(readStory(d).tickets[0].status, 'todo');
+  putStory(d, story({ contract: { scope: 'Round the total', accept: ['test/cart.test.js::full discount'], out: [] } }));
+  assert.match(run('pre-agent', { cwd: d, tool_name: 'Agent', tool_input: { subagent_type: dev, prompt: 'Ticket: CART-T1' } }).hookSpecificOutput.permissionDecisionReason, /no contract\.out/);
   const dbg = run('pre-agent', { cwd: d, tool_name: 'Agent', tool_input: { subagent_type: 'technical-team:team-debugger', prompt: 'Story: CART · Ticket: CART-T1' } });
   assert.equal(dbg, null, 'the debugger runs before the contract');
 });
@@ -202,6 +204,30 @@ test('subagent-stop: builder blocked / done, then the gate verdict closes the ti
   assert.deepEqual([s.tickets[0].status, s.issues[0].status, s.status], ['done', 'fixed', 'done']);
   assert.ok(s.closed && !('findings' in s) && !('round' in s), 'a done story is compacted');
   assert.match(fs.readFileSync(path.join(d, '.team', 'ISSUES.md'), 'utf8'), /\| I1 \|[^\n]*\| fixed \| CART \|/);
+});
+
+test('subagent-stop: files the builder changed that no ticket lists go to the ticket; tests, docs and others\' changes do not', () => {
+  const d = tmpTeam();
+  const git = (...a) => execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...a], { cwd: d, stdio: 'ignore' });
+  const put = (f, x) => { fs.mkdirSync(path.dirname(path.join(d, f)), { recursive: true }); fs.writeFileSync(path.join(d, f), x); };
+  const all = ['src/cart.js', 'src/tax.js', 'src/shell.js', 'src/mine.js', 'test/tax.test.js', 'README.md'];
+  for (const f of all) put(f, '1');
+  putStory(d, story());
+  git('init', '-q'); git('add', '-A'); git('commit', '-qm', 'x');
+  for (const f of all) put(f, '2');
+  const brief = 'Story: CART · Ticket: CART-T1';
+  const use = (name, input) => ({ type: 'tool_use', name, input });
+  const stop = (uses) => {
+    run('pre-agent', { cwd: d, tool_input: { subagent_type: dev, prompt: brief } });
+    const p = path.join(os.tmpdir(), `tt-out-${process.pid}.jsonl`); made.push(p);
+    fs.writeFileSync(p, [{ type: 'user', message: { content: brief } }, { type: 'assistant', message: { content: uses } },
+      { type: 'assistant', message: { content: [{ type: 'text', text: '### Handoff\n- Status: done\n- Evidence: 5/5' }] } }].map((e) => JSON.stringify(e)).join('\n'));
+    run('subagent-stop', { agent_type: dev, cwd: d, agent_transcript_path: p });
+    return readStory(d).tickets[0].outside;
+  };
+  const edits = ['src/cart.js', 'src/tax.js', 'test/tax.test.js', 'README.md'].map((f) => use('Edit', { file_path: path.join(d, f) }));
+  assert.deepEqual(stop([...edits, use('Read', { file_path: path.join(d, 'src/mine.js') }), use('Bash', { command: 'sed -i s/1/2/ src/shell.js' })]), ['src/shell.js', 'src/tax.js']);
+  assert.equal(stop([edits[0]]), undefined, 'the next hand-back in its files clears it');
 });
 
 test('subagent-stop: the stop after a block (stop_hook_active) still records the verdict', () => {

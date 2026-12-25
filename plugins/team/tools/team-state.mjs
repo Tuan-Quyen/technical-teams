@@ -159,7 +159,7 @@ export function validateStory(s, file = '') {
     req(BUILDERS.includes(t.owner), `${at}owner one of ${BUILDERS.join(', ')}`);
     req(TICKET_STATUSES.includes(t.status), `${at}status one of ${TICKET_STATUSES.join(', ')}`);
     req(t.priority == null || PRIORITIES.includes(t.priority), `${at}priority one of ${PRIORITIES.join(', ')}`);
-    for (const k of ['files', 'depends', 'acs']) req(t[k] == null || (Array.isArray(t[k]) && t[k].every(str)), `${at}${k}: a list of strings`);
+    for (const k of ['files', 'depends', 'acs', 'outside']) req(t[k] == null || (Array.isArray(t[k]) && t[k].every(str)), `${at}${k}: a list of strings`);
   }
   for (const [n, i] of arr(s.issues).entries()) e.push(...validateIssue(i, `issues[${n}]${i?.id ? ` ${i.id}` : ''}: `));
   req(JSON.stringify(s).length <= LIMITS.story, `story over ${LIMITS.story} chars: split it, close findings, drop detail`);
@@ -340,6 +340,23 @@ export function applyTriggers(team, key, files, added) {
   return out;
 }
 
+const LOCKFILE = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|bun\.lockb|go\.sum)$/;
+// The files a builder changed that no ticket of its story lists → the ticket's `outside`, for the orchestrator to settle before the gates.
+// `touched(file)`: did this builder change it (the tree is shared with the user and with other agents)? Tests and docs are left out.
+export function noteOutside(team, ticket, files, touched = () => true) {
+  const s = loadStory(team, storyKeyOf(ticket));
+  const t = s && arr(s.tickets).find((x) => x.id === ticket);
+  if (!t || !arr(t.files).length) return [];
+  const norm = (f) => String(f).replace(/\\/g, '/').replace(/^\.\//, '').replace(/:\d+(-\d+)?$/, '').replace(/\/+$/, '');
+  const listed = [...arr(s.tickets).flatMap((x) => arr(x.files)), ...arr(s.contract?.accept).map((a) => a.split('::')[0])].map(norm).filter(Boolean);
+  const inside = (f) => listed.some((p) => f === p || f.startsWith(`${p}/`) || (/[*?]/.test(p) && glob(p).test(f)));
+  const out = arr(files).map(norm).filter((f) => !IGNORED.test(f) && !LOCKFILE.test(f) && !inside(f) && touched(f)).slice(0, 10);
+  if (JSON.stringify(out) === JSON.stringify(arr(t.outside))) return [];
+  if (out.length) t.outside = out; else delete t.outside;
+  writeStory(team, s);
+  return out.length ? [`${ticket} changed outside its files: ${out.join(', ')}`] : [];
+}
+
 // ---- files ----
 export const storyPath = (team, key) => join(team, 'stories', `${key}.json`);
 export const backlogPath = (team) => join(team, 'backlog.json');
@@ -475,7 +492,7 @@ function loadStory(team, key) { const f = storyPath(team, key); const s = exists
 // A done ticket drops its drafts; its issues in progress become fixed. Every ticket done → the story drops its run state,
 // except the findings nobody fixed (rejected, deferred, non-blocking): later reviews read them and do not report them again.
 function closeTicket(s, t, now) {
-  t.status = 'done'; t.closed = today(now); delete t.desc; delete t.built;
+  t.status = 'done'; t.closed = today(now); delete t.desc; delete t.built; delete t.outside;
   for (const i of arr(s.issues)) if (i.ticket === t.id && i.status === 'in-progress') { i.status = 'fixed'; i.closed = today(now); delete i.desc; }
 }
 const unfixed = (s) => arr(s.findings).filter((f) => f.status !== 'fixed' && (!f.blocking || FINDING_CLOSED.includes(f.status)));
@@ -495,7 +512,7 @@ export function dropStory(team, key, as, now = Date.now()) {
   if (!s) throw new Error(`.team/stories/${key}.json: not found or invalid`);
   if (storyStatus(s) === 'done') throw new Error(`${key} is already done`);
   const out = [];
-  for (const t of arr(s.tickets)) if (t.status !== 'done') { out.push(`${t.id} ${t.status} → dropped`); t.status = 'dropped'; t.closed = today(now); delete t.desc; delete t.built; }
+  for (const t of arr(s.tickets)) if (t.status !== 'done') { out.push(`${t.id} ${t.status} → dropped`); t.status = 'dropped'; t.closed = today(now); delete t.desc; delete t.built; delete t.outside; }
   for (const i of arr(s.issues)) if (!ISSUE_CLOSED.includes(i.status)) { out.push(`${i.id} ${i.status} → ${as}`); i.status = as; i.closed = today(now); delete i.desc; }
   compactStory(s, now); writeStory(team, s); renderTeam(team);
   out.push(`${key} done (dropped as ${as})`);
@@ -509,7 +526,7 @@ export function dropIssue(team, id, as, now = Date.now()) {
   if (!s) throw new Error(`${id} is not an open issue of a story`);
   const i = s.issues.find((x) => x.id === id), t = arr(s.tickets).find((x) => x.id === i.ticket);
   i.status = as; i.closed = today(now); delete i.desc;
-  if (t && !['done', 'dropped'].includes(t.status) && s.issues.every((x) => x.ticket !== t.id || ISSUE_CLOSED.includes(x.status))) { t.status = 'dropped'; t.closed = today(now); delete t.desc; delete t.built; }
+  if (t && !['done', 'dropped'].includes(t.status) && s.issues.every((x) => x.ticket !== t.id || ISSUE_CLOSED.includes(x.status))) { t.status = 'dropped'; t.closed = today(now); delete t.desc; delete t.built; delete t.outside; }
   compactStory(s, now); writeStory(team, s); renderTeam(team);
 }
 
@@ -528,6 +545,7 @@ export function spawnBlock(team, ticket) {
   if (t.status === 'dropped') return `${ticket} was dropped by the user: open a new issue (and story) for new work`;
   if (storyStatus(s) === 'done') return null;
   if (!arr(s.contract?.accept).length) return `.team/stories/${key}.json has no contract.accept: write the contract (scope; accept = the behaviour the user sees, checked by a test; out) before a builder's spawn`;
+  if (!arr(s.contract?.out).length) return `.team/stories/${key}.json has no contract.out: name at least one thing near the request that will not be done before a builder's spawn`;
   return null;
 }
 
@@ -542,7 +560,7 @@ export function setTicket(team, id, to, now = Date.now()) {
   const issues = arr(s.issues).filter((i) => i.ticket === id), set = (i, status) => { if (i.status !== status) { out.push(`${i.id} ${i.status} → ${status}`); i.status = status; } };
   if (over.includes(to)) {
     for (const i of issues) if (!ISSUE_CLOSED.includes(i.status)) { set(i, to === 'done' ? 'fixed' : 'wontfix'); i.closed = today(now); delete i.desc; }
-    t.status = to; t.closed = today(now); delete t.desc; delete t.built;
+    t.status = to; t.closed = today(now); delete t.desc; delete t.built; delete t.outside;
   } else {
     if (over.includes(t.status)) { delete s.verdicts; delete s.closed; delete t.closed; for (const i of issues) delete i.closed; }
     for (const i of issues) set(i, to === 'todo' ? 'open' : 'in-progress');
@@ -703,7 +721,7 @@ function takeIssues(team, ids) {
   if (existsSync(storyPath(team, id))) throw new Error(`stories/${id}.json exists`);
   const t = { id: `${id}-T1`, title, owner: 'developer', status: 'todo', files: [...new Set(own.flatMap((x) => arr(x.files)).map((f) => f.replace(/:\d+(-\d+)?$/, '')))] };
   if (b.sprint?.current) t.sprint = b.sprint.current.id;
-  const s = { v: 2, key: id, title, area: i.area, status: 'todo', step: 'debug', next: more ? 'debugger: reproduce each issue, find the causes, name the owner' : 'debugger: reproduce, find the cause, name the owner', round: 0, gates: ['code-reviewer', 'qa'], tickets: [t], issues: own.map((x) => ({ ...x, ticket: t.id })) };
+  const s = { v: 2, key: id, title, area: i.area, status: 'todo', step: 'intake', next: 'intake: the contract; then the debugger, or the owner when the cause is shown', round: 0, gates: ['code-reviewer', 'qa'], tickets: [t], issues: own.map((x) => ({ ...x, ticket: t.id })) };
   if (!s.area) delete s.area;
   b.issues = b.issues.filter((x) => !list.includes(x.id));
   writeStory(team, s); writeBacklog(team, b); renderTeam(team);

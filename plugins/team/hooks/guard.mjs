@@ -9,9 +9,10 @@
 //                  .team/stories/*.json / backlog.json → refused when the JSON is invalid, breaks the schema or changes a
 //                  status (statuses are the hooks': tools/team-state.mjs checkWrite)
 //   pre-shell      also (any session): a shell write to the board is refused (the plugin's team-state.mjs CLI is allowed)
-//   pre-agent      PreToolUse Agent|Task (any session): a builder spawned with `Ticket: <KEY>-T<n>` → that ticket doing (denied while its story has no contract.accept)
+//   pre-agent      PreToolUse Agent|Task (any session): a builder spawned with `Ticket: <KEY>-T<n>` → that ticket doing (denied while its story has no contract.accept or contract.out)
 //   subagent-stop  also: a Handoff with the brief's Ticket/Story → blocked, built, a gate's Verdict (PASS/FAIL) → done / doing;
-//                  a builder's done → its diff adds gates to the story (team-state.mjs triggersFrom)
+//                  a builder's done → its diff adds gates to the story (team-state.mjs triggersFrom); files it changed that no ticket of the story lists go to
+//                  the ticket's `outside` (noteOutside)
 //   post-write     PostToolUse Write|Edit|MultiEdit (any session): a board write → TASKS.md and ISSUES.md regenerated, plan
 //                  rules and drift told to the writer (never a block)
 //   session-start  SessionStart → stalled tickets, drift, a ≤0.43 workspace to migrate
@@ -222,6 +223,22 @@ function firstBrief() {
   } catch { /* no transcript */ }
   return '';
 }
+// Did this builder change the file? Its own Write/Edit calls, or a shell command that names it (the tree may hold others' changes too).
+function touchedBy() {
+  const edits = [], cmds = [];
+  try {
+    for (const l of readFileSync(String(input.agent_transcript_path || ''), 'utf8').split('\n')) {
+      if (!l.includes('"tool_use"')) continue;
+      const c = JSON.parse(l).message?.content;
+      for (const b of Array.isArray(c) ? c : []) {
+        if (b.type !== 'tool_use') continue;
+        if (/^(Write|Edit|MultiEdit|NotebookEdit)$/.test(b.name)) edits.push(String(b.input?.file_path || b.input?.notebook_path || '').replace(/\\/g, '/'));
+        else if (/^(Bash|PowerShell)$/.test(b.name)) cmds.push(String(b.input?.command || ''));
+      }
+    }
+  } catch { /* no transcript */ }
+  return (f) => edits.some((e) => e === f || e.endsWith(`/${f}`)) || cmds.some((c) => c.includes(f));
+}
 async function handoffEvent() {
   const team = teamDir();
   if (!team || !isSpecialist) return;
@@ -241,6 +258,7 @@ async function handoffEvent() {
     if (status === 'done' && /^technical-team:team-(developer|dba|devops)$/.test(type) && (story || ticket)) {
       const d = ts.changedFiles(String(input.cwd || ''));
       lines.push(...ts.applyTriggers(team, story || ts.storyKeyOf(ticket), d.files, d.added));
+      if (ticket) lines.push(...ts.noteOutside(team, ticket, d.files, touchedBy()));
     }
     lines.push(...ts.onHandoff(team, { agent: type, ticket, story, status, verdict }));
     ts.renderTeam(team);

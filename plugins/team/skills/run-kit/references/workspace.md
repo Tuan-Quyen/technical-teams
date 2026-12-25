@@ -26,7 +26,7 @@ Write the board with Write or Edit only. A shell write (`>`, heredoc, `sed -i`, 
 |---|---|---|
 | spawn of developer / dba / devops with `Ticket: <KEY>-T<n>` in the brief | ticket → `doing`, its issues → `in-progress` | PreToolUse Agent |
 | builder Handoff `Status: blocked` | `doing` → `blocked` | SubagentStop |
-| builder Handoff `Status: done` | ticket built (stays `doing`); after a FAIL at this `round`: `round` + 1, once per batch; the diff's gates join `gates` (minus `skip`), devops / writer / designer go to `suggest` | SubagentStop |
+| builder Handoff `Status: done` | ticket built (stays `doing`); after a FAIL at this `round`: `round` + 1, once per batch; the diff's gates join `gates` (minus `skip`), devops / writer / designer go to `suggest`; files this builder changed that no ticket of the story lists → the ticket's `outside` (tests and docs left out) | SubagentStop |
 | gate Handoff `- Verdict: FAIL` (brief has `Story: <KEY>`) | the story's verdict; built tickets owning an open blocking finding → rebuild; a `done` one → `doing` | SubagentStop |
 | every gate in `gates` with `PASS` as its last verdict (code-reviewer's at the story's `round`), no open blocking finding | built tickets → `done`, their issues → `fixed`; all done → story compacted | SubagentStop |
 
@@ -50,7 +50,7 @@ Write the board with Write or Edit only. A shell write (`>`, heredoc, `sed -i`, 
   "questions": [], "decisions": [], "notes": [] }
 ```
 
-- The orchestrating session writes `contract` (`scope` ≤40 words, `accept` the acceptance tests, `out`), `slug` (spec files, branch), `pipeline`, `step`, `next` (≤30 words), `gates` (every gate this story needs, set before the first gate runs: an early PASS of a partial list closes it; default `code-reviewer`; the diff adds more, and a gate leaves only through `skip`, the user's `-<gate>`), `suggest` (clear an agent once it ran), `findings`, `questions` `{q, options}`, `decisions` `{date, by, text}`, `notes` (≤5).
+- The orchestrating session writes `contract` (`scope` ≤40 words, `accept` the acceptance tests, `out` at least one line), `slug` (spec files, branch), `pipeline`, `step`, `next` (≤30 words), `gates` (every gate this story needs, set before the first gate runs: an early PASS of a partial list closes it; default `code-reviewer`; the diff adds more, and a gate leaves only through `skip`, the user's `-<gate>`), `suggest` (clear an agent once it ran), `findings`, `questions` `{q, options}`, `decisions` `{date, by, text}`, `notes` (≤5).
 - Optional: `area` (module in capitals, `STORE`; the views show `[AREA] KEY`); on a ticket `desc` (≤25 words), `priority`, `sprint`, `files`, `depends`, `acs`, `group`; on a finding `detail` (≤40 words), `file` (`path:line`), `reopened`, `challenge`.
 - `title` ≤8 words / 60 characters everywhere. A blocking finding needs `file`, `test` (a failing test `path::name`, a repro command or the call path), `detail` (the scenario) and `owner` (its ticket).
 - Before a builder spawn the ticket exists (`todo`), and the brief carries `Story: <KEY>` and `Ticket: <KEY>-T<n>`; a gate's brief carries `Story: <KEY>`.
@@ -69,7 +69,7 @@ Below the bar → no issue, no ticket: one line in the report with the number it
 
 - IDs `I<n>`, project-wide, never reused: take `nextIssue` from `backlog.json` and raise it in the same write.
 - An issue lives in the story that fixes it (`ticket` = its ticket), else in `backlog.json`. A bug in code a closed story changed: `escaped: <KEY>` (the retro counts escaped bugs).
-- Fix a backlog issue: `team-state.mjs from-issue I3 .team` → story `I3` with ticket `I3-T1`, `next` = the debugger. Issues that change the same file: `from-issue I3 I5 .team` → one story `I3`, one ticket, one round of gates; they close together. An issue of an open story: add a ticket to that story and set the issue's `ticket`.
+- Fix a backlog issue: `team-state.mjs from-issue I3 .team` → story `I3` with ticket `I3-T1`, `next` = the intake (from the issue's `accept` and `files`). Issues that change the same file: `from-issue I3 I5 .team` → one story `I3`, one ticket, one round of gates; they close together. An issue of an open story: add a ticket to that story and set the issue's `ticket`.
 - Triage fills `desc`, `files`, `accept` (≤25 words) and `depends` (issue IDs to merge first); `from-issue` passes `files` to the ticket.
 - Type `check` = nothing to build (a live check, an audit): it never becomes a story (`from-issue` refuses); qa runs it; it closes as `verified` once all of its `accept` was looked at. `needs` (≤25 words) = what must be up before an issue can be worked on: app, sign-in, device.
 - Risks are issues with `type: risk` in `backlog.json`, written by pm; one that no longer applies → `wontfix`.

@@ -1,6 +1,6 @@
 ---
 name: team-debugger
-description: "Debugger: the first step of every bug. Reproduces it, proves the root cause and names who fixes it (developer, dba, devops); no code changes. Use PROACTIVELY for any bug, error or failing test of unknown cause."
+description: "Debugger: the first step of a bug whose cause is not already shown. Reproduces it, proves the root cause and names who fixes it (developer, dba, devops); no code changes. Use PROACTIVELY for any bug, error or failing test of unknown cause."
 model: opus
 color: orange
 disallowedTools: Edit, NotebookEdit

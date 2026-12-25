@@ -136,7 +136,7 @@ test('run-kit covers roster, pipelines, brief, workspace and handoff only', () =
   assert.doesNotMatch(kit, /claude --agent|main session/, 'run-kit does not prescribe how the orchestrator is launched');
   // The core stays short; detail lives in references the core names, each read only when its step comes up.
   const refs = fs.readdirSync(path.join(ROOT, 'skills/run-kit/references')).sort();
-  assert.deepEqual(refs, ['qa-loop.md', 'roles.md', 'workspace.md']);
+  assert.deepEqual(refs, ['intake.md', 'qa-loop.md', 'roles.md', 'workspace.md']);
   for (const r of refs) assert.match(kit, new RegExp(`\\| \`${r.replace('.', '\\.')}\` \\(§`), `run-kit's map names ${r}`);
 });
 
@@ -265,7 +265,7 @@ for (const target of [PLUGIN_DIR, '.claude-plugin/marketplace.json']) {
 test('one flow, no tiers: run-kit holds the flow and its triggers; feature and fix take gate flags', () => {
   const kit = read('skills/run-kit/SKILL.md');
   assert.match(kit, /^### The flow$/m);
-  for (const k of ['Contract', 'Checks', 'Gates, once, in parallel']) assert.match(kit, new RegExp(`\\*\\*${k}`), `the flow names ${k}`);
+  for (const k of ['Intake', 'Checks', 'Gates, once, in parallel']) assert.match(kit, new RegExp(`\\*\\*${k}`), `the flow names ${k}`);
   for (const c of ['feature', 'fix']) assert.match(frontmatter(`commands/${c}.md`), /argument-hint: ".*\+<gate>/, `${c}: +gate flag`);
   for (const f of DOCS) assert.doesNotMatch(read(f), /--small|--tier|(?<!-)\bT[012]\b(?!-)|pre-check|reports\/<slug>|arbiter/, `${f}: no tiers, pre-check, report files or arbiter`);
 });
