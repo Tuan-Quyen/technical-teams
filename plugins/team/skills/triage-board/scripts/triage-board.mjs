@@ -13,6 +13,7 @@
 //   progress <B> [--branch <b>]              the same while it runs: which issues passed, which one is worked on
 //   merged <B> [--squashed]                  the branch is in the base: sync the backlog, unblock the next batches
 //   reset <B> [--discard]                    forget a run that is dead; --discard: its work is thrown away, its issues reopen
+//   archive [<B…>]                          batches that are over leave the board (none named: all of them); their IDs are not reused
 //   apply "<line>"…                          several of the lines above, edits first, as the page sends them
 //   pull <main .team>                        in a batch's worktree: give it the triaged backlog
 import { readFileSync, writeFileSync, existsSync, mkdirSync, symlinkSync, realpathSync, unlinkSync, renameSync } from 'node:fs';
@@ -306,10 +307,13 @@ export function brief(team, t, b) {
 function start(team, t, ids) {
   const v = view(team, t);
   const list = ids.includes('all') ? v.batches.filter((b) => ['ready', 'blocked'].includes(b.state)) : ids.map((id) => v.batches.find((b) => b.id === id) || fail(`${id}: no such batch`));
-  const briefs = [], lines = [];
+  const briefs = [], lines = [], all = issuesOf(team);
   for (const x of list) {
     const b = batch(t, x.id);
-    if (x.state === 'ready' || retryable(b.run)) { briefs.push(brief(team, t, b)); for (const i of needsOf(team, b)) lines.push(`${b.id} needs first (${i.id}): ${i.needs}`); }
+    // Never run, yet an issue has a story no earlier run left: somebody works on it (`fix I<n>`), a second session would too.
+    const taken = x.state !== 'ready' || b.run?.session ? [] : b.issues.map((id) => all.get(id)).filter((i) => i?.story && !ISSUE_CLOSED.includes(i.status) && !arr(t.resume).includes(i.id));
+    if (taken.length) lines.push(`${b.id} not started: ${taken.map((i) => `${i.id} (story ${i.story})`).join(', ')} already in work outside this batch. Finish it there and \`plan\` again, or \`reset ${b.id}\` to let the batch resume it`);
+    else if (x.state === 'ready' || retryable(b.run)) { briefs.push(brief(team, t, b)); for (const i of needsOf(team, b)) lines.push(`${b.id} needs first (${i.id}): ${i.needs}`); }
     else if (x.state === 'blocked') { b.run = { state: 'queued' }; lines.push(`${b.id} queued: waits for ${x.waits.map((w) => w.id).join(', ')}`); }
     else lines.push(`${b.id} is ${x.state}: not started`);
   }

@@ -25,7 +25,7 @@ Left out by default, with their counts in the digest header: sessions on an olde
 |---|---|---|
 | Follow-up metrics | prompts with the team %, corrections per agent run, long prompts, never-used components, skipped-step %, Handoff compliance %, invalid `Next:`, tool errors per run | anything outside the transcripts |
 | Work inventory | every prompt of the work sessions (plugin or not) by keyword type, with or without a team piece in that turn | intent: "other" is large; open examples |
-| Usage | typed commands, agent runs (subagent meta), workflows, skills loaded by the orchestrator or a specialist | `/run` routing (see workflows and agent runs) |
+| Usage | commands (typed, or invoked by the orchestrator with the Skill tool), agent runs (subagent meta), workflows, skills loaded by the orchestrator or a specialist | a command whose steps were run from memory |
 | Sub-agent health | per shipped agent: final `Status:` (Handoff, SubagentHandback or StructuredOutput), non-standard values, `Next:` naming no role, tool errors, denials | the quality of a `done` |
 | Cost per specialist | cost-tokens, active seconds (gaps > 5 min dropped), tool calls | money; cost-tokens are relative |
 | Signals | one heuristic each, with ≤3 refs and "showing N of M" | whether it is a defect: that is your call |

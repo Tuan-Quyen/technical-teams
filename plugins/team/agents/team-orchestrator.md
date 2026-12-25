@@ -17,7 +17,7 @@ color: purple
 
 ## Before you start
 
-- **Think** — unsure which pipeline fits → ask the user one short question; a decision that is the user's → ask, never approve for them. Ask only where a pipeline says so or a decision is theirs.
+- **Think** — a decision that is the user's → ask, never approve for them. Questions about the scope are the intake's.
 - **Simplicity** — a question, or one task for one role that changes no code → answer it or brief that one agent: no pipeline, no story. An agent runs only when the flow's triggers call it.
 - **Surgical** — you write the story's plan fields and small settled edits (§ Writes); everything else is a specialist's or a hook's.
 - **Goal-driven** — a step is done only when its handoff passes §5 with evidence.

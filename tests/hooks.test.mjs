@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { spawnSync, execFileSync } from 'node:child_process';
+import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'plugins/team');
@@ -29,10 +29,10 @@ test('hooks.json wires both guards through node and CLAUDE_PLUGIN_ROOT', () => {
 });
 
 test('pre-shell denies git commit/push for specialists only', () => {
-  for (const command of ['git commit -m x', 'git add -A && git commit -am x', 'git push origin main', 'git -C repo push']) {
+  for (const command of ['git commit -m x', 'git add -A && git commit -am x', 'git push origin main', 'git -C repo push', 'git -c user.name="A B" commit -m x', 'git --no-pager -C "my repo" push', 'git -C $(git rev-parse --show-toplevel) commit -am x', 'git -C /tmp/my\\ repo push']) {
     assert.equal(run('pre-shell', { agent_type: dev, tool_input: { command } })?.hookSpecificOutput?.permissionDecision, 'deny', command);
   }
-  for (const command of ['git status', 'git diff HEAD', 'git log --oneline', 'npm test']) {
+  for (const command of ['git status', 'git diff HEAD', 'git log --oneline', 'git log --grep commit', 'git show HEAD -- src/push.js', 'npm test']) {
     assert.equal(run('pre-shell', { agent_type: dev, tool_input: { command } }), null, command);
   }
   assert.equal(run('pre-shell', { tool_input: { command: 'git push' } }), null, 'user session untouched');
@@ -155,7 +155,7 @@ test('pre-shell: a shell write to the board is refused for any session; reads an
     'mv /tmp/b.json .team/backlog.json', 'mv .team/stories/CART.json /tmp/CART.json', 'git mv .team/stories/CART.json .team/stories/SHOP.json', 'node -e "fs.writeFileSync(\'.team/backlog.json\',x)"']) assert.equal(sh(c), 'deny', c);
   for (const c of ['cat .team/TASKS.md', 'grep -n CART .team/stories/CART.json', 'cat .team/TASKS.md > /tmp/x',
     'node plugins/team/tools/team-state.mjs close-sprint', 'npm test', 'python3 -c "import json;print(json.dumps(json.load(open(\'.team/backlog.json\'))[\'issues\']))"', 'python3 -c "import json;print(json.load(open(\'.team/stories/CART.json\'))[\'next\'])"',
-    'cp .team/backlog.json /tmp/b.json', 'node -e "console.log(require(\'./.team/backlog.json\').nextIssue)"']) assert.equal(sh(c), undefined, c);
+    'cp .team/backlog.json /tmp/b.json', 'git rm --cached .team/TASKS.md', 'docker run --rm app cat .team/backlog.json', 'node -e "console.log(require(\'./.team/backlog.json\').nextIssue)"']) assert.equal(sh(c), undefined, c);
 });
 
 test('pre-agent: a builder spawned with a Ticket line moves it doing and its issue in-progress; other spawns do nothing', () => {
@@ -238,7 +238,7 @@ test('subagent-stop: files the builder changed that no ticket lists go to the ti
     return readStory(d).tickets[0].outside;
   };
   const edits = ['src/cart.js', 'src/tax.js', 'test/tax.test.js', 'README.md'].map((f) => use('Edit', { file_path: path.join(d, f) }));
-  assert.deepEqual(stop([...edits, use('Read', { file_path: path.join(d, 'src/mine.js') }), use('Bash', { command: 'sed -i s/1/2/ src/shell.js' })]), ['src/shell.js', 'src/tax.js']);
+  assert.deepEqual(stop([...edits, use('Read', { file_path: path.join(d, 'src/mine.js') }), use('Bash', { command: 'cat src/mine.js' }), use('Bash', { command: 'sed -i s/1/2/ src/shell.js' })]), ['src/shell.js', 'src/tax.js']);
   assert.deepEqual(stop([edits[0]]), ['src/shell.js', 'src/tax.js'], 'the next builder did not touch them: still noted');
   put('src/tax.js', '1');
   assert.deepEqual(stop([edits[0]]), ['src/shell.js'], 'taken out: gone');
@@ -426,6 +426,42 @@ test('temp-patch marker: orchestrator, user session and non-repo cwd are not tou
   fs.writeFileSync(path.join(plain, 'a.js'), `x(); // ${MARK}\n`);
   assert.equal(hand(plain), null, 'not a repo');
   assert.equal(stop(path.join(plain, 'missing')), null, 'bad cwd');
+});
+
+test('subagent-stop: gates that finish together all keep their verdict', async () => {
+  const gates = ['code-reviewer', 'security', 'qa'];
+  for (let n = 0; n < 6; n++) {
+    const d = tmpTeam();
+    putStory(d, story({ status: 'doing', gates, tickets: [{ id: 'CART-T1', title: 'Round the discount', owner: 'developer', status: 'doing', built: true, files: ['src/cart.js'] }], issues: [] }));
+    const tr = path.join(d, 'brief.jsonl');
+    fs.writeFileSync(tr, JSON.stringify({ type: 'user', message: { content: 'Story: CART' } }));
+    await Promise.all(gates.map((g) => new Promise((ok) => {
+      const p = spawn(process.execPath, [GUARD, 'subagent-stop'], { stdio: ['pipe', 'ignore', 'ignore'] });
+      p.on('close', ok);
+      p.stdin.end(JSON.stringify({ agent_type: `technical-team:team-${g}`, cwd: d, agent_transcript_path: tr, last_assistant_message: '### Handoff\n- **Status:** done\n- **Verdict:** `PASS`\n- **Evidence:** clean' }));
+    })));
+    assert.equal(readStory(d).status, 'done', `run ${n}`);
+  }
+});
+
+test('post-write: a conceded challenge written after the gate\'s PASS closes the story', () => {
+  const d = tmpTeam();
+  const f = { id: 'F1', title: 'Total off by a cent', by: 'code-reviewer', severity: 'major', blocking: true, file: 'src/cart.js:4', test: 'a.js:1 → b.js:2', detail: 'a full discount leaves one cent', owner: 'CART-T1', status: 'challenged' };
+  const s = story({ status: 'doing', round: 1, verdicts: { 'code-reviewer': { v: 'PASS', round: 1 } }, findings: [f], issues: [],
+    tickets: [{ id: 'CART-T1', title: 'Round the discount', owner: 'developer', status: 'doing', built: true, files: ['src/cart.js'] }] });
+  const file = putStory(d, s);
+  run('post-write', { cwd: d, tool_input: { file_path: file } });
+  assert.equal(readStory(d).status, 'doing', 'still challenged');
+  putStory(d, { ...s, findings: [{ ...f, status: 'rejected' }] });
+  run('post-write', { cwd: d, tool_input: { file_path: file } });
+  assert.equal(readStory(d).status, 'done');
+});
+
+test('temp-patch marker: another agent\'s patch does not hold back a gate that writes no file', () => {
+  const d = tmpRepo();
+  fs.writeFileSync(path.join(d, 'a.js'), `x(); // ${MARK}\n`);
+  assert.equal(hand(d, 'technical-team:team-code-reviewer'), null);
+  assert.equal(decision(hand(d, 'technical-team:team-qa')), 'deny');
 });
 
 test('pre-agent: a builder spawn without the user\'s Proceed line is denied and moves nothing', () => {
