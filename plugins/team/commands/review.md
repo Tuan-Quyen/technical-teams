@@ -18,7 +18,7 @@ Load `technical-team:run-kit` and run this per its §2 *Running a pipeline*. Slu
 
 | Mode | Parent step | Runs | Hands back |
 |---|---|---|---|
-| `gate` | `feature` 5, `fix` 4, `infra` 3, `new` 4 | step 2 on the parent story's diff, for the reviewers in the story's `gates` (code-reviewer always); each brief carries `Story: <KEY>` and that reviewer's known findings; no step 3–4 | each reviewer's `Verdict:` line (the hook records it per gate) and findings in the parent story; FAIL → the parent's `fix` (findings) |
+| `gate` | `feature` 5, `fix` 5, `infra` 3, `new` 4 | step 2 on the parent story's diff, for the reviewers in the story's `gates` (code-reviewer always); each brief carries `Story: <KEY>` and that reviewer's known findings; no step 3–4 | each reviewer's `Verdict:` line (the hook records it per gate) and findings in the parent story; FAIL → the parent's `fix` (findings) |
 
 ## Steps
 

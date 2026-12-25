@@ -18,7 +18,7 @@ Load `technical-team:run-kit` and run this per its §2 *Running a pipeline*.
 
 | Mode | Parent step | Runs | Hands back |
 |---|---|---|---|
-| `smoke` | `fix` 4 | step 2 on the parent story: `QA mode: smoke` the first time, then `retest` with the known findings | as `feature` |
+| `smoke` | `fix` 5 | step 2 on the parent story: `QA mode: smoke` the first time, then `retest` with the known findings | as `feature` |
 | `feature` | `feature` 5, `new` 4 (each milestone) | step 2 once every ticket is built, in parallel with review: `QA mode: feature` (one E2E run) the first time, then `retest` with the known findings | qa's `Verdict:` line (the hook records it), findings and non-blocking findings in the parent story; FAIL → the parent's `fix` (findings) |
 
 Steps 3–4 do not run as a step; qa adds no issues (the story's own issues go `fixed` by the hook when every gate passes).
