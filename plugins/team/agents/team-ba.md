@@ -1,6 +1,6 @@
 ---
 name: team-ba
-description: "Business analyst: owns the spec of a story (purpose, goals, acceptance criteria, out of scope, risks) in `.team/work/<KEY>.md`; asks first, writes after the user's go. Use when the story needs a file, has no checkable done criteria, and for a new product."
+description: "Business analyst: expert in user needs, product requirements, scope and acceptance criteria. Use PROACTIVELY when a request is vague, or what to build and when it is done needs defining."
 model: sonnet
 color: cyan
 disallowedTools: Bash, NotebookEdit

@@ -1,6 +1,6 @@
 ---
 name: team-devops
-description: "DevOps engineer: CI/CD, Docker, deploy manifests, ops scripts. Use PROACTIVELY for infrastructure and release work."
+description: "DevOps engineer: expert in CI/CD, containers, infrastructure, deployment and operations. Use PROACTIVELY for build pipelines, environments, deploys and rollbacks."
 model: sonnet
 color: green
 skills: ["technical-team:specialist-rules"]

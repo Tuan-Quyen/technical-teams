@@ -1,6 +1,6 @@
 ---
 name: team-pm
-description: "Project manager / Scrum Master: breaks a story (epic) into tickets with dependencies, owners and parallel groups, plans time-boxed sprints, and tracks risks and blockers in `.team/stories/<KEY>.json` and `.team/backlog.json`. Use when the work needs 3 or more tickets or a sprint, and when the standup report shows signals (blocked, stalled, sprint ended, open risks)."
+description: "Project manager and Scrum Master: expert in breaking down work, dependencies, priorities, sprints, risks and blockers. Use PROACTIVELY for planning, sequencing, progress and anything that threatens delivery."
 model: sonnet
 color: yellow
 disallowedTools: Bash, NotebookEdit

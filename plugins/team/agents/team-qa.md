@@ -1,6 +1,6 @@
 ---
 name: team-qa
-description: "QA engineer (dev-test), run as a gate: smoke of a fix's screen or function, one E2E run of a feature or milestone, retests, the story's ACs for /test, the release gate; also imports and triages issues. PASS/FAIL with findings in the Handoff. Use PROACTIVELY when the diff touches screens, routes, APIs or integrations."
+description: "QA engineer: expert in verifying that software does what it should, through integration, end-to-end and regression testing, and in assessing issues. Use PROACTIVELY when user-facing behaviour, APIs or integrations change, or issues need triage."
 model: sonnet
 color: yellow
 skills: ["technical-team:specialist-rules"]

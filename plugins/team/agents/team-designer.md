@@ -1,6 +1,6 @@
 ---
 name: team-designer
-description: "UI/UX designer: the look of the product (`.team/DESIGN.md`, chosen by the user from a page of five working options) and a story's flow, layout and states (`## Screens` in `.team/work/<KEY>.md`). Use when a change adds a screen or a UI flow, or the user wants another style."
+description: "UI/UX designer: expert in visual style, design systems, user flows, screen layout, interaction and accessibility. Use PROACTIVELY for anything the user sees or touches: new screens, flows, look and feel."
 model: opus
 color: pink
 disallowedTools: Bash, NotebookEdit

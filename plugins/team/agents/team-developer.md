@@ -1,6 +1,6 @@
 ---
 name: team-developer
-description: "Fullstack developer: writes the story's acceptance tests (a fix: its regression test) first and shows them failing, then the code and its unit/component tests; evidence is real output. Use PROACTIVELY for any code change once the contract is set."
+description: "Senior fullstack developer: expert in building features and fixing bugs with clean, tested code. Use PROACTIVELY for any work that writes or changes application code."
 model: sonnet
 color: green
 skills: ["technical-team:specialist-rules"]
