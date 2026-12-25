@@ -375,8 +375,9 @@ export function noteFolders(team, key, added, touched = () => true) {
   const any = (x) => /[<*…]/.test(x), fits = (t, p) => p.every((x, n) => any(t[n]) || t[n] === x);
   const known = (dir) => { try { return !!execFileSync('git', ['ls-tree', '-d', 'HEAD', '--', dir], { cwd: root, encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return true; } };
   const out = new Set();
-  for (const f of added || []) {
-    if (IGNORED.test(f) || !touched(f)) continue;
+  // What another builder's hand-back noted stays until it is drawn or gone.
+  const seen = arr(s.folders).filter((x) => existsSync(join(root, x))).map((x) => `${x}x`);
+  for (const f of [...seen, ...[...(added || [])].filter((x) => !IGNORED.test(x) && touched(x))]) {
     const dirs = String(f).split('/').slice(0, -1);
     const n = dirs.findIndex((_, i) => !tree.some((t) => t.length > i && fits(t, dirs.slice(0, i + 1))));
     if (n < 0 || dirs[n].startsWith('.')) continue;
@@ -932,6 +933,7 @@ export function docsDrift(team, board = readBoard(team)) {
   for (const f of ['ARCHITECTURE.md', 'DESIGN.md', ...work.map((x) => `work/${x}`)]) {
     if (!existsSync(join(team, f))) continue;
     out.push(...docProblems(docOf(`.team/${f}`).kind, readFileSync(join(team, f), 'utf8'), root).map((text) => ({ file: f, kind: 'document', text })));
+    if (f.startsWith('work/') && board.stories.some((x) => x.data && basename(x.file, '.json') === basename(f, '.md') && partly(x.data))) out.push({ file: f, kind: 'partly-dropped', text: `some tickets were dropped: take what was not built out of its ACs and Replaces, then team-state.mjs settle ${basename(f, '.md')}` });
     if (f.startsWith('work/') && !keys.has(basename(f, '.md'))) out.push({ file: f, kind: 'no-story', text: `no .team/stories/${basename(f, '.md')}.json: its story is gone, archive or delete the file on the user's word` });
   }
   return out;
@@ -948,12 +950,22 @@ function toArchive(team, file, sub = '') {
   return to;
 }
 // A done story's file leaves work/; every render does it, so no agent has to remember. Built → archive/, after it took over what it replaces;
-// dropped with nothing built → archive/dropped/, and the old specs stay.
+// dropped with nothing built → archive/dropped/, and the old specs stay. Partly dropped → it waits in work/ (docsDrift says so): its ACs and
+// Replaces may name work nobody did, and only a person can tell. `settle` files it once they are right.
+const partly = (s) => storyStatus(s) === 'done' && ['done', 'dropped'].every((st) => arr(s.tickets).some((t) => t.status === st));
+export function settleSpec(team, key) {
+  const f = `${key}.md`, x = readBoard(team).stories.find((y) => basename(y.file, '.json') === key);
+  if (!KEY_RE.test(key) || !existsSync(join(team, 'work', f))) throw new Error(`no .team/work/${key}.md`);
+  if (x && !(x.data && partly(x.data))) throw new Error(`${key} is not a done story with dropped tickets: the hook files its spec`);
+  const out = applyReplaces(team, join(team, 'work', f));
+  return [...out, `work/${f} → archive/${toArchive(team, f)}`];
+}
 export function archiveDone(team, board = readBoard(team)) {
   const out = [];
   for (const x of board.stories) {
     const f = `${basename(x.file, '.json')}.md`;
     if (!x.data || storyStatus(x.data) !== 'done' || !existsSync(join(team, 'work', f))) continue;
+    if (partly(x.data)) continue;
     const built = arr(x.data.tickets).some((t) => t.status === 'done');
     if (built) out.push(...applyReplaces(team, join(team, 'work', f)));
     toArchive(team, f, built ? '' : 'dropped');
@@ -1172,12 +1184,14 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       const d = rest.includes('--diff') ? changedFiles(process.cwd()) : { files, added: null };
       const r = triggersFrom(d.files, readConfig(tdir), { newFiles: d.added });
       console.log(json ? JSON.stringify(r, null, 2) : `gates: ${r.gates.join(' ')}\nconsider: ${r.suggest.join(' ') || '–'}\n${Object.entries(r.why).map(([a, f]) => `  ${a} ← ${f}`).join('\n')}`);
+    } else if (cmd === 'settle') {
+      console.log(settleSpec(team(1), pos[0] || '').join('\n'));
     } else if (cmd === 'docs') {
       const ps = docsDrift(team());
       console.log(ps.map((p) => `${p.file} — ${p.text}`).join('\n') || 'documents ok');
       process.exit(ps.length ? 1 : 0);
     } else {
-      console.error('usage: team-state.mjs render | check | report [--json] | drift [--json] | from-issue <I<n>…> | accept <KEY> <gate> | drop <KEY> <not-a-bug|wontfix|duplicate|verified> | close-sprint [--delete] | merge-backlog | migrate [--write] [<.team>] | docs [<.team>] | triggers [--diff] [<file...>]');
+      console.error('usage: team-state.mjs render | check | report [--json] | drift [--json] | from-issue <I<n>…> | accept <KEY> <gate> | drop <KEY> <not-a-bug|wontfix|duplicate|verified> | close-sprint [--delete] | merge-backlog | migrate [--write] [<.team>] | docs [<.team>] | settle <KEY> [<.team>] | triggers [--diff] [<file...>]');
       process.exit(2);
     }
   } catch (x) { console.error(String(x.message || x)); process.exit(1); }
