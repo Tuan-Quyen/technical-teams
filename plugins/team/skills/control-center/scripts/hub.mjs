@@ -113,6 +113,7 @@ export async function serve(team, { idle = 2 * HOUR } = {}) {
   const listen = (p) => new Promise((ok, no) => { srv.once('error', no); srv.listen(p, LOCAL, () => { srv.off('error', no); ok(srv.address().port); }); });
   port = await listen(old.port || 0).catch(() => listen(0));
   put(at(team, 'server.json'), { pid: process.pid, port, token, build: made });
+  try { ct.trim(team); } catch { /* the log only stays long */ }
   // A batch the user queued starts when its blocker is merged, also when that was done in the chat.
   setInterval(() => { ct.freed(team).then(hand).catch(() => {}); if (!existsSync(team) || (!running && link(team) !== 'waiting' && Date.now() - last > idle)) process.exit(0); }, 15e3).unref();
   return { url: `http://localhost:${port}/${token}/`, close: () => { srv.close(); srv.closeAllConnections(); } };

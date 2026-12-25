@@ -1,6 +1,6 @@
 # <KEY>: <name>
 
-Approved: spec <YYYY-MM-DD> · design <YYYY-MM-DD | none> · screens <YYYY-MM-DD | none>
+Approved: spec <YYYY-MM-DD> · design <YYYY-MM-DD | recheck | none> · screens <YYYY-MM-DD | recheck | none>
 
 ## Spec
 
@@ -15,6 +15,9 @@ Approved: spec <YYYY-MM-DD> · design <YYYY-MM-DD | none> · screens <YYYY-MM-DD
 
 ### Out of scope
 - <what someone could expect and will not get>
+
+### Replaces
+- <KEY> <AC2, AC3 | all>: <what changes and why>
 
 ### Risks
 - <risk> → <how it is handled>

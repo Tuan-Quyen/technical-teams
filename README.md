@@ -236,7 +236,7 @@ Gate không đổi: code của agent project vẫn qua code-reviewer, qa, securi
 ├── ARCHITECTURE.md             architect: tech stack, cây thư mục, kiến trúc, quy ước, lệnh, quyết định (≤120 dòng)
 ├── DESIGN.md                   designer, chỉ khi có giao diện: phong cách, thành phần, layout, hiệu ứng, câu chữ, quyết định
 ├── retrospect/<YYYY-MM-DD>/    `retrospect`: `evidence/` (số liệu, gitignore); `drafts/`, `changes.md` cho đề xuất bạn chọn
-└── archive/                    `<KEY>.md` của story đã xong · `<sprint>.jsonl` ticket/issue đóng trong sprint
+└── archive/                    `<KEY>.md` spec còn đúng của story đã xong · `dropped/` story bị hủy · `<sprint>.jsonl` ticket/issue đóng trong sprint
 ```
 
 Chỉ ba loại file viết tay: `work/<KEY>.md`, `ARCHITECTURE.md`, `DESIGN.md`. Template:
@@ -246,9 +246,11 @@ templates/
 └── core/   STORY.md · ARCHITECTURE.md · DESIGN.md
 ```
 
+- **Gọi agent khi cần chuyên môn, không phải vì file thuộc về agent đó:** việc nhỏ đã rõ (sửa một AC, một câu chữ, thêm một thư mục vào `ARCHITECTURE.md`, vài dòng README) thì orchestrator tự ghi sau khi bạn duyệt; có câu hỏi hay lựa chọn mới thì gọi ba, architect, designer.
 - **Đủ mục, đúng thứ tự**; không có gì để ghi thì ghi `none`; không có mục "câu hỏi còn mở", vì phải hỏi xong mới ghi. Phần chi tiết (contract, SQL, cây thư mục, flow, layout, lệnh) nằm trong khối code.
-- **Một sự thật ở một chỗ:** tiêu chí nghiệm thu chỉ nằm trong Spec, ticket nhắc số (`AC1`). Đổi giữa chừng thì sửa đúng dòng đó và thêm một dòng ở Decisions.
-- **Code dọn, không dựa vào trí nhớ của agent:** story xong thì hook chuyển file vào `archive/`; sau mỗi lần ghi hook báo mục thiếu, mục thừa, mục trống, quá dài, và đường dẫn không còn tồn tại. Xem lại lúc nào cũng được: `team-state.mjs docs`.
+- **Một sự thật ở một chỗ:** tiêu chí nghiệm thu chỉ nằm trong Spec, ticket nhắc số (`AC1`). Đổi giữa chừng: bạn xem AC thêm, sửa, bỏ rồi duyệt; phần Design hoặc Screens bị ảnh hưởng ghi `recheck`, và hook chặn code tiếp cho tới khi xem lại xong.
+- **Feature mới thay feature cũ:** spec mới ghi `### Replaces` (`- LOGIN AC3: …` hoặc `- LOGIN all: …`). Story mới xong thì hook xóa các AC đó khỏi spec cũ, hết AC thì xóa file; vì vậy `archive/` là những gì sản phẩm đang làm. Không commit `.team/` thì phần đã xóa không lấy lại được.
+- **Code dọn, không dựa vào trí nhớ của agent:** story xong thì hook chuyển file vào `archive/`; sau mỗi lần ghi hook báo mục thiếu, mục thừa, mục trống, quá dài, và đường dẫn không còn tồn tại; thư mục mới chưa có trong `ARCHITECTURE.md` được báo trước khi review; `retrospect` chỉ giữ số liệu lần gần nhất. Xem lại lúc nào cũng được: `team-state.mjs docs`.
 - `standup close` gom ticket/issue đã đóng vào `archive/<sprint>.jsonl` rồi xóa khỏi board.
 
 **ID dễ đọc:** mỗi story có một *key* ngắn lấy từ slug (`cart-checkout` → `CART`), là tên file `stories/<KEY>.json`. Người đọc thấy story qua **nhãn** `[AREA] KEY` kèm tiêu đề trong `TASKS.md` và báo cáo; `area` mặc định là chữ đầu của slug, đặt riêng khi slug không bắt đầu bằng module. Key không bao giờ thêm số (`CART2`): trùng thì lấy thêm chữ của slug (`cart-charges` → `CARTCH`), hết cách thì hỏi bạn. ID gắn key: `CART-T1` ticket · `AC1` tiêu chí nghiệm thu trong file story (`CART-AC1` khi nhắc từ nơi khác) · `CART-M1` milestone; finding là `F1` trong story (`CART#F1` khi nhắc từ nơi khác); issue `I3` toàn dự án. Báo cáo gửi bạn luôn kèm tiêu đề ngắn bên cạnh ID, ví dụ `CART#F3 (lưu form lỗi lần 2)`.

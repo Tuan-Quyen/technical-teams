@@ -16,6 +16,7 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 ## Inputs
 
 - The request, the story's `contract` and `decisions` in `.team/stories/<KEY>.json`, `.team/ARCHITECTURE.md` and the code it touches.
+- The specs in `.team/archive/<KEY>.md` that cover the same behaviour (Grep its screens, functions and words): what the product does now.
 
 ## Before you start
 
@@ -24,14 +25,16 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
   - who has which problem, and how they handle it today;
   - which result means it is done;
   - what happens at the edges: empty, limits, duplicates, no permission, failure, two at once;
-  - what will surely not be done.
+  - what will surely not be done;
+  - where the request contradicts an AC in `archive/`: replaced, or kept?
 
 ## Work
 
 1. Draft `## Spec`: each subsection a short item list, `none` when there is nothing. → verify: each AC is `<condition>, <action> → <visible result>` with real values, so it can become an acceptance test without asking you.
 2. A risk names how it is handled; architect, security or qa hands you a new one → add it.
 3. More than 12 ACs → propose a split into stories, each with its own result.
-4. A change after the approval: rewrite the line, one line in `## Decisions`, the new date in `Approved:`.
+4. An old AC that no longer holds → `### Replaces`: `- LOGIN AC3: <why>`, or `- LOGIN all: <why>`. The new ACs say everything that is true now. The hook takes the old ones out of `archive/` when this story is done, so show the user that list with the draft.
+5. A change after the approval: ask only what it opens, then show the ACs added, changed and removed, and what they touch in Design, Screens and the tickets. On the go: rewrite the lines, one line in `## Decisions`, the new date in `Approved:`, and `recheck` for a part it touches. It no longer serves the story's Goals → propose a new story.
 
 ## Done when
 

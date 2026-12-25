@@ -2,7 +2,7 @@
 // The control center's runtime: runs what the user clicks on the project's page on the board and git, checks that it
 // took effect, and keeps the log. The page and the link to the chat are hub.mjs. Work for agents is not started here:
 // `start`, `fix`, `work` and `triage` hand the Main Session (the chat the user is in) a ready brief. No model runs here.
-//   .team/control/events.jsonl  append-only: every command with its states, every batch result and finding. A command's
+//   .team/control/events.jsonl  append-only (`trim` drops the oldest): every command with its states, every batch result and finding. A command's
 //                               state is folded from it; nothing else stores it. Local, git-ignored.
 //   .team/control/config.json   checks (command run before a merge is committed), deny, lang
 // The board stays in .team/stories, backlog.json and triage/board.json: written only through team-state.mjs and triage-board.mjs.
@@ -70,6 +70,19 @@ export function commands(evs) {
   for (const e of evs) if (e.kind === 'cmd') { const was = m.get(e.id); m.set(e.id, { ...was, ...e, first: was?.first || e.at }); }
   return m;
 }
+// Run when the hub starts: a log grown past twice `keep` keeps its last `keep` lines, plus every line of a command or of
+// a finding that is still open or that those last lines name.
+export const trim = (team, keep = 2000) => ts.withLock(team, () => {
+  const f = logFile(team), evs = events(team);
+  if (evs.length <= 2 * keep) return 0;
+  const size = statSync(f).size, last = evs.slice(-keep), idOf = (e) => (e.kind === 'cmd' ? e.id : e.type === 'found' || e.type === 'seen' ? e.key : null);
+  const seen = new Set(evs.filter((e) => e.type === 'seen').map((e) => e.key));
+  const stay = new Set([...last.map(idOf), ...[...commands(evs).values()].filter((c) => OPEN_CMD.includes(c.state)).map((c) => c.id), ...evs.filter((e) => e.type === 'found' && !seen.has(e.key)).map((e) => e.key)].filter(Boolean));
+  const left = evs.filter((e, n) => n >= evs.length - keep || stay.has(idOf(e)));
+  if (statSync(f).size !== size) return 0; // another process wrote meanwhile: next time
+  writeFile(f, `${left.map((e) => JSON.stringify(e)).join('\n')}\n`);
+  return evs.length - left.length;
+});
 // Logs a command's next state only if it is still in the state the caller saw (undefined = never seen), in one step:
 // of two callers with one ID, the second gets what the first logged and does nothing.
 const enter = (team, e, was) => ts.withLock(team, () => {

@@ -65,7 +65,7 @@ Test: could the user paste the report into a prompt and act on it without editin
 | 3 | Git history | per project: `git log --since=<date> --pretty='%h %ad %s' --date=short` and `--stat`; reverts, "fix fix" chains, Claude co-authored commits |
 | 4 | Definitions | every file in the digest's Definitions: description (the trigger), `model`, `disallowedTools`, length; compare descriptions pairwise for overlap and ambiguous triggers |
 
-Before anything else, make sure `.team/retrospect/.gitignore` holds `*/evidence/` (create it): evidence holds transcript snippets and must never be committed.
+Before anything else, make sure `.team/retrospect/.gitignore` holds `*/evidence/` (create it): evidence holds transcript snippets and must never be committed. The miner keeps only this run's digest (it holds the last run's metrics) and deletes the earlier ones; drafts and `changes.md` stay.
 
 ### 2. Signals of a missing or weak component
 
