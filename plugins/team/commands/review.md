@@ -29,7 +29,7 @@ Load `technical-team:run-kit` and run this per its §2 *Running a pipeline*. Slu
 | 3 | Report | – | one verdict (PASS only if every reviewer passes), the de-duplicated findings by severity with `file:line`, and a fix order |
 | 4 | Close | – | as run-kit §2 *Check-only* |
 
-- Findings on a diff that no open story owns → offer `${CLAUDE_PLUGIN_ROOT}/commands/triage.md` with them as its list (qa imports and ranks them; source `review-<branch or date>`; disputed ones stay in the reply only); an open story's findings stay with that story.
+- Findings on a diff that no open story owns → offer `${CLAUDE_PLUGIN_ROOT}/commands/triage.md` for the ones the user picks (qa imports and ranks them; source `review-<branch or date>`; disputed ones stay in the reply only); an open story's findings stay with that story.
 
 ## Done when
 

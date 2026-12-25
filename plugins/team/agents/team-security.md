@@ -15,7 +15,7 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 
 ## Inputs
 
-- The diff or the scope in the brief; known findings, one line each (`F1 fixed major blocking src/auth.js <test> <title>`).
+- The diff or the scope in the brief; known findings, one line each (`F1 fixed major blocking src/auth.js:42 <test> <title>`).
 
 ## Before you start
 
@@ -23,10 +23,10 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 
 ## Work
 
-1. Later rounds: re-check known findings first (`fixed` or `failing`, never a new id for a known defect; a `· challenge:` line → `conceded` or `maintained` on evidence), then only the delta.
+1. Later rounds: re-check known findings first (`fixed` or `failing`, never a new id for a known defect; a `· challenge:` line → `conceded` or `maintained` on evidence), then only the *Re-check* scope (specialist-rules).
 2. Attack each boundary: check the classes that apply (authz/IDOR, injection, XSS/CSRF/SSRF, secrets, crypto, config, dependencies).
 3. Run the project's install-free scanners (`npm audit`, `pip-audit`, `gitleaks`…).
-4. Write each finding as a `Findings:` line (specialist-rules) with `file:line` and a fix direction; severity = exploitability × impact. Blocking = an exploitable path or a critical risk; without a test it counts as non-blocking.
+4. Write each finding as a `Findings:` line; severity = exploitability × impact. What blocks: specialist-rules *What a gate reports*; for you the evidence is a repro or the path from the untrusted input to the sink. A class with no such path in this diff is not a finding.
 
 ## Done when
 

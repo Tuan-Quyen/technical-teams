@@ -2,6 +2,25 @@
 
 Format: each release lists **Breaking**, **Deprecated**, **Removed**, **Migration** when they apply. Public names and paths are pinned in `tests/contract.json`.
 
+## 0.48.0 — 2026-12-25 (the loop converges)
+
+176 review and QA findings of recent stories (PromptStore, o2o `mobile`), classified by hand: 86 were not worth fixing, 13 came from an earlier fix, and 41 of the 62 real bugs the diffs caused were tagged non-blocking. Leftovers were imported as issues without being asked for, and `round` stayed 0 through a dozen FAILs because the orchestrator had to raise it.
+
+### Breaking
+
+- **`round` is the hook's**: the first builder `done` after a FAIL at the current round raises it, once per batch. A write that changes `round` is refused.
+- **A blocking finding needs `file` (`path:line`) and `detail`** (the scenario) besides `test`; checked when it is written, so existing stories stay valid. `test` may be the call path where the code cannot be run.
+- **Nothing a review or test finds becomes an issue unless the user picks it**, from those that pass the bar: check-only `review` and `test` no longer import what is left open, `/test` failures and `release` blockers included.
+
+### Changed
+
+- What a gate reports and what blocks has one home, `specialist-rules` *What a gate reports*: a concrete failure or nothing; blocking = caused or exposed by the diff and breaks an AC, gives a wrong result, loses data, opens a security hole or weakens a test; pre-existing never blocks; `PASS` with no finding is a good result.
+- **A fix is proposed only for a blocking finding**, and it is the smallest change that stops the failure shown. A non-blocking one is a line in the report and goes to no builder unless the user picks it (seen on o2o `mobile`: a review that passed sent four spacing and font-size remarks into a fix batch of about ten files).
+- From round 2 a gate checks the known findings, the batch's diff and the same root cause elsewhere; qa also continues a flow a listed finding had cut short.
+- A closed story keeps its rejected, deferred and open non-blocking findings (the sprint archive too), so later reviews do not report them again.
+- A builder's `done` after code-reviewer's PASS at the same round drops that PASS: the new diff is unreviewed.
+- Risk and known-limit sections are left out when there is nothing to say.
+
 ## 0.47.2 — 2026-12-24 (an issue has to be needed; the hub's buttons reach the chat)
 
 On PromptStore the team recorded 88 issues: 86 minor or trivial, 45 of them debt, and 51 ended as `wontfix` or `duplicate`. Nothing asked whether the app needs the work: each batch was told to list whatever it noticed, "seen or inferred", and the import added every line.

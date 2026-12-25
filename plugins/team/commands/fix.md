@@ -22,7 +22,7 @@ Load `technical-team:run-kit` and run this per its §2 *Running a pipeline* and 
 
 | Mode | Parent step | Runs | Hands back |
 |---|---|---|---|
-| `findings` | the fix rounds of `feature`, `new`, `infra` and this command | step 3 only, for the parent story's open blocking findings as one batch (run-kit `qa-loop.md`): a finding already has its test and cause, so no debugger; one developer (devops for infra) per owner ticket, the finding lines | `round` + 1 after the batch, each finding `fixed` or `challenged`; the parent re-runs its checks and gates |
+| `findings` | the fix rounds of `feature`, `new`, `infra` and this command | step 3 only, for the parent story's open blocking findings (and the ones the user picked) as one batch (run-kit `qa-loop.md`): a finding already has its evidence and cause, so no debugger; one developer (devops for infra) per owner ticket, the finding lines | each finding `fixed` or `challenged`; the parent re-runs its checks and gates |
 | `symptom` | a parent step meets a failure with an unclear cause, or a `stalled` finding the user sent to the debugger | steps 1–3 for that symptom in the parent story | as `findings` |
 
 ## Steps

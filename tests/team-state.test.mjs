@@ -70,7 +70,8 @@ test('story status is derived from its tickets', () => {
 test('checkWrite: statuses, verdicts and closed are the hooks\'; plan fields and triage statuses are the writer\'s', () => {
   const b = story();
   const w = (fn) => { const a = structuredClone(b); fn(a); return ts.checkWrite(b, a).join('\n'); };
-  assert.equal(w((a) => { a.next = 'Build CART-T1'; a.tickets.push(tk({ id: 'CART-T2' })); a.round = 1; }), '');
+  assert.equal(w((a) => { a.next = 'Build CART-T1'; a.tickets.push(tk({ id: 'CART-T2' })); }), '');
+  assert.match(w((a) => { a.round = 1; }), /story round 0 → 1: the hook counts fix batches/);
   assert.match(w((a) => { a.tickets[0].status = 'done'; }), /CART-T1 status todo → done/);
   assert.match(w((a) => { a.status = 'done'; }), /story status/);
   assert.match(w((a) => { a.verdicts = { 'code-reviewer': { v: 'PASS', round: 0 } }; }), /story verdicts: written by the hook/);
@@ -81,6 +82,55 @@ test('checkWrite: statuses, verdicts and closed are the hooks\'; plan fields and
   const doing = structuredClone(b); doing.tickets[0].status = 'doing';
   assert.match(ts.checkWrite(doing, { ...doing, tickets: [] }).join('\n'), /only a todo ticket can be removed/);
   assert.match(ts.checkWrite(null, story({ status: 'doing' })).join('\n'), /a new story starts with status todo/);
+});
+
+test('checkWrite: a new blocking finding needs file:line and a scenario; one already on the board, or non-blocking, does not', () => {
+  const b = story({ findings: [finding()] });
+  const w = (f, before = story()) => ts.checkWrite(before, { ...before, findings: [f] }).join('\n');
+  assert.match(w(finding()), /F1: a blocking finding needs file \(path:line\)\nF1: a blocking finding needs detail/);
+  assert.match(w(finding({ file: 'src/cart.js', detail: '100% off gives 0.01, not 0' })), /needs file/);
+  assert.equal(w(finding({ file: 'src/cart.js:42', detail: '100% off gives 0.01, not 0' })), '');
+  assert.equal(w(finding({ file: 'src/cart.js:42', detail: 'x reads another user cart', test: 'api.js:10 → cart.js:42' })), '', 'the call path is evidence');
+  assert.equal(w(finding({ blocking: false, test: undefined })), '');
+  assert.equal(w(finding({ status: 'fixed' }), b), '', 'written before the rule: its status still moves');
+  assert.match(w(finding(), story({ findings: [finding({ blocking: false })] })), /needs file/, 'turned blocking');
+});
+
+test('round: the first builder done after a FAIL is a new batch, its other builders are not; a done after a PASS drops that PASS', () => {
+  const team = tmpTeam();
+  ts.writeStory(team, story({ tickets: [tk(), tk({ id: 'CART-T2', files: ['src/tax.js'] })] }));
+  const build = (n) => { ts.onSpawn(team, { agent: DEV, ticket: `CART-T${n}` }); return ts.onHandoff(team, { agent: DEV, ticket: `CART-T${n}`, status: 'done' }); };
+  const review = (verdict) => ts.onHandoff(team, { agent: REV, story: 'CART', status: 'done', verdict });
+  build(1); build(2);
+  assert.equal(load(team).round, 0, 'the first build is no fix batch');
+  review('FAIL');
+  ts.onSpawn(team, { agent: DEV, ticket: 'CART-T1' });
+  ts.onHandoff(team, { agent: DEV, ticket: 'CART-T1', status: 'blocked' });
+  assert.equal(load(team).round, 0, 'blocked is no batch');
+  assert.ok(build(1).includes('CART round 1 of 3'));
+  build(2);
+  assert.equal(load(team).round, 1, 'one batch, two builders');
+  review('FAIL'); build(1); review('FAIL'); build(1);
+  const s = load(team); assert.equal(s.round, 3);
+  s.findings = [finding()]; assert.ok(ts.isCapped(s), 'the cap is reached without the orchestrator counting');
+  s.gates = ['code-reviewer', 'security']; s.findings = []; ts.writeStory(team, s);
+  review('PASS'); build(1);
+  assert.deepEqual([load(team).round, load(team).verdicts['code-reviewer']], [3, undefined], 'built after the PASS: reviewed again, no new round');
+});
+
+test('close: fixed findings go, unfixed ones stay in the story and the sprint archive', () => {
+  const team = tmpTeam();
+  const f = (id, o) => finding({ id, file: 'src/cart.js:42', ...o });
+  ts.writeStory(team, story({ tickets: [tk({ status: 'doing', built: true })], findings: [f('F1', { status: 'fixed' }), f('F2', { status: 'rejected' }),
+    f('F3', { status: 'deferred' }), f('F4', { blocking: false }), f('F5', { blocking: false, status: 'fixed' })] }));
+  ts.onHandoff(team, { agent: REV, story: 'CART', status: 'done', verdict: 'PASS' });
+  assert.equal(load(team).status, 'done');
+  assert.deepEqual(load(team).findings.map((x) => x.id), ['F2', 'F3', 'F4']);
+  assert.deepEqual(ts.validateStory(load(team)), []);
+  assert.equal(JSON.parse(fs.readFileSync(ts.backlogPath(team), 'utf8')).issues.length, 0, 'none becomes an issue');
+  const { sprint } = ts.closeSprint(team);
+  const lines = fs.readFileSync(path.join(team, 'archive', `${sprint}.jsonl`), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.deepEqual(lines.filter((l) => l.type === 'finding').map((l) => [l.id, l.status, l.file]), [['CART#F2', 'rejected', 'src/cart.js:42'], ['CART#F3', 'deferred', 'src/cart.js:42'], ['CART#F4', 'open', 'src/cart.js:42']]);
 });
 
 test('events: spawn → doing; Handoff blocked; done is built; every gate PASS at the round closes, FAIL reopens', () => {
