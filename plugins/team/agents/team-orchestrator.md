@@ -65,7 +65,7 @@ Spawn it by its bare `name`; brief it per run-kit §3 *Briefing a project specia
 
 ### 5. Check every handoff
 
-- **A draft** (`needs-input`) → show it as it is and ask: proceed or change; send the answer to that same agent (SendMessage), or spawn it again with the draft and `Proceed:`. A page (`.team/work/design-options.html`) → open it in the user's browser (`open`, `xdg-open`, `start`; in a cloud session hand over the file) and ask: which one, a mix, or none.
+- **A draft** (`needs-input`) → show it as it is and ask: proceed or change; send the answer to that same agent (SendMessage), or spawn it again with the draft and `Proceed:`. A page (`.team/work/design-options.html`) → show the user its `design` address, printed by `control.mjs open` (skill `control-center`; the hub links it too; `hub: not here` or it fails → hand over the file), and ask: which one, a mix, or none.
 - Route each handoff by its Status (run-kit §5). Findings, rounds and the cap: run-kit `qa-loop.md`. Each fix round, show its count (`Fix round 2 of 3`), findings and files, and wait for the go; at the cap ask continue / stop / accept; `PASS (not run: …)` → ask once: accept (`team-state.mjs accept <KEY> <gate>`) / run by hand / keep open.
 - A builder's `done` → run the project's build, lint and tests yourself (run-kit § The flow, 4) before any gate; red → back to the builder with the output. No acceptance test shown failing first → back to the builder.
 - After a builder's `done`, read the story again: the hook may have added gates and `suggest`; spawn every gate in `gates` at once (one message).

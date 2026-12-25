@@ -41,7 +41,7 @@ const REPO_URL = 'https://github.com/Tuan-Quyen/technical-teams';
 const LAYOUT = [
   /^\.team\/?$/, /^\.team\/items\/$/, /^\.team\/stories\/(<KEY>\.json|\*\.json)?$/, /^\.team\/backlog\.json$/, /^\.team\/ISSUES\.md$/, /^\.team\/retrospect\/(<YYYY-MM-DD>\/((changes\.md|evidence\/?|drafts\/.*))?|\.gitignore)?$/, /^\.team\/TASKS\.md$/, /^\.team\/ARCHITECTURE\.md$/,
   /^\.team\/DESIGN\.md$/, /^\.team\/work\/(<KEY>\.md|<KEY>M1\.md|design-options\.html)?$/,
-  /^\.team\/team\.json$/, /^\.team\/triage\/(board\.json|index\.html)?$/, /^\.team\/control\/(events\.jsonl|config\.json|index\.html|request\.txt|report\.txt)?$/, /^\.team\/archive\/((dropped\/)?<KEY>\.md|<sprint>\.jsonl|v1\/)?$/,
+  /^\.team\/team\.json$/, /^\.team\/triage\/(board\.json|index\.html)?$/, /^\.team\/control\/(events\.jsonl|config\.json|server\.json|main\.json|inbox\/|report\.txt)?$/, /^\.team\/archive\/((dropped\/)?<KEY>\.md|<sprint>\.jsonl|v1\/)?$/,
 ];
 
 test('command, agent and skill sets are exactly the documented ones', () => {

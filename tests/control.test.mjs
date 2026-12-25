@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import http from 'node:http';
+import { execFileSync, spawn } from 'node:child_process';
 
 const TMP = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'control-')));
 after(() => fs.rmSync(TMP, { recursive: true, force: true }));
@@ -99,12 +100,11 @@ test('a report puts results and findings on the board; a merge hands over the ba
   await page(team, 'seen', { key: s.found[0].key });
   assert.equal(ct.snapshot(team).found.length, 0);
   checks(team, 'grep -q fixed src/1.js');
-  await ct.render(team);
-  const args = { batch: 'B1' }, confirm = BAKED(team).risks[`merge${JSON.stringify(args)}`].token;
-  const out = await ct.apply(team, JSON.stringify({ id: 'merge-01', action: 'merge', args, confirm }));
-  assert.match(out[0], /merge B1: done/);
+  assert.deepEqual(await ct.freed(team), [], 'still blocked');
+  assert.equal((await sure(team, 'merge', { batch: 'B1' })).state, 'done');
   assert.equal(fs.readFileSync(path.join(dir, 'src/1.js'), 'utf8'), 'fixed\n');
-  assert.match(out.join('\n'), /start B2: handed[^]*run batch B2/);
+  const [next] = await ct.freed(team); assert.equal(next.state, 'handed'); assert.match(next.brief.prompt, /run batch B2/);
+  assert.deepEqual(await ct.freed(team), [], 'handed over once');
 });
 
 test('red checks and conflicts leave the base branch as it was', async () => {
@@ -168,8 +168,8 @@ test('one command ID sent twice at the same time runs once, also when it is appr
   assert.equal(state(team, w.id), 'handed');
 });
 
-test('the first page and config of a project with a tracked .team/ are ignored by git', async () => {
-  for (const first of [(t) => ct.render(t), (t) => execFileSync('node', ['plugins/team/skills/control-center/scripts/control.mjs', 'checks', 'true', '--team', t])]) {
+test('the first log and config of a project with a tracked .team/ are ignored by git', async () => {
+  for (const first of [(t) => ct.log(t, { kind: 'event' }), (t) => execFileSync('node', ['plugins/team/skills/control-center/scripts/control.mjs', 'checks', 'true', '--team', t])]) {
     const { dir, team } = project([]);
     await first(team);
     assert.equal(git(dir, 'status', '--porcelain', '--untracked-files=all', '--', '.team/control'), '');
@@ -215,7 +215,7 @@ test('one issue is fixed on its own: a batch of one, started like any batch', as
 test('triage is handed over once and done when the board was planned again', async () => {
   const { team } = project([issue(1)]);
   const r = await page(team, 'triage', {});
-  assert.equal(r.state, 'handed'); assert.equal(r.brief.triage, '/technical-team:triage');
+  assert.equal(r.state, 'handed'); assert.match(r.brief.triage, /^\/technical-team:triage .*however few/);
   assert.equal((await page(team, 'triage', {})).state, 'failed');
   ct.snapshot(team); assert.equal(state(team, r.id), 'handed');
   await new Promise((ok) => setTimeout(ok, 5)); tb.exec(team, ['plan']);
@@ -257,38 +257,162 @@ test('the user moves a status: an issue closes and opens, a ticket takes its iss
   assert.equal((await page(team, 'status', { ticket: 'CART-T1', to: 'nope' })).state, 'failed');
 });
 
-const BAKED = (team) => JSON.parse(fs.readFileSync(path.join(team, 'control/index.html'), 'utf8').match(/const BAKED=(\{.*\}),art=/)[1]);
-test('the artifact page holds its project; a comment\'s commands run once, and a risk not confirmed waits', async () => {
-  const { team } = project([issue(1, { needs: 'App on :3000', desc: '</script><b>x' }), issue(2)]);
-  const file = path.join(TMP, 'c.txt'), send = (...c) => { fs.writeFileSync(file, `Đóng I2\n/technical-team:control apply\n${c.map((x) => JSON.stringify(x)).join('\n')}`); return ct.apply(team, fs.readFileSync(file, 'utf8')); };
-  assert.match(await ct.render(team), /artifact: none yet/);
-  const html = fs.readFileSync(path.join(team, 'control/index.html'), 'utf8');
-  assert.equal(html.split('</script>').length, 2, 'data cannot end the script');
-  const risk = BAKED(team).risks['start{"batch":"B1"}'];
-  assert.match(risk.risk, /App on :3000/);
-  const p = { id: 'page-0001', action: 'status', args: { issue: 'I2', to: 'wontfix' } };
-  assert.match((await send(p))[0], /status I2: done/); await send(p);
-  assert.equal(ct.events(team).filter((e) => e.id === p.id && e.state === 'done').length, 1);
-  assert.match((await send({ id: 'page-0002', action: 'start', args: { batch: 'B1' } }))[0], /start B1: awaiting/);
-  await ct.render(team);
-  const wait = BAKED(team).commands.find((c) => c.id === 'page-0002');
-  assert.match((await send({ id: 'page-0003', action: 'approve', args: { cmd: wait.id }, confirm: 'old' }))[0], /awaiting/);
-  assert.match((await send({ id: 'page-0004', action: 'approve', args: { cmd: wait.id }, confirm: wait.token }))[0], /start B1: handed/);
-  await assert.rejects(ct.apply(team, 'just words'), /no command/);
+// The hub: its server and a chat's wait, in processes of their own as in use.
+const CLI = path.resolve('plugins/team/skills/control-center/scripts/control.mjs');
+const env = { ...process.env, CLAUDE_CODE_REMOTE: '', CLAUDE_CODE_SESSION_ID: 's1' };
+const cli = (dir, ...a) => new Promise((ok) => { const p = spawn('node', [CLI, ...a], { cwd: dir, env }); let out = ''; p.stdout.on('data', (x) => { out += x; }); p.stderr.on('data', (x) => { out += x; }); p.on('close', () => ok(out)); });
+const until = async (f) => { for (let n = 0; n < 100; n++) { const x = await f(); if (x) return x; await new Promise((r) => setTimeout(r, 50)); } assert.fail('timed out'); };
+async function hubOf(dir) {
+  const url = (await cli(dir, 'open')).match(/^hub: (\S+)/m)[1], origin = new URL(url).origin;
+  const send = (what, body, headers = {}) => fetch(url + what, { method: 'POST', headers: { origin, 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+  return { url, send, get: async () => (await fetch(`${url}data`)).json(), click: async (c) => (await send('do', c)).json() };
+}
+
+test('the hub: a click on the board is done at once; one for Claude ends the wait of the chat and is handed over once', async () => {
+  const { dir, team } = project([issue(1, { needs: 'App on :3000', desc: '</script><b>x' }), issue(2)]);
+  const hub = await hubOf(dir);
+  try {
+    assert.equal((await cli(dir, 'open')).match(/^hub: (\S+)/m)[1], hub.url, 'one server per project');
+    assert.equal((await hub.get()).main, 'none');
+    const done = { id: 'page-0001', action: 'status', args: { issue: 'I2', to: 'wontfix' } };
+    assert.equal((await hub.click(done)).state, 'done'); await hub.click(done);
+    assert.equal(ct.events(team).filter((e) => e.id === done.id && e.state === 'done').length, 1, 'sent twice, run once');
+    const waits = cli(dir, 'wait'); await until(async () => (await hub.get()).main === 'waiting');
+    const go = { id: 'page-0002', action: 'start', args: { batch: 'B1' } }, asked = await hub.click(go);
+    assert.equal(asked.state, 'confirm'); assert.match(asked.risk, /App on :3000/);
+    const said = await hub.click({ ...go, confirm: asked.token });
+    assert.equal(said.state, 'handed'); assert.equal(said.brief, undefined, 'the brief is for the chat');
+    assert.match(await waits, /"batch": "B1"[^]*technical-team:run batch B1/);
+    assert.equal((await hub.get()).main, 'busy');
+    // Clicks made while the chat works wait for it; a dropped one is gone.
+    await hub.click({ id: 'page-0003', action: 'triage' }); await hub.click({ id: 'page-0004', action: 'reject', args: { cmd: 'page-0003' } });
+    await hub.click({ id: 'page-0005', action: 'triage' });
+    const next = await cli(dir, 'wait'); assert.match(next, /page-0005/); assert.doesNotMatch(next, /page-0003|page-0002/);
+    const first = cli(dir, 'wait'); await until(async () => (await hub.get()).main === 'waiting');
+    const second = cli(dir, 'wait', '--minutes', '0.02'); assert.match(await first, /took over/); assert.match(await second, /let go/);
+    assert.equal((await hub.get()).main, 'none');
+  } finally { await hub.send('stop', {}); }
 });
 
-test('a click is sent from an element still on the page, although the page redraws first', async () => {
-  const html = fs.readFileSync(new URL('../plugins/team/skills/control-center/assets/control.html', import.meta.url), 'utf8');
-  const code = html.match(/async function post\([^]*?(?=\n\/\/ ---- commands:)/)[0];
-  const button = { isConnected: true, closest: () => true }, view = { isConnected: true }, sent = [];
-  const link = { canSendToClaude: async () => 'available', anchorFor: async (el) => { if (!el.isConnected) throw { code: 'invalid' }; return el; }, sendToClaude: async (m) => { sent.push(m); return { threadId: 'x' }; } };
-  const env = {
-    $: () => view, D: { risks: {} }, busy: new Map(), draw: () => { button.isConnected = false; }, what: (c) => c.action, kb: (a, x) => a + JSON.stringify(x),
-    t: (v) => v, toast: () => {}, cm: null, thread: null, sent: [], claude: { use: async () => link }, document: { activeElement: button },
-    crypto: { getRandomValues: (a) => crypto.getRandomValues(a) }, // as on plain http: no randomUUID
-  };
-  const order = new Function(...Object.keys(env), `${code}\nreturn order`)(...Object.values(env));
-  assert.deepEqual(await order([['fix', { issue: 'I2' }]]), { state: 'sent' });
-  assert.equal(sent[0].anchor, view);
-  assert.match(JSON.parse(sent[0].text.split('\n').at(-1)).id, /^[\w-]{6,64}$/, 'an ID the script takes');
+test('the hub answers only its own page: key, host, origin and documents are checked', async () => {
+  const { dir, team } = project([issue(1)]);
+  const hub = await hubOf(dir), { port, origin, pathname } = new URL(hub.url);
+  try {
+    const drop1 = { action: 'status', args: { issue: 'I1', to: 'wontfix' } };
+    for (const h of [{ origin: 'http://evil.test' }, { origin: 'null' }, { 'content-type': 'text/plain' }]) assert.equal((await hub.send('do', drop1, h)).status, 404, JSON.stringify(h));
+    assert.equal((await fetch(`${origin}/data`)).status, 404); assert.equal((await fetch(`${origin}/wrong/data`)).status, 404);
+    const rebound = await new Promise((ok) => http.get({ host: '127.0.0.1', port, path: `${pathname}data`, headers: { host: `evil.test:${port}` } }, (r) => { r.resume(); ok(r.statusCode); }));
+    assert.equal(rebound, 404); assert.equal((await fetch(`${hub.url}doc?path=../../etc/passwd`)).status, 400);
+    assert.equal((await hub.get()).issues[0].status, 'open');
+    const again = await fetch(`${hub.url}data`, { headers: { 'if-none-match': (await fetch(`${hub.url}data`)).headers.get('etag') } }); assert.equal(again.status, 304);
+    assert.equal(fs.statSync(path.join(team, 'control/server.json')).mode & 0o077, 0);
+    assert.equal(git(dir, 'status', '--porcelain', '--untracked-files=all', '--', '.team/control'), '');
+  } finally { await hub.send('stop', {}); }
+});
+
+test('the hub links the designer\'s page of styles while it exists, at an address without the hub\'s key', async () => {
+  const { dir, team } = project([]), hub = await hubOf(dir);
+  try {
+    assert.equal((await hub.get()).design, null);
+    fs.mkdirSync(path.join(team, 'work')); fs.writeFileSync(path.join(team, 'work/design-options.html'), '<title>five</title>');
+    const at = await until(async () => (await hub.get()).design), url = new URL(at, hub.url), key = new URL(hub.url).pathname;
+    assert.notEqual(at, key); assert.ok((await cli(dir, 'open')).includes(`design: ${url}`));
+    const r = await fetch(url); assert.match(await r.text(), /five/);
+    assert.match(r.headers.get('content-security-policy'), /default-src 'none'/); assert.doesNotMatch(r.headers.get('content-security-policy'), /connect-src/);
+    assert.equal((await fetch(new URL('data', url))).status, 404, 'nothing else is there');
+    fs.rmSync(path.join(team, 'work/design-options.html')); assert.equal((await fetch(url)).status, 404);
+  } finally { await hub.send('stop', {}); }
+});
+
+test('a cloud session has no hub', async () => {
+  const { dir } = project([]);
+  assert.match(execFileSync('node', [CLI, 'open'], { cwd: dir, env: { ...env, CLAUDE_CODE_REMOTE: 'true' }, encoding: 'utf8' }), /hub: not here/);
+});
+
+test('one ticket of a story is handed over on its own', async () => {
+  const { team } = project([]);
+  storyFile(team, 'CART');
+  assert.equal((await page(team, 'work', { story: 'CART', ticket: 'CART-T9' })).state, 'failed');
+  assert.match((await page(team, 'work', { story: 'CART', ticket: 'CART-T1' })).brief.resume, /only ticket CART-T1/);
+});
+
+const storyFile = (team, key, x = {}) => { fs.mkdirSync(path.join(team, 'stories'), { recursive: true }); fs.writeFileSync(path.join(team, 'stories', `${key}.json`), JSON.stringify({ v: 2, key, title: key, status: 'todo', next: 'build', tickets: [{ id: `${key}-T1`, title: 'Add', owner: 'developer', status: 'todo' }], ...x })); };
+
+test('a story worked on in a worktree is on the page with its branch; copies of the main board are not', async () => {
+  const { dir, team } = project([]);
+  storyFile(team, 'OLD'); storyFile(team, 'BOTH'); git(dir, 'add', '-A'); git(dir, 'commit', '-qm', 'stories');
+  const w = path.join(TMP, `w${++count}`); git(dir, 'worktree', 'add', '-q', '-b', 'feat', w);
+  const own = path.join(w, '.team');
+  storyFile(own, 'NEW'); storyFile(own, 'BOTH', { next: 'gates' }); storyFile(team, 'OLD', { next: 'moved here' });
+  const see = () => Object.fromEntries(ct.snapshot(team).stories.map((s) => [s.key, [s.next, s.branch]]));
+  assert.deepEqual(see(), { OLD: ['moved here', null], BOTH: ['gates', 'feat'], NEW: ['build', 'feat'] });
+  assert.match((await page(team, 'work', { story: 'NEW' })).note, /feat/);
+  assert.match((await page(team, 'status', { ticket: 'NEW-T1', to: 'doing' })).note, /feat/);
+  git(w, 'add', '-A'); git(w, 'commit', '-qm', 'feat'); assert.deepEqual(see().NEW, ['build', 'feat'], 'committed on its branch');
+  git(dir, 'checkout', '-q', '--', '.team'); git(dir, 'merge', '-q', '--no-edit', 'feat');
+  assert.deepEqual(see(), { OLD: ['build', null], BOTH: ['gates', null], NEW: ['build', null] }, 'merged: the main checkout holds it');
+});
+
+test('a worktree whose .team/ is a link or git-ignored', () => {
+  const { dir, team } = project([], { ignored: true });
+  storyFile(team, 'MAIN');
+  const [a, b] = ['link', 'copy'].map((n) => { const w = path.join(TMP, `w${++count}`); git(dir, 'worktree', 'add', '-q', '-b', n, w); return w; });
+  fs.rmSync(path.join(a, '.team'), { recursive: true, force: true }); fs.symlinkSync(team, path.join(a, '.team'), 'dir'); storyFile(path.join(b, '.team'), 'OWN');
+  assert.deepEqual(ct.snapshot(team).stories.map((s) => [s.key, s.branch]), [['MAIN', null], ['OWN', 'copy']]);
+});
+
+test('trim: a long log keeps its last lines and all that is still open; a short one is left alone', () => {
+  const { team } = project([issue(1)]);
+  const cmd = (id, state) => ct.log(team, { kind: 'cmd', id, action: 'triage', args: {}, state });
+  cmd('open-1', 'running'); cmd('open-1', 'handed'); cmd('late-1', 'running'); cmd('over-1', 'running'); cmd('over-1', 'done');
+  for (const key of ['new', 'old']) ct.log(team, { kind: 'event', type: 'found', key });
+  ct.log(team, { kind: 'event', type: 'seen', key: 'old' });
+  for (let n = 0; n < 11; n++) ct.log(team, { kind: 'event', type: 'result', n });
+  ct.log(team, { kind: 'cmd', id: 'late-1', state: 'cancelled' });
+  assert.equal(ct.trim(team, 10), 0, 'exactly twice: left alone');
+  ct.log(team, { kind: 'event', type: 'result', n: 11 });
+  assert.equal(ct.trim(team, 10), 7);
+  const evs = ct.events(team), cmds = ct.commands(evs);
+  assert.deepEqual([...cmds.keys()], ['open-1', 'late-1']);
+  assert.equal(cmds.get('late-1').action, 'triage', 'a command is kept whole');
+  assert.deepEqual(evs.filter((e) => e.type === 'found' || e.type === 'seen').map((e) => e.key), ['new']);
+  assert.equal(evs.at(-1).n, 11);
+});
+
+test('while a merge runs its checks the board stays as it is, so a red check is still undone', async () => {
+  const { dir, team } = project([issue(1), issue(2)]);
+  await begin(team, 'B1'); work(team, 'B1', 1);
+  ct.report(team, 'B1', 'BATCH B1 DONE b c\nI1 fixed — ok');
+  checks(team, 'touch .git/checking; n=0; while [ ! -e .git/go ] && [ $n -lt 500 ]; do sleep 0.02; n=$((n+1)); done; exit 1');
+  const merge = sure(team, 'merge', { batch: 'B1' });
+  while (!fs.existsSync(path.join(dir, '.git/checking'))) await new Promise((r) => setTimeout(r, 10));
+  const other = await page(team, 'status', { issue: 'I2', to: 'wontfix' });
+  assert.equal(other.state, 'failed'); assert.equal(ct.commands(ct.events(team)).has(other.id), false, 'nothing ran, nothing is logged');
+  fs.writeFileSync(path.join(dir, '.git/go'), '');
+  const m = await merge;
+  assert.equal(m.state, 'failed'); assert.match(m.note, /Undone/);
+  assert.equal(fs.existsSync(path.join(dir, '.git/MERGE_HEAD')), false); assert.equal(git(dir, 'status', '--porcelain', '--untracked-files=no'), '');
+  assert.equal((await page(team, 'status', { issue: 'I2', to: 'wontfix' })).state, 'done', 'free again');
+});
+
+test('a queued batch whose needs were confirmed starts when it is unblocked; a need nobody confirmed waits for a click', async () => {
+  for (const known of [true, false]) {
+    const { team } = project([issue(1), issue(2, { depends: ['I1'], needs: 'staging' })]);
+    assert.equal((await sure(team, 'start', { batch: 'B2' })).state, 'done', 'queued');
+    if (!known) tb.editIssue(team, 'I2', (i) => { i.needs = 'a phone'; });
+    assert.equal((await page(team, 'status', { issue: 'I1', to: 'wontfix' })).state, 'done');
+    const out = await ct.freed(team);
+    assert.deepEqual(out.map((r) => r.state), known ? ['handed'] : []);
+  }
+});
+
+test('lines logged by another process while the log is trimmed are kept', async () => {
+  const { team } = project([issue(1)]);
+  for (let n = 0; n < 300; n++) ct.log(team, { kind: 'event', type: 'result', n });
+  const mod = new URL('../plugins/team/skills/control-center/scripts/control.mjs', import.meta.url).href;
+  const p = spawn(process.execPath, ['--input-type=module', '-e', `const ct = await import(${JSON.stringify(mod)}); for (let n = 0; n < 200; n++) ct.log(${JSON.stringify(team)}, { kind: 'event', type: 'found', key: 'k' + n });`], { stdio: 'inherit' });
+  let over = false; const end = new Promise((r) => p.on('exit', () => { over = true; r(); }));
+  while (!over) { ct.trim(team, 5); await new Promise((r) => setTimeout(r, 1)); }
+  await end;
+  assert.equal(ct.events(team).filter((e) => e.type === 'found').length, 200);
 });

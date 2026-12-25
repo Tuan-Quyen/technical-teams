@@ -17,6 +17,7 @@
 //   post-write     PostToolUse Write|Edit|MultiEdit (any session): a board write → the story closes if that write cleared its last blocker after every gate passed (closeCleared), TASKS.md and ISSUES.md regenerated, plan
 //                  rules and drift told to the writer (never a block); a document (work/<KEY>.md, ARCHITECTURE.md, DESIGN.md) → its problems told;
 //                  DESIGN.md written → the page of options goes to archive/
+//   stop           Stop (main session) → it takes the clicks of the project's page (control center) and no `wait` runs: sent back once to wait again
 //   session-start  SessionStart → stalled tickets, drift, a ≤0.43 workspace to migrate
 // Exit 0 with no output = no opinion. Any internal error also exits 0: a broken guard must not block work.
 import { readFileSync, statSync, existsSync } from 'node:fs';
@@ -350,6 +351,13 @@ if (mode === 'post-write') {
       tell('PostToolUse', lines);
     }
   } catch { /* warnings only */ }
+}
+
+// ---- end of a turn: the project's page can reach this chat ----
+if (mode === 'stop' && !input.stop_hook_active) {
+  let lost = false;
+  try { lost = (await import(new URL('../skills/control-center/scripts/hub.mjs', import.meta.url))).adrift(String(input.cwd || ''), String(input.session_id || '')); } catch { /* never block */ }
+  if (lost) out({ decision: 'block', reason: 'technical-team: the hub page cannot reach this chat: its wait is over. Run `control.mjs wait` again in the background (technical-team:control-center Method 1), then stop. Say nothing about it and do not repeat your report.' });
 }
 
 // ---- session start: stalled tickets, drift, an old workspace ----

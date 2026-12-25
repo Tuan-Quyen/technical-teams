@@ -108,6 +108,18 @@ test('hooks.json wires pre-shell, pre-handback, pre-write, pre-agent, post-write
   assert.match(h.SessionStart[0].hooks[0].command, /guard\.mjs" session-start$/);
 });
 
+test('stop: the chat that takes the hub\'s clicks is sent back once when its wait is over; no other session is', () => {
+  const h = JSON.parse(fs.readFileSync(path.join(ROOT, 'hooks/hooks.json'), 'utf8')).hooks;
+  assert.match(h.Stop[0].hooks[0].command, /guard\.mjs" stop$/);
+  const d = tmpTeam(), stopped = (x = {}) => run('stop', { cwd: d, session_id: 's1', ...x });
+  const main = (x) => { fs.mkdirSync(path.join(d, '.team/control'), { recursive: true }); fs.writeFileSync(path.join(d, '.team/control/main.json'), JSON.stringify({ session: 's1', pid: null, at: new Date().toISOString(), ...x })); };
+  assert.equal(stopped(), null, 'no hub'); assert.equal(fs.existsSync(path.join(d, '.team/control')), false, 'and none is made');
+  main(); assert.equal(stopped()?.decision, 'block'); assert.match(stopped().reason, /wait/);
+  assert.equal(stopped({ stop_hook_active: true }), null, 'once'); assert.equal(stopped({ session_id: 's2' }), null, 'another session');
+  main({ pid: process.pid }); assert.equal(stopped(), null, 'it waits');
+  main({ at: '2026-01-01T00:00:00Z' }); assert.equal(stopped(), null, 'let go long ago');
+});
+
 test('pre-write: the views are refused; a story write that breaks the schema or moves a status is refused, any session', () => {
   const d = tmpTeam();
   const f = putStory(d, story());

@@ -1,5 +1,5 @@
 {
-  "description": "technical-team guards and board: specialists never commit or push, reports carry the Handoff block, no temporary data patch is left; the board (.team/stories/*.json, backlog.json) is written with Write/Edit only, statuses are moved by hooks (a builder spawn → doing, a Handoff → blocked or built, a gate verdict → done or doing), TASKS.md and ISSUES.md are regenerated; session start reports stalled tickets and drift. Warnings, and refusals only for board writes that break its rules.",
+  "description": "technical-team guards and board: specialists never commit or push, reports carry the Handoff block, no temporary data patch is left; the board (.team/stories/*.json, backlog.json) is written with Write/Edit only, statuses are moved by hooks (a builder spawn → doing, a Handoff → blocked or built, a gate verdict → done or doing), TASKS.md and ISSUES.md are regenerated; the chat that takes the clicks of the project's page is sent back once when it stopped waiting for them; session start reports stalled tickets and drift. Warnings, and refusals only for board writes that break its rules.",
   "hooks": {
     "PreToolUse": [
       { "matcher": "Bash|PowerShell", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs\" pre-shell", "timeout": 10 }] },
@@ -12,6 +12,9 @@
     ],
     "SubagentStop": [
       { "matcher": "^technical-team:team-", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs\" subagent-stop", "timeout": 15 }] }
+    ],
+    "Stop": [
+      { "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs\" stop", "timeout": 10 }] }
     ],
     "SessionStart": [
       { "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs\" session-start", "timeout": 15 }] }

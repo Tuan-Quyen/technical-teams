@@ -2,6 +2,31 @@
 
 Format: each release lists **Breaking**, **Deprecated**, **Removed**, **Migration** when they apply. Public names and paths are pinned in `tests/contract.json`.
 
+## 0.48.3 — 2026-12-25 (the hub runs on your computer and follows every command)
+
+The control center was an artifact: it lived in the claude.ai organization of the account, stood still until a session published it again, and only `/technical-team:control` did that.
+
+### Breaking
+
+- **The hub is no artifact any more.** A small Node server (`scripts/hub.mjs`, `localhost`, started by `control.mjs open`) shows it; nothing is published. `control.mjs page`, `published` and `apply` are gone, and `triage-board.mjs published` with them. An artifact made before stays on claude.ai until you delete it. It cannot be opened from another device, and a cloud session has none.
+
+### Added
+
+- **A click reaches the chat.** `control.mjs wait` runs in the background of the Main Session and ends when you click something for Claude (batch, fix, story, triage); that end wakes the chat with the brief. Clicks made while it works queue up. The page says whether a chat is connected.
+- **Statuses, merges and cancels need no Claude**: the server does them at once, and asks on the page first where there is a risk.
+- **The page is live**: it reads the board every 2 seconds, at no token cost.
+- **Every pipeline connects the hub** (run-kit §2 *Task list and hub*): `run`, `feature`, `fix`, `infra`, `new` and `triage`, before the first spawn. It never stops work.
+- **`Stop` hook**: the chat that takes the clicks is sent back once when its wait is over.
+- `work` takes a `ticket`: build one ticket of a story.
+- **The designer's five styles open from the hub** (`.team/work/design-options.html`), at an address of their own, until one is picked.
+- **The log cleans itself**: past 4,000 lines, `control/events.jsonl` keeps its last 2,000 when the hub starts, plus every command and finding still open.
+- A triage clicked on the hub always groups batches, also with fewer than 5 issues; a batch run in a terminal is recorded with its branch, and its result goes through `control.mjs report`, so the page and its charts show both.
+- Only the page itself can send a command: the server listens on this computer alone, its address holds a key, and it refuses other origins and host names.
+
+### Fixed
+
+- A story worked on in a git worktree outside a batch was missing from the hub. It is shown now with its branch, without the buttons that would act on the main checkout.
+
 ## 0.48.2 — 2026-12-25 (stories close when they should, prompts that agree)
 
 An audit of the whole plugin: every fault below was reproduced on the real hook or script, or is two files that said different things.

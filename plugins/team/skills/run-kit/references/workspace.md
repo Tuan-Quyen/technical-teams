@@ -25,7 +25,7 @@ Three, no others: a new kind of file needs an answer to "which agent does what w
 | `TASKS.md`, `ISSUES.md` | views, generated on every board write | nobody: a write is refused |
 | `archive/<sprint>.jsonl` — one line per ticket / issue closed in that sprint | written by `close-sprint` | agents never read it, unless tracing a bug |
 | `triage/` — `board.json` (batches and their run state), `index.html` (the page); git-ignored, local | written by `triage-board.mjs` | nobody by hand |
-| `control/` — `events.jsonl` (every command of the control center, batch results and findings), `config.json`, `index.html` (the project's page); git-ignored, local | written by `control.mjs` | nobody by hand |
+| `control/` — `events.jsonl` (every command of the control center, batch results and findings; past 4,000 lines the hub keeps the last 2,000 and what is still open), `config.json`, `server.json` (the hub's address and key), `main.json` (the chat that takes its clicks), `inbox/` (clicks not taken yet); git-ignored, local | written by `control.mjs` and `hub.mjs` | nobody by hand |
 | `archive/<KEY>.md` — the spec of a done story: **what the product does now**. A later spec's `### Replaces` takes its ACs out, the last one deletes the file | moved and trimmed by the hook | the orchestrating session, only to correct an AC a story without a file changed |
 | `archive/dropped/<KEY>.md` — the file of a story dropped with nothing built; it replaces nothing | moved by the hook | nobody |
 | `team.json` — the project's gates: `{"gates": {"always": ["qa"], "never": ["dba"], "paths": {"security": ["src/legacy/**"]}}}` (code-reviewer always runs) | config, checked on write | the user (or on their word) |
