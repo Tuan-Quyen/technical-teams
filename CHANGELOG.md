@@ -22,7 +22,7 @@ An audit of the whole plugin: every fault below was reproduced on the real hook 
 ### Changed
 
 - **Less overscope**: developer handles the states its change can reach, not a fixed list; a missing unit test is named in `/test` only, never a gate's finding; `/review` offers its findings one way (the bar, then the user's pick), not a triage run.
-- **One order per rule**: a file outside the ticket is asked for before it is touched, and one the hook finds changed needs the user's go, not only a reason; the orchestrator asks no pipeline question before the intake; `infra` starts with the intake too; qa's mode scopes live in `team-qa.md` only.
+- **One order per rule**: a file outside the ticket is asked for before it is touched; the orchestrator asks no pipeline question before the intake; `infra` starts with the intake too; qa's mode scopes live in `team-qa.md` only.
 - code-reviewer reports a defect a user could trigger with its call path, so it blocks, instead of waiting for qa while its own PASS closes the story.
 
 ## 0.48.1 — 2026-12-25 (intake first, nothing written before your go, three hand-written files)
