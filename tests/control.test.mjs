@@ -371,6 +371,7 @@ test('the page: valid script, nothing loaded from elsewhere, only commands and i
   for (const a of uses(/\bcb\([^\n]*?,'[a-z]+','([a-z]+)',\{/g)) assert.ok(a === 'reject' || Object.hasOwn(ct.ACTIONS, a), `command ${a}`);
   const icons = new Set([...js.match(/const IC=\{([^]*?)\};/)[1].matchAll(/^([a-z]+):'/gm)].map((m) => m[1]));
   for (const i of uses(/\bic\('([a-z]+)'\)/g)) assert.ok(icons.has(i), `icon ${i}`);
+  assert.match(js, /if\(D\.design\)L\.push/, 'the designer\'s options wait for a pick');
 });
 
 test('trim: a long log keeps its last lines and all that is still open; a short one is left alone', () => {

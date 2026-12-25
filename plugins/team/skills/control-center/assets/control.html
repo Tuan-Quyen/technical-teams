@@ -222,6 +222,7 @@ function needs(){const L=[],n=b=>of(b).length;
  for(const s of D.stories)if(s.status!=='done'){const o='s:'+s.key;
   if(s.questions.length)L.push({k:'question',p:s.status==='todo'?3:0,o,h:s.questions[0].q||s.questions[0],s:copied[o]?t('Đã chép câu trả lời, dán vào ','Answer copied, paste it in ')+where(s):`${s.title}. ${t('Trả lời trong ','Answer in ')+where(s)}`,a:ub(t('Trả lời','Answer'),'ask','open:'+o)});
   else if(s.status==='blocked'&&!s.batch)L.push({k:'failed',p:1,o,h:t('Đang kẹt: ','Stuck: ')+s.title,s:s.next||'',a:''})}
+ if(D.design)L.push({k:'cmd',p:0,ui:'design',h:t('Chọn kiểu thiết kế','Pick a design'),s:t('Mở các lựa chọn ở tab mới, rồi trả lời trong Main Session','Open the options in a new tab, then answer in the Main Session'),a:ub(t('Mở các lựa chọn','Open the options'),'ask','design')});
  for(const b of D.batches){const s=stage(b),o='b:'+b.id;
   if(s==='stuck')L.push({k:'failed',p:1,o,h:`${b.name}: ${t('đang kẹt','stuck')}`,s:bnote(b),a:''});
   if(s==='failed')L.push({k:'failed',p:1,o,h:`${b.name}: ${of(b).filter(i=>i.state==='failed').length}/${n(b)} ${t('issue lỗi','issues failed')}`,s:bnote(b),a:bact(b)});
@@ -349,6 +350,7 @@ const UI={
  open(...a){if(!sel)back=same(document.activeElement);sel=a.join(':');$('#hits').hidden=true;panel()},
  close(){sel=null;panel();back?.()?.focus({preventScroll:true});back=null},
  theme(){theme=dark()?'light':'dark';paint();keep();draw()},
+ design(){window.open(D.design,'_blank','noopener')},
  slice(s){UI.go('work','ticket','list',s)},
  cell(p,s){const on=F.pr===p&&F.st===s;F.pr=on?'':p;F.st=on?'':s;draw()},
  clear(){clear();draw()},kind(k){kind=k;clear();sort=[k==='batch'?'st':'pr',1];turn(draw)},mode(m){mode=m;turn(draw)},only(k){only=k;turn(draw)},
