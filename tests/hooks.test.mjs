@@ -239,7 +239,11 @@ test('subagent-stop: files the builder changed that no ticket lists go to the ti
   };
   const edits = ['src/cart.js', 'src/tax.js', 'test/tax.test.js', 'README.md'].map((f) => use('Edit', { file_path: path.join(d, f) }));
   assert.deepEqual(stop([...edits, use('Read', { file_path: path.join(d, 'src/mine.js') }), use('Bash', { command: 'sed -i s/1/2/ src/shell.js' })]), ['src/shell.js', 'src/tax.js']);
-  assert.equal(stop([edits[0]]), undefined, 'the next hand-back in its files clears it');
+  assert.deepEqual(stop([edits[0]]), ['src/shell.js', 'src/tax.js'], 'the next builder did not touch them: still noted');
+  put('src/tax.js', '1');
+  assert.deepEqual(stop([edits[0]]), ['src/shell.js'], 'taken out: gone');
+  const s = readStory(d); s.tickets[0].files.push('src/shell.js'); putStory(d, s);
+  assert.equal(stop([edits[0]]), undefined, 'listed: gone');
   put('.team/ARCHITECTURE.md', '## Structure\n```\nsrc/\n└── cart/   the cart\n```\n');
   put('src/pay/a.js', '1');
   stop([use('Write', { file_path: path.join(d, 'src/pay/a.js') })]);
