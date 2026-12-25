@@ -360,3 +360,15 @@ test('a worktree whose .team/ is a link or git-ignored', () => {
   fs.rmSync(path.join(a, '.team'), { recursive: true, force: true }); fs.symlinkSync(team, path.join(a, '.team'), 'dir'); storyFile(path.join(b, '.team'), 'OWN');
   assert.deepEqual(ct.snapshot(team).stories.map((s) => [s.key, s.branch]), [['MAIN', null], ['OWN', 'copy']]);
 });
+
+test('the page: valid script, nothing loaded from elsewhere, only commands and icons that exist', async () => {
+  const html = fs.readFileSync(new URL('../plugins/team/skills/control-center/assets/control.html', import.meta.url), 'utf8');
+  const js = html.match(/<script>([^]*)<\/script>/)[1], css = html.match(/<style>([^]*?)<\/style>/)[1];
+  assert.doesNotThrow(() => new Function(js));
+  assert.doesNotMatch(html, /<(?:script|img|iframe|link)\b[^>]*(?:src|href)=/i); assert.doesNotMatch(css, /@import|url\(/);
+  assert.doesNotMatch(html, /\son(?:click|load|error|input|change)=/i, 'handlers are added in the script');
+  const uses = (re) => new Set([...js.matchAll(re)].map((m) => m[1]));
+  for (const a of uses(/\bcb\([^\n]*?,'[a-z]+','([a-z]+)',\{/g)) assert.ok(a === 'reject' || Object.hasOwn(ct.ACTIONS, a), `command ${a}`);
+  const icons = new Set([...js.match(/const IC=\{([^]*?)\};/)[1].matchAll(/^([a-z]+):'/gm)].map((m) => m[1]));
+  for (const i of uses(/\bic\('([a-z]+)'\)/g)) assert.ok(icons.has(i), `icon ${i}`);
+});

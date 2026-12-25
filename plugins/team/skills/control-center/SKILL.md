@@ -45,7 +45,7 @@ Test: no merge or start in git that the user did not ask for.
 
 - New issues, edits, documents, regrouping, answers to questions: the user says it here, you do it with the board's own tools.
 
-Test: the page has no field to type in but the search.
+Test: the page has no field to type in but the search and the filter.
 
 ## Method
 
@@ -77,7 +77,7 @@ You are at work on something else → finish the step you are in, then take the 
 - The page reads the board every 2 seconds: nothing to refresh.
 - A batch's session ended a turn with `BATCH <B> DONE` → Write that message unchanged to `.team/control/report.txt`, then `ct report <B> .team/control/report.txt [--branch <its real branch>]`: results and findings go on the board. No such line → leave it `running`.
 - `new finding <key>` → below the bar (run-kit `workspace.md` § Issues and the backlog) → say so in one line, ignored; else ask the user here: into the backlog or ignored; then `ct do '{"action":"seen","args":{"key":"<key>"}}'`.
-- A question for the user (a story's `questions`) is asked and answered here in the chat; the page only shows that it waits. Answered → take it out of the story, so the notice goes.
+- A story's `questions` are answered in the session that works on it: a batch's in the batch's session, any other here. The page names that session and copies a listed option; never ask a batch's question here too. Answered → that session takes it out of the story, so the notice goes.
 
 ## Done when
 

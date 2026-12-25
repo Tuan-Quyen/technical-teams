@@ -2,6 +2,24 @@
 
 Format: each release lists **Breaking**, **Deprecated**, **Removed**, **Migration** when they apply. Public names and paths are pinned in `tests/contract.json`.
 
+## 0.49.0 — 2026-12-25 (the hub is a control center you can read at a glance)
+
+The page listed batches and little else: a story in progress was a click away, a ticket could not be started from where it is listed, an enhancement offered "Run fix", and every question pointed to the Main Session, also when a batch's own session asked it.
+
+### Changed
+
+- **New page**, in the user's approved design (light, dark, phone; Vietnamese and English): Overview, Needs you, Work, Feature, Timeline, Documents, and one record at the right for any batch, story, issue, task or finding.
+- **Batches and tickets share one page**, each as a board or a list. A ticket, issue or task, starts on its own from its card.
+- **Charts of the real board**: tickets by state (press a slice for the list), issues passed by each report, progress per batch, when each batch ran, tickets by priority and state.
+
+### Added
+
+- Stories in progress are on the Overview with the current step, the tasks done and when they last changed.
+- An enhancement says **Build the feature**, not "Run fix".
+- A question names the session that waits for the answer; a listed option is copied with one click.
+- Before a merge or a run alone, the record says what it frees and which running work changes the same files.
+- The Timeline names what looks wrong: a batch that fails again and again, a question left waiting, two runs on one file.
+
 ## 0.48.3 — 2026-12-25 (the hub runs on your computer and follows every command)
 
 The control center was an artifact: it lived in the claude.ai organization of the account, stood still until a session published it again, and only `/technical-team:control` did that.
