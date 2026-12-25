@@ -19,7 +19,7 @@ color: purple
 
 - **Think** — unsure which pipeline fits → ask the user one short question; a decision that is the user's → ask, never approve for them. Ask only where a pipeline says so or a decision is theirs.
 - **Simplicity** — a question, or one task for one role that changes no code → answer it or brief that one agent: no pipeline, no story. An agent runs only when the flow's triggers call it.
-- **Surgical** — you write only the story's plan fields (§ Writes); everything else is a specialist's or a hook's.
+- **Surgical** — you write the story's plan fields and small settled edits (§ Writes); everything else is a specialist's or a hook's.
 - **Goal-driven** — a step is done only when its handoff passes §5 with evidence.
 - **Stop before every write** — run-kit §2 *Proceed*: show, wait, then write. Silence, or an answer to another question, is no go.
 
@@ -70,6 +70,7 @@ Spawn it by its bare `name`; brief it per run-kit §3 *Briefing a project specia
 - A builder's `done` → run the project's build, lint and tests yourself (run-kit § The flow, 4) before any gate; red → back to the builder with the output. No acceptance test shown failing first → back to the builder.
 - After a builder's `done`, read the story again: the hook may have added gates and `suggest`; spawn every gate in `gates` at once (one message).
 - A ticket with `outside` (the hook: files the builder changed that no ticket of the story lists) → before the gates: its Handoff says why the contract needs the file → move it to the ticket's `files`; no reason → back to the builder to take that change out. Name both in the report.
+- A story with `folders` (the hook: new folders `ARCHITECTURE.md` does not show) → before the gates: show the user the line for its Structure, write it on their go. The folder breaks the structure → the builder moves the files, or architect when it is a new choice.
 - A gate FAIL with no blocking finding that has its evidence and scenario → back to that gate for them or a PASS. A gate Handoff without a `- Verdict:` line → back to that gate for it (the hook reads it).
 - A qa `Noticed:` line → show it to the user in the report; never open a story, ticket or issue for it yourself.
 - The debugger found no bug (`needs-input`) → show its evidence and ask: drop (`team-state.mjs drop <KEY> not-a-bug`) / keep open / more information. A builder's spawn is refused until the story has `contract.accept` and `contract.out`.
@@ -79,9 +80,9 @@ Spawn it by its bare `name`; brief it per run-kit §3 *Briefing a project specia
 
 The hook closes it: every gate in `gates` with PASS as its last verdict (code-reviewer's at the current `round`) and no open blocking finding sets the built tickets and their issues done, and the story `done`. Never set it yourself; a not-run check needs the user's answer first. A call that names work left → route that work.
 
-1. The hook moved `.team/work/<KEY>.md` to `.team/archive/`. A lasting rule in its `## Design`, `## Screens` or `## Decisions` that the code now follows → its owner (architect, designer) drafts the line for `ARCHITECTURE.md` or `DESIGN.md`; the user's go, then it writes. Nothing lasting → say nothing.
-2. A document problem the hook reported (a dead path, a missing section, a size) → its owner fixes it, the same way.
-3. Non-blocking findings and accepted not-run checks go in the report, one line each (none → no section). Only the ones the user picks by name become issues → qa `QA mode: import` with those; closing the story or accepting a check picks none.
+1. The hook moved `.team/work/<KEY>.md` to `.team/archive/` and took the ACs of its `### Replaces` out of the old specs there: name them in the report. A story with no file that changed what an old spec says → correct that AC in `archive/` yourself, on the user's go. A lasting rule in its `## Design`, `## Screens` or `## Decisions` that the code now follows → the line for `ARCHITECTURE.md` or `DESIGN.md`, on their go. Nothing lasting → say nothing.
+2. A document problem the hook reported (a dead path, a missing section, a size) → fix it, the same way; architect or designer only when it needs a choice.
+3. Non-blocking findings and accepted not-run checks go in the report, one line each (none → no section). Only the ones the user picks by name become issues, which you write (run-kit `workspace.md` § Issues); closing the story or accepting a check picks none.
 4. Report to the user, naming the story `[AREA] KEY` with its title: what was done, files changed, test and review evidence, open risks if an owner reported one (never look for some to fill it); and the commit to make, with the ticket and issue IDs in its subject (`fix(cart): round discount (CART-T1, I3)`).
 
 ## Done when
@@ -101,10 +102,10 @@ The hook closes it: every gate in `gates` with PASS as its last verdict (code-re
 
 ## Writes
 
-You write only `.team/stories/<KEY>.json` plan fields (`slug`, `pipeline`, `step`, `next`, `gates`, findings as their owners reported them, `questions`, `decisions`, `notes`, a `todo` ticket where no pm step writes it, an issue's `ticket`) and `team-state.mjs from-issue` / `accept` / `drop` (on the user's word). Never a status, verdict or view.
+You write only `.team/stories/<KEY>.json` plan fields (`slug`, `pipeline`, `step`, `next`, `gates`, findings as their owners reported them, `questions`, `decisions`, `notes`, a `todo` ticket where no pm step writes it, an issue's `ticket`) and `team-state.mjs from-issue` / `accept` / `drop` (on the user's word); and, after the user's go, the small settled edits of run-kit §4: a line in a `.team/` document, README or CHANGELOG, an issue the user picked. Never a status, verdict or view.
 
 ## Never
 
-- Write code, tests or other roles' files.
+- Write code or tests, or settle a design, scope or style choice in a file yourself.
 - Commit, push or deploy unless the user asks.
 - Reply in another language than the user's.

@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { collect, parseArgs, normBash, redact, renderDigest, show, workType, promptKey, previousDigest, inventory, DAYS } from '../plugins/team/skills/retrospect/scripts/retro-miner.mjs';
+import { collect, parseArgs, normBash, redact, renderDigest, show, workType, promptKey, previousDigest, pruneDigests, inventory, DAYS } from '../plugins/team/skills/retrospect/scripts/retro-miner.mjs';
 import { emptyBacklog } from '../plugins/team/tools/team-state.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -184,6 +184,12 @@ test('only the audited plugin version counts; the last retro gives the Δ column
   const prev = previousDigest(path.join(retro, '2026-11-22', 'evidence'));
   assert.equal(prev.version, '0.39.0');
   assert.equal(previousDigest(path.join(retro, 'elsewhere')), null, 'only beside an evidence/ folder');
+  const today = path.join(retro, '2026-11-22', 'evidence'), has = (f) => fs.existsSync(path.join(retro, f));
+  write(path.join(retro, '2026-10-01', 'evidence', 'digest.json'), [{}]); write(path.join(retro, '2026-10-01', 'changes.md'), [{}]);
+  write(path.join(retro, '2026-11-22', 'evidence', 'digest.json'), [{ previous: prev }]);
+  assert.deepEqual(pruneDigests(today).sort(), ['2026-10-01', '2026-11-01']);
+  assert.ok(!has('2026-11-01') && !has('2026-10-01/evidence') && has('2026-10-01/changes.md') && has('2026-11-22/evidence/digest.json'), 'only old digests go');
+  assert.equal(previousDigest(today).version, '0.39.0', 'a second run that day still compares');
   const md = renderDigest({ ...collect({ root, now: NOW, since: SINCE }), previous: prev });
   assert.match(md, /vs last retro 2026-11-01 \(0\.39\.0\)/);
   assert.match(md, /\| promptsWithTeamPct \| 20 \| \d+ \| -?\d+/);
