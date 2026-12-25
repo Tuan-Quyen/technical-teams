@@ -310,6 +310,20 @@ test('the hub answers only its own page: key, host, origin and documents are che
   } finally { await hub.send('stop', {}); }
 });
 
+test('the hub links the designer\'s page of styles while it exists, at an address without the hub\'s key', async () => {
+  const { dir, team } = project([]), hub = await hubOf(dir);
+  try {
+    assert.equal((await hub.get()).design, null);
+    fs.mkdirSync(path.join(team, 'work')); fs.writeFileSync(path.join(team, 'work/design-options.html'), '<title>five</title>');
+    const at = await until(async () => (await hub.get()).design), url = new URL(at, hub.url), key = new URL(hub.url).pathname;
+    assert.notEqual(at, key); assert.ok((await cli(dir, 'open')).includes(`design: ${url}`));
+    const r = await fetch(url); assert.match(await r.text(), /five/);
+    assert.match(r.headers.get('content-security-policy'), /default-src 'none'/); assert.doesNotMatch(r.headers.get('content-security-policy'), /connect-src/);
+    assert.equal((await fetch(new URL('data', url))).status, 404, 'nothing else is there');
+    fs.rmSync(path.join(team, 'work/design-options.html')); assert.equal((await fetch(url)).status, 404);
+  } finally { await hub.send('stop', {}); }
+});
+
 test('a cloud session has no hub', async () => {
   const { dir } = project([]);
   assert.match(execFileSync('node', [CLI, 'open'], { cwd: dir, env: { ...env, CLAUDE_CODE_REMOTE: 'true' }, encoding: 'utf8' }), /hub: not here/);

@@ -15,7 +15,7 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 ## Inputs
 
 - Engine and version, migration tool, how migrations run in CI and deploy, real table sizes.
-- Building: the ticket (`Ticket: <KEY>-T<n>` in the brief, in `.team/stories/<KEY>.json`) and the story's `contract.accept`. As a gate (no ticket): the diff and known findings, one line each (`F1 …`).
+- Building: the ticket (`Ticket: <KEY>-T<n>` in the brief, in `.team/stories/<KEY>.json`) and the story's `contract.accept`. As a gate (no ticket): the diff and known findings, one line each (`F1 …`). As adviser for a design: its `### Data` draft; your answer goes back in the Handoff, architect writes it.
 
 ## Before you start
 
@@ -43,7 +43,6 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 
 ## Writes
 
-- the "Data and migrations" section of .team/system-design/<slug>.md — template `${CLAUDE_PLUGIN_ROOT}/templates/design/system-design.md`
 - migrations, seeds, schema files
 
 ## Never

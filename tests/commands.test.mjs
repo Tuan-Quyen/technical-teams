@@ -33,16 +33,15 @@ const COLORS = ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'c
 const WORKERS = ['architect', 'ba', 'code-reviewer', 'dba', 'debugger', 'designer', 'developer', 'devops', 'pm', 'qa', 'retrospector', 'security', 'writer'].map((a) => `team-${a}`);
 const AGENTS = [...WORKERS, 'team-orchestrator'].sort();
 const SKILLS = ['control-center', 'plan', 'retrospect', 'run-kit', 'specialist-rules', 'test-process', 'triage-board'];
-const TEMPLATE_DIRS = ['adr', 'core', 'design', 'requirements'];
+const TEMPLATE_DIRS = ['core'];
 const DOCS = [...walk('commands'), ...walk('agents'), ...walk('skills'), ...walk('templates')];
 const REPO_URL = 'https://github.com/Tuan-Quyen/technical-teams';
 
-// The .team/ layout documented in the README; `<slug>` and `NNNN-<…>` are placeholders.
+// The .team/ layout documented in the README; `<KEY>` is a placeholder.
 const LAYOUT = [
-  /^\.team\/?$/, /^\.team\/items\/$/, /^\.team\/stories\/(<KEY>\.json|\*\.json)?$/, /^\.team\/backlog\.json$/, /^\.team\/ISSUES\.md$/, /^\.team\/test-env\.md$/, /^\.team\/retrospect\/(<YYYY-MM-DD>\/((retrospect\.md|changes\.md|evidence\/?|drafts\/.*))?|\.gitignore)?$/, /^\.team\/TASKS\.md$/, /^\.team\/PRODUCT\.md$/, /^\.team\/ARCHITECTURE\.md$/,
-  /^\.team\/requirements\/(<slug>\.md)?$/, /^\.team\/system-design\/(<slug>\.md)?$/,
-  /^\.team\/frontend-design\/(DESIGN\.md|<slug>\.md)?$/, /^\.team\/adr\/(NNNN-<[a-z-]+>\.md)?$/,
-  /^\.team\/team\.json$/, /^\.team\/triage\/(board\.json|index\.html)?$/, /^\.team\/control\/(events\.jsonl|config\.json|server\.json|main\.json|inbox\/|report\.txt)?$/, /^\.team\/docs\/.*$/, /^\.team\/archive\/(<slug>\/|<sprint>\.jsonl|v1\/)?$/,
+  /^\.team\/?$/, /^\.team\/items\/$/, /^\.team\/stories\/(<KEY>\.json|\*\.json)?$/, /^\.team\/backlog\.json$/, /^\.team\/ISSUES\.md$/, /^\.team\/retrospect\/(<YYYY-MM-DD>\/((changes\.md|evidence\/?|drafts\/.*))?|\.gitignore)?$/, /^\.team\/TASKS\.md$/, /^\.team\/ARCHITECTURE\.md$/,
+  /^\.team\/DESIGN\.md$/, /^\.team\/work\/(<KEY>\.md|<KEY>M1\.md|design-options\.html)?$/,
+  /^\.team\/team\.json$/, /^\.team\/triage\/(board\.json|index\.html)?$/, /^\.team\/control\/(events\.jsonl|config\.json|server\.json|main\.json|inbox\/|report\.txt)?$/, /^\.team\/archive\/(<KEY>\.md|<sprint>\.jsonl|v1\/)?$/,
 ];
 
 test('command, agent and skill sets are exactly the documented ones', () => {

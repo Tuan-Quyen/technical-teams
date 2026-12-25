@@ -7,7 +7,7 @@ description: "The control center (hub): the project's page on the user's own com
 
 ## When to load
 
-`/technical-team:control`, the hub step of a pipeline (run-kit §2 *Outside changes*), the end of a `wait`, the end of a batch, or a question about a command in `.team/control/`. The script: `node ${CLAUDE_PLUGIN_ROOT}/skills/control-center/scripts/control.mjs <cmd>` (below: `ct <cmd>`), run in the project folder.
+`/technical-team:control`, the hub step of a pipeline (run-kit §2 *Task list and hub*), the end of a `wait`, the end of a batch, or a question about a command in `.team/control/`. The script: `node ${CLAUDE_PLUGIN_ROOT}/skills/control-center/scripts/control.mjs <cmd>` (below: `ct <cmd>`), run in the project folder.
 
 You are the Main Session: the user sees and decides on the page, you carry out what the server hands you.
 
@@ -51,7 +51,7 @@ Test: the page has no field to type in but the search.
 
 ### 1. Open the page and wait
 
-1. `ct open --lang <vi|en>` starts the server when none runs and prints `hub` (the address) and `chat`. `hub: not here` → this session is in the cloud: say so in one line, skip the rest of this Method.
+1. `ct open --lang <vi|en>` starts the server when none runs and prints `hub` (the address), `chat`, and `design` while the designer's page of styles waits for a pick. `hub: not here` → this session is in the cloud: say so in one line, skip the rest of this Method.
 2. Show the page beside the chat when a tool opens a local address in the app's browser pane; else give the user the address as a link. Once per session.
 3. `ct wait` **in the background** (Bash `run_in_background`, `timeout` 7200000). It costs nothing while it runs. It ends when the user clicks something for you, and that end wakes you, also in the middle of nothing else to do.
 
@@ -67,6 +67,7 @@ It prints one of these:
   - `resume` (a story, or one ticket of it) → that line, here in this session;
   - `triage` → that command, here;
   - `archive` → archive each named session with the app's session tool; none at hand → name them to the user.
+- A click is the word to start, not the go for what will be written: run-kit §2 *Proceed* still applies, asked here.
 - **Another wait took over**, or **no click**: do what it says, nothing else.
 
 You are at work on something else → finish the step you are in, then take the brief; two stories that change the same files never run at once: say which one waits.

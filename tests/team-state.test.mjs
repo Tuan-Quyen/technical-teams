@@ -369,12 +369,51 @@ test('deriveKey: readable, never taken, never a digit suffix', () => {
   assert.equal(ts.deriveKey('2fa-setup'), 'FA2');
 });
 
-test('spec rules ignore fenced code, catch revision headings and long lines', () => {
-  assert.deepEqual(ts.specProblems('# A\n\n## Decision log\n\n- 2026-11-21 · keep X · because Y\n'), []);
-  assert.equal(ts.specProblems('## Revised plan (r2)\n').length, 1);
-  assert.equal(ts.specProblems('### Round 3 changes\n').length, 1);
-  assert.equal(ts.specProblems('```\n## Round 3\n```\n').length, 0);
-  assert.match(ts.specProblems(`${'x'.repeat(301)}\n`)[0], /301 chars/);
+const template = (name) => fs.readFileSync(new URL(`../plugins/team/templates/core/${name}.md`, import.meta.url), 'utf8');
+
+test('documents: each template passes its own check', () => {
+  for (const [name, kind] of [['STORY', 'story'], ['ARCHITECTURE', 'architecture'], ['DESIGN', 'design']]) assert.deepEqual(ts.docProblems(kind, template(name)), [], name);
+});
+
+test('documents: missing, unknown, empty and misplaced sections, ACs, sizes', () => {
+  const doc = template('STORY');
+  const has = (text, re, kind = 'story') => assert.match(ts.docProblems(kind, text).join('\n'), re);
+  assert.deepEqual(ts.docProblems('story', doc.replace(/## Design[\s\S]*?(?=\n## Decisions)/, '## Design\nnone\n\n## Screens\nnone\n')), [], 'a part not needed is one line');
+  has(doc.replace('### Goals', '### Open questions'), /Spec: no "Goals"\nSpec: "Open questions" is not in the template/);
+  has(`${doc}\n## Round 3 changes\nx\n`, /"Round 3 changes" is not in the template/);
+  has(doc.replace(/## Spec[\s\S]*?(?=\n## Design)/, '## Spec\nnone\n'), /Spec: no "Purpose"/);
+  has(doc.replace(/(### Risks\n).*/, '$1'), /"Risks" is empty: write none/);
+  has(doc.replace(/## Decisions[\s\S]*/, '').replace('## Spec', '## Decisions\nnone\n\n## Spec'), /order is Spec · Design · Screens · Decisions/);
+  has(doc.replace(/- AC1:.*/, 'none'), /no acceptance criterion/);
+  has(doc.replace(/- AC1:.*/, '- AC1: a → b\n- AC1: c → d'), /AC1 twice/);
+  has(doc.replace(/- AC1:.*/, Array.from({ length: 13 }, (_, n) => `- AC${n + 1}: a → b`).join('\n')), /13 acceptance criteria \(max 12\)/);
+  has(`${doc}\n${'x'.repeat(301)}\n`, /301 characters/);
+  has(template('ARCHITECTURE') + '\n- a rule'.repeat(121), /lines \(max 120\)/, 'architecture');
+  assert.deepEqual(ts.docProblems('story', doc.replace('<screen> → <action>', '## Round 3')), [], 'a heading in a block is no section');
+});
+
+test('documents: a dead path is told, a route, a package, a placeholder and a block are not', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'docs-'));
+  fs.mkdirSync(path.join(d, 'src', 'cart'), { recursive: true });
+  fs.writeFileSync(path.join(d, 'src', 'cart', 'view.ts'), '');
+  const doc = template('ARCHITECTURE').replace('- <rule new code must follow>', '- `src/cart/view.ts`, `src/cart/view.ts:12`, `src/cart/`, `/users/42.json`, `@acme/ui`, `text/html`, `src/<name>/view.ts`\n- `src/gone/view.ts` and `lib/`');
+  assert.deepEqual(ts.docProblems('architecture', doc, d), ['no such file: src/gone/view.ts, lib/']);
+  fs.rmSync(d, { recursive: true });
+});
+
+test('documents: a done story\'s file goes to archive/ with the next render, never over another; an orphan is drift', () => {
+  const team = tmpTeam();
+  const put = (f) => { fs.mkdirSync(path.join(team, path.dirname(f)), { recursive: true }); fs.writeFileSync(path.join(team, f), template('STORY')); };
+  const there = (f) => fs.existsSync(path.join(team, f));
+  put('work/CART.md'); put('work/GONE.md'); put('archive/CART.md');
+  const save = (over) => { fs.mkdirSync(path.join(team, 'stories'), { recursive: true }); fs.writeFileSync(path.join(team, 'stories', 'CART.json'), JSON.stringify(story(over))); ts.renderTeam(team); };
+  save({});
+  assert.ok(there('work/CART.md'), 'open story: the file stays');
+  assert.deepEqual(ts.docsDrift(team).map((x) => [x.file, x.kind]), [['work/GONE.md', 'no-story']]);
+  assert.match(ts.driftTeam(team, { commits: [] }).map((x) => `${x.file} ${x.kind}`).join('\n'), /work\/GONE\.md document/);
+  save({ status: 'done', tickets: story().tickets.map((t) => ({ ...t, status: 'done' })) });
+  assert.ok(!there('work/CART.md') && there('archive/CART.md') && there('archive/CART-2.md'));
+  assert.ok(there('work/GONE.md'), 'a file with no story is the user\'s call');
 });
 
 test('migrate: a ≤0.43 workspace (items/, TASKS.md, ISSUES.md) becomes stories + backlog; dry run first; old files to archive/v1', () => {

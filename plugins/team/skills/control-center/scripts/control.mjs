@@ -126,17 +126,21 @@ export const readDoc = (team, path) => { const text = readFileSync(docFile(team,
 // ---- the board ----
 const board = (team, line) => ts.withLock(team, () => tb.exec(team, line));
 const batchOf = (team, id) => { const t = tb.loadTriage(team) || fail('no batches yet'); return { t, b: t.batches.find((x) => x.id === id) || fail(`${id}: no such batch`), v: tb.view(team, t).batches.find((x) => x.id === id) }; };
+// The .team/ of the project's other worktrees. A linked one is the main board itself.
+export function trees(team) {
+  const list = (git(root(team), ['worktree', 'list', '--porcelain']) || '').split('\n\n').slice(1), sub = git(root(team), ['rev-parse', '--show-prefix']) || '';
+  return list.map((w) => { const at = w.split('\n')[0].slice(9); return { at, there: join(at, sub, basename(resolve(team))), branch: (w.match(/^branch refs\/heads\/(.+)$/m) || [])[1] || basename(at) }; })
+    .filter((w) => existsSync(w.there) && realpathSync(w.there) !== realpathSync(team));
+}
 // The stories another worktree of this project added or changed since it left the main checkout. The rest there are
-// only its copies of the main board. A linked .team/ is the main board itself.
+// only its copies of the main board.
 function treeStories(team) {
-  const list = (git(root(team), ['worktree', 'list', '--porcelain']) || '').split('\n\n').slice(1), out = [];
-  const sub = git(root(team), ['rev-parse', '--show-prefix']) || '', head = git(root(team), ['rev-parse', 'HEAD']);
-  for (const w of list) {
-    const at = w.split('\n')[0].slice(9), there = join(at, sub, basename(resolve(team))), dirThere = join(there, 'stories');
-    if (!existsSync(dirThere) || realpathSync(there) === realpathSync(team)) continue;
+  const out = [], head = git(root(team), ['rev-parse', 'HEAD']);
+  for (const { at, there, branch } of trees(team)) {
+    const dirThere = join(there, 'stories');
+    if (!existsSync(dirThere)) continue;
     const from = head && git(at, ['merge-base', 'HEAD', head]);
     const names = [from && git(dirThere, ['diff', '--name-only', '--relative', from, '--', '.']), git(dirThere, ['ls-files', '--others', '--', '.'])].join('\n').split('\n');
-    const branch = (w.match(/^branch refs\/heads\/(.+)$/m) || [])[1] || basename(at);
     for (const { file, data: s } of ts.readBoard(there).stories) if (s && names.includes(basename(file))) out.push({ team: there, batch: null, branch, s });
   }
   return out;

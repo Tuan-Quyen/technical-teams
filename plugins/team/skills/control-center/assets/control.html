@@ -164,6 +164,7 @@ function inbox(){const main=t('trả lời trong Main Session','answer in the Ma
  const B=b=>{const s=stage(b),k={failed:['alert','k-bad'],stuck:['alert','k-bad'],question:['ask','k-ask'],review:['merge','k-ask']}[s];return row(op(b),ic(k[0],k[1]),esc(b.name),`${esc(b.id)} · ${esc(sub(b))}`,bacts(b)||arrow(t('Xem ','Open ')+b.id,op(b)))};
  const R=(a,i,h,m,l)=>row(a,ic(i,'k-ask'),h,m,arrow(l,a)),has=s=>D.batches.some(b=>stage(b)==='question'&&askOf(b)===s);
  return[...bs.filter(b=>['question','stuck','failed'].includes(stage(b))).map(B),
+ ...(D.design?[R(`data-url="${esc(D.design)}"`,'ask',t('Chọn kiểu thiết kế','Pick a design'),t('Năm lựa chọn, mở ở tab mới. ','Five options, in a new tab. ')+main,t('Mở trang lựa chọn','Open the options'))]:[]),
  ...D.commands.filter(c=>c.state==='awaiting').map(c=>R('data-view="log"','ask',esc(what(c)),t('Chờ bạn duyệt trong Main Session','Waits for your OK in the Main Session'),t('Xem nhật ký','Open the log'))),
  ...D.stories.filter(s=>s.status!=='done'&&s.questions.length&&!has(s)).map(s=>R(`data-open="s:${esc(s.key)}"`,'ask',esc(s.title),`${esc(s.key)} · ${t('Có câu hỏi, ','Has a question: ')+main}`,t('Xem câu hỏi','See the question'))),
  ...bs.filter(b=>stage(b)==='review').map(B),
@@ -271,6 +272,7 @@ document.addEventListener('click',async e=>{for(const i of['nav','pane'])if(e.ta
  else if(x.id==='fb')seek(!finding);
  else if(x.id==='theme'){theme=dark()?'light':'dark';document.documentElement.dataset.theme=theme;keep();draw()}
  else if(d.view||d.mode){if($('nav').open)$('nav').close();open=null;if(d.view)doc=null;view=d.view||view;mode=d.mode||mode;keep();draw();scrollTo(0,0)}
+ else if(d.url)window.open(d.url,'_blank','noopener');
  else if(d.do)act(d.do,JSON.parse(d.a));
  else if(d.fold){folds.set(d.fold,x.getAttribute('aria-expanded')!=='true');draw()}
  else if(d.open)show(d.open);

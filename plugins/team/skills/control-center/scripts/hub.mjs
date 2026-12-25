@@ -12,6 +12,7 @@ import { randomBytes, createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import * as ct from './control.mjs';
+import { OPTIONS_PAGE } from '../../../tools/team-state.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CLI = join(HERE, 'control.mjs'), PAGE = join(HERE, '..', 'assets', 'control.html');
@@ -22,6 +23,11 @@ const drop = (f) => { try { unlinkSync(f); return true; } catch { return false; 
 const put = (f, x) => { const tmp = `${f}.${process.pid}.tmp`; writeFileSync(tmp, JSON.stringify(x), { mode: 0o600 }); renameSync(tmp, f); };
 const at = (team, name) => join(ct.own(team), name);
 const build = () => createHash('sha256').update([CLI, fileURLToPath(import.meta.url), PAGE, join(HERE, '../../../tools/team-state.mjs'), join(HERE, '../../triage-board/scripts/triage-board.mjs')].map((f) => f + statSync(f).mtimeMs).join()).digest('hex').slice(0, 12);
+
+// ---- the designer's page of styles, while the user has not picked one ----
+// The newest one, of this checkout or a worktree. It has an address of its own that does not give away the hub's key.
+const design = (team) => [team, ...ct.trees(team).map((w) => w.there)].map((x) => join(x, 'work', OPTIONS_PAGE)).filter(existsSync).sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0] || null;
+const designKey = (token) => createHash('sha256').update(`design ${token}`).digest('hex').slice(0, 24);
 
 // ---- the inbox ----
 const box = (team) => { const d = at(team, 'inbox'); mkdirSync(d, { recursive: true }); return d; };
@@ -67,7 +73,7 @@ export async function serve(team, { idle = 2 * HOUR } = {}) {
   let last = Date.now(), seen = null, port = 0, running = 0;
   const data = () => {
     if (!seen || Date.now() - seen.when > 700) {
-      const s = { ...ct.snapshot(team), main: link(team), waiting: inbox(team).length }, body = JSON.stringify(s);
+      const s = { ...ct.snapshot(team), main: link(team), waiting: inbox(team).length, design: design(team) ? `/${designKey(token)}/` : null }, body = JSON.stringify(s);
       seen = { when: Date.now(), body, tag: `"${createHash('sha256').update(body).digest('hex').slice(0, 20)}"` };
     }
     return seen;
@@ -85,13 +91,15 @@ export async function serve(team, { idle = 2 * HOUR } = {}) {
     try {
       // Only this computer, by its own name (a foreign name that points here is refused), only with the token, and a click only from the page itself.
       const hosts = [`${LOCAL}:${port}`, `localhost:${port}`], url = new URL(q.url, `http://${LOCAL}`), [, key, what = ''] = url.pathname.split('/');
-      if (!hosts.includes(q.headers.host) || key !== token) return send(404, '{}');
+      if (!hosts.includes(q.headers.host)) return send(404, '{}');
+      if (q.method === 'GET' && key === designKey(token) && !what) { const f = design(team); return f ? send(200, readFileSync(f), 'text/html', { 'content-security-policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" }) : send(404, 'No styles to choose from: one was picked, or none is made yet.', 'text/plain'); }
+      if (key !== token) return send(404, '{}');
       last = Date.now();
       if (q.method === 'GET') {
         if (what === 'ping') return send(200, JSON.stringify({ pid: process.pid, build: made }));
         if (what === 'data') { const d = data(); return q.headers['if-none-match'] === d.tag ? send(304) : send(200, d.body, undefined, { etag: d.tag }); }
         if (what === 'doc') return send(200, JSON.stringify(ct.readDoc(team, url.searchParams.get('path'))));
-        if (!what) return url.pathname.endsWith('/') ? send(200, readFileSync(PAGE), 'text/html', { 'content-security-policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'" }) : send(302, '', undefined, { location: `/${token}/` });
+        if (!what) return url.pathname.endsWith('/') ? send(200, readFileSync(PAGE), 'text/html', { 'content-security-policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" }) : send(302, '', undefined, { location: `/${token}/` });
       }
       if (q.method === 'POST' && hosts.some((h) => q.headers.origin === `http://${h}`) && /^application\/json\b/.test(q.headers['content-type'] || '')) {
         let text = '';
@@ -115,7 +123,7 @@ const call = async (s, what, post) => {
 // The running server, or a new one: after an update of the plugin the old one is replaced (never in the middle of a merge).
 export async function open(team) {
   if (process.env.CLAUDE_CODE_REMOTE === 'true') return 'hub: not here. This session runs in the cloud, and the page lives on the user\'s own computer. Carry on without it, do not wait.';
-  const now = () => readJson(at(team, 'server.json')), say = () => `hub: http://localhost:${now().port}/${now().token}/\nchat: ${link(team)}${inbox(team).length ? `, ${inbox(team).length} click(s) not taken yet` : ''}`;
+  const now = () => readJson(at(team, 'server.json')), say = () => `hub: http://localhost:${now().port}/${now().token}/\nchat: ${link(team)}${inbox(team).length ? `, ${inbox(team).length} click(s) not taken yet` : ''}${design(team) ? `\ndesign: http://localhost:${now().port}/${designKey(now().token)}/` : ''}`;
   const free = ct.claim(team, 'server');
   try {
     const s = now(), up = s && await call(s, 'ping');

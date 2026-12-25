@@ -4,13 +4,13 @@
 
 Output: the story's `tickets[]` in `.team/stories/<KEY>.json` (run-kit `workspace.md` § Story). Every new ticket is `status: "todo"`; the hooks move it from there.
 
-## From plan steps to tickets
+## From the proposal to tickets
 
-- One ticket per implementation-plan step. A step too big for one ticket → split it and tell the architect which step; never merge two steps into one ticket.
+- One ticket per ticket architect proposed. One too big → split it and tell architect which; never merge two.
 - `title`: verb + object, ≤ 8 words, readable without the ID (`CART-T2 (add coupon field to checkout)`); detail in `desc` (≤ 25 words) only when the title is not enough.
 - `owner`: `developer` for app code and its unit tests, `dba` for migrations and data scripts, `devops` for CI/CD, Docker, manifests.
-- `files`: the step's paths, repo-relative; a directory owns everything under it.
-- `acs`: the requirement IDs (`CART-AC1`) the ticket proves; every AC of the story appears in at least one ticket.
+- `files`: its paths, repo-relative; a directory owns everything under it.
+- `acs`: the spec's ACs (`AC1`) the ticket proves; every AC of the story appears in at least one ticket.
 
 ## Slicing
 
