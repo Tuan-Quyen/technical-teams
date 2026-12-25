@@ -25,7 +25,7 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 
 ## Work
 
-1. **Tests first** — write the ticket's `contract.accept` tests (a fix: the regression test) before any code. → verify: run them and show them failing for the right reason (the output, not a compile error).
+1. **Tests first** — write the ticket's `contract.accept` tests (a fix: the regression test) before any code. → verify: run them and show them failing for the right reason (the output, not a compile error). The spec's `### Replaces` names old ACs: change or delete their tests with it. Any other old test that breaks is a bug of yours, never a test to change.
 2. Copy the neighbouring code: naming, errors, tests. New patterns need a reason. Handle the states this change can reach (empty, error, slow, concurrent, no permission), no others.
 3. Write the code, then its unit/component tests: happy path, negative path, boundaries, error handling. → verify: the acceptance tests now pass.
 4. A contract change (API, event, schema) updates both sides and their tests together.

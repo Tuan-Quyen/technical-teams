@@ -10,7 +10,7 @@ Three, no others: a new kind of file needs an answer to "which agent does what w
 
 | File | Holds | Who writes | Lives |
 |---|---|---|---|
-| `work/<KEY>.md` (`STORY.md`) | Spec · Design · Screens · Decisions of one story; a part it does not need = `none` | ba · architect · designer, each its part | until the story is done: the hook moves it to `archive/<KEY>.md`. A small story has none |
+| `work/<KEY>.md` (`STORY.md`) | Spec · Design · Screens · Decisions of one story; a part it does not need = `none` | ba · architect · designer, each its part; small settled edits: the orchestrating session (all three files, run-kit §4) | until the story is done: the hook moves it to `archive/<KEY>.md`. A small story has none |
 | `ARCHITECTURE.md` | tech stack, folder tree, design pattern, conventions, commands (with the test account's name and its env var, never a secret), decisions | architect | always; changes when one of these changes |
 | `DESIGN.md`, only with a UI | style, foundations, components, layout, motion, patterns, wording, accessibility, decisions | designer | always |
 
@@ -21,12 +21,13 @@ Three, no others: a new kind of file needs an answer to "which agent does what w
 | File | Kind | Who writes |
 |---|---|---|
 | `stories/<KEY>.json` — one story (epic): run state, `tickets[]`, its `issues[]` | source of truth | the orchestrating session (plan fields), pm (tickets, priority, sprint), qa (its issues); **statuses: the hooks** |
-| `backlog.json` — `nextIssue`, `sprint`, issues with no story (escaped bugs, risks `type: risk`) | source of truth | qa (issues, triage statuses), pm (risks, priority, sprint); **statuses: the hooks** |
+| `backlog.json` — `nextIssue`, `sprint`, issues with no story (escaped bugs, risks `type: risk`) | source of truth | qa (issues it assesses, triage statuses), pm (risks, priority, sprint), the orchestrating session (an issue the user picked); **statuses: the hooks** |
 | `TASKS.md`, `ISSUES.md` | views, generated on every board write | nobody: a write is refused |
 | `archive/<sprint>.jsonl` — one line per ticket / issue closed in that sprint | written by `close-sprint` | agents never read it, unless tracing a bug |
 | `triage/` — `board.json` (batches and their run state), `index.html` (the page); git-ignored, local | written by `triage-board.mjs` | nobody by hand |
 | `control/` — `events.jsonl` (every command of the control center, batch results and findings), `config.json`, `index.html` (the project's page); git-ignored, local | written by `control.mjs` | nobody by hand |
-| `archive/<KEY>.md` — the file of a done story | moved by the hook | nobody by hand |
+| `archive/<KEY>.md` — the spec of a done story: **what the product does now**. A later spec's `### Replaces` takes its ACs out, the last one deletes the file | moved and trimmed by the hook | the orchestrating session, only to correct an AC a story without a file changed |
+| `archive/dropped/<KEY>.md` — the file of a story dropped with nothing built; it replaces nothing | moved by the hook | nobody |
 | `team.json` — the project's gates: `{"gates": {"always": ["qa"], "never": ["dba"], "paths": {"security": ["src/legacy/**"]}}}` (code-reviewer always runs) | config, checked on write | the user (or on their word) |
 
 Write the board with Write or Edit only. A shell write (`>`, heredoc, `sed -i`, python, `node -e`) to `stories/`, `backlog.json` or a view is refused: it would skip the checks. The CLI is the way round: `node ${CLAUDE_PLUGIN_ROOT}/tools/team-state.mjs <cmd> .team`.
@@ -37,7 +38,7 @@ Write the board with Write or Edit only. A shell write (`>`, heredoc, `sed -i`, 
 |---|---|---|
 | spawn of developer / dba / devops with `Ticket: <KEY>-T<n>` in the brief | ticket → `doing`, its issues → `in-progress` | PreToolUse Agent |
 | builder Handoff `Status: blocked` | `doing` → `blocked` | SubagentStop |
-| builder Handoff `Status: done` | ticket built (stays `doing`); after a FAIL at this `round`: `round` + 1, once per batch; the diff's gates join `gates` (minus `skip`), devops / writer / designer go to `suggest`; files this builder changed that no ticket of the story lists → the ticket's `outside` (tests and docs left out) | SubagentStop |
+| builder Handoff `Status: done` | ticket built (stays `doing`); after a FAIL at this `round`: `round` + 1, once per batch; the diff's gates join `gates` (minus `skip`), devops / writer / designer go to `suggest`; files this builder changed that no ticket of the story lists → the ticket's `outside` (tests and docs left out); new folders the tree in `ARCHITECTURE.md` does not show → the story's `folders` | SubagentStop |
 | gate Handoff `- Verdict: FAIL` (brief has `Story: <KEY>`) | the story's verdict; built tickets owning an open blocking finding → rebuild; a `done` one → `doing` | SubagentStop |
 | every gate in `gates` with `PASS` as its last verdict (code-reviewer's at the story's `round`), no open blocking finding | built tickets → `done`, their issues → `fixed`; all done → story compacted | SubagentStop |
 

@@ -228,6 +228,10 @@ test('subagent-stop: files the builder changed that no ticket lists go to the ti
   const edits = ['src/cart.js', 'src/tax.js', 'test/tax.test.js', 'README.md'].map((f) => use('Edit', { file_path: path.join(d, f) }));
   assert.deepEqual(stop([...edits, use('Read', { file_path: path.join(d, 'src/mine.js') }), use('Bash', { command: 'cat src/mine.js' }), use('Bash', { command: 'sed -i s/1/2/ src/shell.js' })]), ['src/shell.js', 'src/tax.js']);
   assert.equal(stop([edits[0]]), undefined, 'the next hand-back in its files clears it');
+  put('.team/ARCHITECTURE.md', '## Structure\n```\nsrc/\n└── cart/   the cart\n```\n');
+  put('src/pay/a.js', '1');
+  stop([use('Write', { file_path: path.join(d, 'src/pay/a.js') })]);
+  assert.deepEqual(readStory(d).folders, ['src/pay/'], 'a new folder the tree does not show');
 });
 
 test('subagent-stop: the stop after a block (stop_hook_active) still records the verdict', () => {

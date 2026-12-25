@@ -10,10 +10,10 @@
 //                  status (statuses are the hooks': tools/team-state.mjs checkWrite)
 //   pre-write      also: a specialist's write in the project is refused until a message to it has a `Proceed:` line (the board and retrospect/ excepted)
 //   pre-shell      also (any session): a shell write to the board is refused (the plugin's team-state.mjs CLI is allowed)
-//   pre-agent      PreToolUse Agent|Task (any session): a builder spawned with `Ticket: <KEY>-T<n>` → that ticket doing (denied without a `Proceed: <the user's words>` line, or while its story has no contract.accept or contract.out)
+//   pre-agent      PreToolUse Agent|Task (any session): a builder spawned with `Ticket: <KEY>-T<n>` → that ticket doing (denied without a `Proceed: <the user's words>` line, while its story has no contract.accept or contract.out, or while a part of its file is marked `recheck`)
 //   subagent-stop  also: a Handoff with the brief's Ticket/Story → blocked, built, a gate's Verdict (PASS/FAIL) → done / doing;
 //                  a builder's done → its diff adds gates to the story (team-state.mjs triggersFrom); files it changed that no ticket of the story lists go to
-//                  the ticket's `outside` (noteOutside)
+//                  the ticket's `outside` (noteOutside), new folders ARCHITECTURE.md does not show to the story's `folders` (noteFolders)
 //   post-write     PostToolUse Write|Edit|MultiEdit (any session): a board write → the story closes if that write cleared its last blocker after every gate passed (settle), TASKS.md and ISSUES.md regenerated, plan
 //                  rules and drift told to the writer (never a block); a document (work/<KEY>.md, ARCHITECTURE.md, DESIGN.md) → its problems told;
 //                  DESIGN.md written → the page of options goes to archive/
@@ -295,9 +295,10 @@ async function handoffEvent() {
         const d = ts.changedFiles(String(input.cwd || ''));
         lines.push(...ts.applyTriggers(team, story || ts.storyKeyOf(ticket), d.files, d.added));
         if (ticket) lines.push(...ts.noteOutside(team, ticket, d.files, touchedBy()));
+        lines.push(...ts.noteFolders(team, story || ts.storyKeyOf(ticket), d.added, touchedBy()));
       }
       lines.push(...ts.onHandoff(team, { agent: type, ticket, story, status, verdict }));
-      ts.renderTeam(team);
+      lines.push(...ts.renderTeam(team));
     }, LOCK);
     if (lines.length) process.stderr.write(`technical-team board: ${lines.join(' · ')}\n`);
   } catch { /* never block */ }
@@ -331,7 +332,7 @@ if (mode === 'post-write') {
     try {
       const ts = await board();
       if (bm[2].startsWith('stories/')) lines.push(...ts.settle(bm[1], bm[2].slice(8, -5)));
-      ts.renderTeam(bm[1]);
+      lines.push(...ts.renderTeam(bm[1]));
       if (bm[2].startsWith('stories/')) {
         const s = JSON.parse(readFileSync(filePath, 'utf8'));
         lines.push(...ts.planProblems(s).map((p) => `${p.ticket} ${p.rule}: ${p.detail}`));

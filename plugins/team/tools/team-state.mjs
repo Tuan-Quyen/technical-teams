@@ -131,6 +131,7 @@ export function validateStory(s, file = '') {
     req(c?.out == null || (Array.isArray(c.out) && c.out.every((a) => str(a) && words(a) <= 15)), 'contract.out: what is out of scope (≤15 words each)');
   }
   req(s.verdicts == null || (typeof s.verdicts === 'object' && !Array.isArray(s.verdicts)), 'verdicts: {gate: {v, round}}');
+  req(s.folders == null || (Array.isArray(s.folders) && s.folders.every(str)), 'folders: a list of paths');
   for (const k of ['questions', 'decisions', 'notes', 'findings', 'tickets', 'issues']) req(s[k] == null || Array.isArray(s[k]), `${k}: an array`);
   req(arr(s.notes).length <= LIMITS.notes, `notes: ≤${LIMITS.notes}`);
   const fids = new Set();
@@ -355,6 +356,39 @@ export function noteOutside(team, ticket, files, touched = () => true) {
   return out.length ? [`${ticket} changed outside its files: ${out.join(', ')}`] : [];
 }
 
+// The folders ARCHITECTURE.md's Structure draws, as paths from the project root ([] = no file or no tree).
+export function treeFolders(text, root = null) {
+  const sec = String(text).replace(/\r\n/g, '\n').match(/^## Structure\s*\n([\s\S]*?)(?=^## |$(?![\s\S]))/m)?.[1] || '';
+  const rows = (sec.match(/```[^\n]*\n([\s\S]*?)```/)?.[1] || '').split('\n')
+    .map((l) => l.match(/^([\s│├└─|+`-]*)([^\s│├└─#]+)\/(?=\s|$)/)).filter(Boolean).map(([, pad, name]) => ({ at: Math.round(pad.length / 4), name: name.replace(/^\.\//, '') }));
+  // One first line above the rest is the project itself, unless it is a folder in it.
+  const top = rows.filter((r) => r.at === 0), up = top.length === 1 && rows.length > 1 && rows[0].at === 0 && !(root && existsSync(join(root, top[0].name))) ? 1 : 0;
+  const path = [], out = [];
+  for (const r of rows.slice(up)) { path.length = Math.max(0, Math.min(path.length, r.at - up)); path.push(r.name); out.push(path.join('/')); }
+  return out;
+}
+// Folders this builder added that the tree does not show, where it shows their neighbours → the story's `folders`: one line for ARCHITECTURE.md.
+export function noteFolders(team, key, added, touched = () => true) {
+  const s = loadStory(team, key), doc = join(team, 'ARCHITECTURE.md'), root = dirname(resolve(team));
+  if (!s || !existsSync(doc)) return [];
+  const tree = treeFolders(readFileSync(doc, 'utf8'), root).map((x) => x.split('/'));
+  const any = (x) => /[<*…]/.test(x), fits = (t, p) => p.every((x, n) => any(t[n]) || t[n] === x);
+  const known = (dir) => { try { return !!execFileSync('git', ['ls-tree', '-d', 'HEAD', '--', dir], { cwd: root, encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return true; } };
+  const out = new Set();
+  for (const f of added || []) {
+    if (IGNORED.test(f) || !touched(f)) continue;
+    const dirs = String(f).split('/').slice(0, -1);
+    const n = dirs.findIndex((_, i) => !tree.some((t) => t.length > i && fits(t, dirs.slice(0, i + 1))));
+    if (n < 0 || dirs[n].startsWith('.')) continue;
+    if (tree.some((t) => t.length > n && fits(t, dirs.slice(0, n)))) out.add(dirs.slice(0, n + 1).join('/'));
+  }
+  const found = [...out].filter((x) => !known(x)).map((x) => `${x}/`).slice(0, 10);
+  if (JSON.stringify(found) === JSON.stringify(arr(s.folders))) return [];
+  if (found.length) s.folders = found; else delete s.folders;
+  writeStory(team, s);
+  return found.length ? [`${key} new folders not in ARCHITECTURE.md: ${found.join(', ')}`] : [];
+}
+
 // ---- files ----
 export const storyPath = (team, key) => join(team, 'stories', `${key}.json`);
 export const backlogPath = (team) => join(team, 'backlog.json');
@@ -480,9 +514,10 @@ export function renderIssues(board) {
 
 export function renderTeam(team) {
   const board = readBoard(team);
-  archiveDone(team, board);
+  const lines = archiveDone(team, board);
   writeFileSync(join(team, 'TASKS.md'), renderTasks(board));
   writeFileSync(join(team, 'ISSUES.md'), renderIssues(board));
+  return lines;
 }
 
 // ---- events (the hooks call these; each returns the lines to tell the session) ----
@@ -499,7 +534,7 @@ function compactStory(s, now) {
   if (storyStatus(s) !== 'done') return;
   const left = unfixed(s);
   if (left.length) s.findings = left; else delete s.findings;
-  for (const k of ['round', 'step', 'next', 'questions', 'verdicts', 'notes', 'desc']) delete s[k];
+  for (const k of ['round', 'step', 'next', 'questions', 'verdicts', 'notes', 'desc', 'folders']) delete s[k];
   s.closed = today(now);
 }
 
@@ -545,6 +580,8 @@ export function spawnBlock(team, ticket) {
   if (storyStatus(s) === 'done') return null;
   if (!arr(s.contract?.accept).length) return `.team/stories/${key}.json has no contract.accept: write the contract (scope; accept = the behaviour the user sees, checked by a test; out) before a builder's spawn`;
   if (!arr(s.contract?.out).length) return `.team/stories/${key}.json has no contract.out: name at least one thing near the request that will not be done before a builder's spawn`;
+  const doc = join(team, 'work', `${key}.md`), again = existsSync(doc) && readFileSync(doc, 'utf8').match(/^Approved:.*\brecheck\b.*$/m);
+  if (again) return `.team/work/${key}.md says "${again[0]}": the spec changed after that part was approved. Settle it with the user (fix the part, or keep it), put its date back, then spawn the builder`;
   return null;
 }
 
@@ -650,7 +687,7 @@ export function onHandoff(team, { agent, ticket, story, status, verdict }, now =
 export function acceptGate(team, key, gate, now = Date.now()) {
   return withLock(team, () => {
     const out = onHandoff(team, { agent: `technical-team:team-${gate}`, story: key, status: 'done', verdict: 'PASS' }, now);
-    if (out.length) renderTeam(team);
+    if (out.length) out.push(...renderTeam(team));
     return out;
   });
 }
@@ -757,7 +794,6 @@ function endSprint(team, { remove = false, now = Date.now() } = {}) {
   for (const x of board.stories) {
     const s = x.data;
     if (!s || storyStatus(s) !== 'done') continue;
-    if (remove && existsSync(join(team, 'archive', `${s.key}.md`))) unlinkSync(join(team, 'archive', `${s.key}.md`));
     for (const t of arr(s.tickets)) lines.push({ id: t.id, story: s.key, title: t.title, status: t.status, priority: t.priority, closed: t.closed });
     for (const i of arr(s.issues)) lines.push({ id: i.id, story: s.key, title: i.title, type: i.type, priority: i.priority, status: i.status, closed: i.closed });
     for (const f of arr(s.findings)) lines.push({ id: `${s.key}#${f.id}`, story: s.key, title: f.title, type: 'finding', severity: f.severity, status: f.status, file: f.file });
@@ -777,7 +813,7 @@ function endSprint(team, { remove = false, now = Date.now() } = {}) {
 
 // ---- the hand-written documents: work/<KEY>.md, ARCHITECTURE.md, DESIGN.md (templates/core/) ----
 const PARTS = {
-  story: { Spec: ['Purpose', 'Goals', 'Acceptance criteria', 'Out of scope', 'Risks', 'Assumptions'], Design: ['Approach', 'Contracts', 'Data'], Screens: ['Flow', 'Layout', 'States'], Decisions: [] },
+  story: { Spec: ['Purpose', 'Goals', 'Acceptance criteria', 'Out of scope', 'Replaces', 'Risks', 'Assumptions'], Design: ['Approach', 'Contracts', 'Data'], Screens: ['Flow', 'Layout', 'States'], Decisions: [] },
   architecture: { 'Tech stack': [], Structure: [], 'Design pattern': [], Conventions: [], Commands: [], Decisions: [] },
   design: { Style: [], Foundations: [], Components: [], Layout: [], Motion: [], Patterns: [], Wording: [], Accessibility: [], Decisions: [] },
 };
@@ -834,10 +870,60 @@ export function docProblems(kind, text, root = null) {
     if (acs.length > MAX_ACS) p.push(`${acs.length} acceptance criteria (max ${MAX_ACS}): split the story`);
     for (const x of new Set(acs.filter((y, n) => acs.indexOf(y) !== n))) p.push(`${x} twice`);
   }
+  if (kind === 'story') {
+    const r = replacesOf(text);
+    for (const l of r.bad) p.push(`Replaces: "${l}" is not \`- <KEY> AC2, AC3: <why>\` or \`- <KEY> all: <why>\``);
+    if (root) for (const x of r.list) {
+      const old = join(root, '.team', 'archive', `${x.key}.md`);
+      if (!existsSync(old)) { p.push(`Replaces: no .team/archive/${x.key}.md${existsSync(join(root, '.team', 'work', `${x.key}.md`)) ? ' (its story is open: change that spec instead)' : ''}`); continue; }
+      const has = acLines(readFileSync(old, 'utf8')), gone = arr(x.acs).filter((a) => !has.some((h) => h.id === a));
+      if (gone.length) p.push(`Replaces: ${x.key} has no ${gone.join(', ')}`);
+    }
+  }
   const size = lines.length - (lines.at(-1) === '' ? 1 : 0);
   if (size > DOC_LINES[kind]) p.push(`${size} lines (max ${DOC_LINES[kind]}): keep what new code must follow`);
   if (dead.size) p.push(`no such file: ${[...dead].join(', ')}`);
   return p;
+}
+// The ACs of a spec, each with the lines it takes (a wrapped AC goes on in indented lines).
+function acLines(text) {
+  const out = [];
+  let on = false, cur = null;
+  String(text).split('\n').forEach((l, n) => {
+    if (/^#{2,3} /.test(l)) { on = /^### +Acceptance criteria\s*$/.test(l); cur = null; return; }
+    const m = on && l.match(/^\s*[-*] +(AC\d+)\b/);
+    if (m) out.push(cur = { id: m[1], from: n, to: n });
+    else if (cur && /^\s+\S/.test(l)) cur.to = n; else cur = null;
+  });
+  return out;
+}
+// `### Replaces` of a spec: what it takes over from the specs in archive/. Only the exact forms count, for the hook deletes by them.
+export function replacesOf(text) {
+  const list = [], bad = [];
+  let on = false;
+  for (const l of String(text).replace(/\r\n/g, '\n').split('\n')) {
+    if (/^#{2,3} /.test(l)) { on = /^### +Replaces\s*$/.test(l); continue; }
+    const item = on && l.match(/^\s*[-*] +(.+?)\s*$/)?.[1];
+    if (!item || /^(none\b|<)/i.test(item)) continue;
+    const m = item.match(/^([A-Z][A-Z0-9]{1,5}(?:-\d+)?) (all|AC\d+(?:, ?AC\d+)*)(?::.*)?$/);
+    if (m) list.push({ key: m[1], acs: m[2] === 'all' ? null : m[2].split(/, ?/) }); else bad.push(item);
+  }
+  return { list, bad };
+}
+// A finished story takes the ACs it replaced out of the old spec; a spec with no AC left is deleted: archive/ holds what the product does now.
+function applyReplaces(team, file) {
+  const out = [];
+  for (const { key, acs } of replacesOf(readFileSync(file, 'utf8')).list) {
+    const old = join(team, 'archive', `${key}.md`);
+    if (!existsSync(old)) continue;
+    const lines = readFileSync(old, 'utf8').replace(/\r\n/g, '\n').split('\n'), has = acLines(lines.join('\n'));
+    const go = has.filter((x) => !acs || acs.includes(x.id));
+    if (!acs || (go.length && go.length === has.length)) { unlinkSync(old); out.push(`archive/${key}.md deleted (replaced)`); continue; }
+    if (!go.length) continue;
+    writeFileSync(old, lines.filter((_, n) => !go.some((x) => n >= x.from && n <= x.to)).join('\n'));
+    out.push(`archive/${key}.md: ${go.map((x) => x.id).join(', ')} removed (replaced)`);
+  }
+  return out;
 }
 // Every hand-written document of the project, as drift lines; plus a story's file with no story.
 export function docsDrift(team, board = readBoard(team)) {
@@ -851,17 +937,29 @@ export function docsDrift(team, board = readBoard(team)) {
   return out;
 }
 // Into .team/archive/, never over a file already there.
-function toArchive(team, file) {
+function toArchive(team, file, sub = '') {
   const from = join(team, 'work', file), [, stem, ext] = file.match(/^(.*)(\.[^.]+)$/);
   if (!existsSync(from)) return null;
-  mkdirSync(join(team, 'archive'), { recursive: true });
+  const dir = join(team, 'archive', sub);
+  mkdirSync(dir, { recursive: true });
   let to = file;
-  for (let n = 2; existsSync(join(team, 'archive', to)); n++) to = `${stem}-${n}${ext}`;
-  renameSync(from, join(team, 'archive', to));
+  for (let n = 2; existsSync(join(dir, to)); n++) to = `${stem}-${n}${ext}`;
+  renameSync(from, join(dir, to));
   return to;
 }
-// A done story's file leaves work/; every render does it, so no agent has to remember.
-export const archiveDone = (team, board = readBoard(team)) => board.stories.filter((x) => x.data && storyStatus(x.data) === 'done').map((x) => toArchive(team, `${basename(x.file, '.json')}.md`)).filter(Boolean);
+// A done story's file leaves work/; every render does it, so no agent has to remember. Built → archive/, after it took over what it replaces;
+// dropped with nothing built → archive/dropped/, and the old specs stay.
+export function archiveDone(team, board = readBoard(team)) {
+  const out = [];
+  for (const x of board.stories) {
+    const f = `${basename(x.file, '.json')}.md`;
+    if (!x.data || storyStatus(x.data) !== 'done' || !existsSync(join(team, 'work', f))) continue;
+    const built = arr(x.data.tickets).some((t) => t.status === 'done');
+    if (built) out.push(...applyReplaces(team, join(team, 'work', f)));
+    toArchive(team, f, built ? '' : 'dropped');
+  }
+  return out;
+}
 export const archiveOptions = (team) => toArchive(team, OPTIONS_PAGE);
 
 // ---- migrate a ≤0.43 workspace (items/*.json, TASKS.md, ISSUES.md, STATE.md) to stories/ + backlog.json ----
