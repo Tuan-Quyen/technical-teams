@@ -29,7 +29,7 @@ test('hooks.json wires both guards through node and CLAUDE_PLUGIN_ROOT', () => {
 });
 
 test('pre-shell denies git commit/push for specialists only', () => {
-  for (const command of ['git commit -m x', 'git add -A && git commit -am x', 'git push origin main', 'git -C repo push', 'git -c user.name="A B" commit -m x', 'git --no-pager -C "my repo" push']) {
+  for (const command of ['git commit -m x', 'git add -A && git commit -am x', 'git push origin main', 'git -C repo push', 'git -c user.name="A B" commit -m x', 'git --no-pager -C "my repo" push', 'git -C $(git rev-parse --show-toplevel) commit -am x', 'git -C /tmp/my\\ repo push']) {
     assert.equal(run('pre-shell', { agent_type: dev, tool_input: { command } })?.hookSpecificOutput?.permissionDecision, 'deny', command);
   }
   for (const command of ['git status', 'git diff HEAD', 'git log --oneline', 'git log --grep commit', 'git show HEAD -- src/push.js', 'npm test']) {

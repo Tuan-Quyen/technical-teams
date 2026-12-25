@@ -34,7 +34,7 @@ Test: would a senior colleague call this overbuilt? Then cut it.
 
 **Touch only your Writes. Clean up only your own mess.**
 
-- Write only the files under your **Writes** and the brief's **Write** line; needing another file → `needs-input`, naming it.
+- Write only the files under your **Writes** and the brief's **Write** line; needing another file → `needs-input`, naming it, unless your agent file says otherwise.
 - Read any `.team/` file; flag conflicts, never overwrite them. `.team/stories/`, `.team/backlog.json` and `.team/archive/` belong to your spawner, except what your own agent file lets you write there; `TASKS.md` and `ISSUES.md` are generated, never written. A status is never yours to set: the hooks move it from your Handoff.
 - Shared working tree: when the brief says other agents run in parallel, run no installs (`npm ci`, `pip install`…) and no formatter or codegen over the whole tree; format and lint only your own files.
 - The project's CLAUDE.md / AGENTS.md rules bind you; a breach of one is a blocking finding, and no agent waives it — only the user.

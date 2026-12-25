@@ -34,7 +34,7 @@ process.on('unhandledRejection', () => process.exit(0));
 if (mode === 'pre-shell' && isSpecialist) {
   const cmd = String(input.tool_input?.command || '');
   // The subcommand itself, after git's own options; `git log --grep commit` or a path with "push" in it is a read.
-  if (/\bgit(?:\s+(?:(?:-[cC]|--git-dir|--work-tree|--namespace)\s+|-(?!(?:[cC]|-git-dir|-work-tree|-namespace)\s))(?:"[^"\n]*"|'[^'\n]*'|[^\s"'])+)*\s+(?:commit|push)\b/.test(cmd)) {
+  if (/\bgit(?:\s+(?:(?:-[cC]|--git-dir|--work-tree|--namespace)\s+|-(?!(?:[cC]|-git-dir|-work-tree|-namespace)\s))(?:"[^"\n]*"|'[^'\n]*'|\\.|\$\([^)\n]*\)|\$(?!\()|[^\s"'$\\])+)*\s+(?:commit|push)\b/.test(cmd)) {
     out({
       hookSpecificOutput: {
         hookEventName: 'PreToolUse',
