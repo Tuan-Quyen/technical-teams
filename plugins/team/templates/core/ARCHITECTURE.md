@@ -1,29 +1,37 @@
 # Architecture
 
-> Owner: **team-architect**. The system as it is now; decisions and reasons live in `.team/adr/`, linked by number, never copied.
-> **Budget:** ≤ 200 lines. Change → rewrite the section; cite `file:symbol`, never copy constants.
+Updated: <YYYY-MM-DD> · Owner: architect
 
-## Purpose and context
-<what the system does, for whom, what it talks to>
+## Tech stack
+- <App | Server | Database | Hosting>: <technology and version> — <what it is for>
 
-## Building blocks
-| Component | Responsibility | Tech | Code location |
-|---|---|---|---|
-| <component> | <responsibility> | <tech> | <path> |
+## Structure
+```
+<repo>/
+├── <folder>/        <what lives here>
+│   └── <feature>/   <what lives here>
+└── <folder>/        <what lives here>
+```
 
-## Key flows
-- <flow: request path, async job, auth>
+## Design pattern
+Architecture: <MVC, MVP, MVVM, BLoC, Clean Architecture, Layered…>
 
-## Data
-<main stores, schema location, migration tool>
+<why this one fits, 1–2 sentences>
 
-## Operations
-<build, run, deploy, rollback: the commands and the files that define them; config names only>
+```
+<layer> → <layer> → <layer>
+```
+
+- <layer>: <may do>, not <may not do> · example: `<path/to/file>`
 
 ## Conventions
-- <rule every change must respect>
+- <rule new code must follow>
 
-## Decision index
-| ADR | Title | Status |
-|---|---|---|
-| 0001 | <title> | accepted |
+## Commands
+```bash
+<command>   # install, run, build, lint, test, deploy, rollback
+# test account: <name>, password in $<ENV_VAR>
+```
+
+## Decisions
+- <YYYY-MM-DD>: <choice>, not <alternative>: <why>

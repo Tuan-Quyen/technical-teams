@@ -191,14 +191,13 @@ test('only the audited plugin version counts; the last retro gives the Δ column
 
 test('the report groups proposals by Agents, Skills, Commands, each in the four-heading frame', () => {
   const read = (p) => fs.readFileSync(path.join(REPO, 'plugins/team', p), 'utf8').replace(/\r\n/g, '\n');
-  const tpl = read('templates/core/RETROSPECT.md');
+  const tpl = read('skills/retrospect/references/report.md');
   const h2 = [...tpl.matchAll(/^## (.+)$/gm)].map((m) => m[1]);
   assert.deepEqual(h2, ['Verdict', 'Agents', 'Skills', 'Commands', 'Since the last retro', 'Not acted on', 'Evidence']);
   const frame = ['Why <new | update | delete>?', 'Improves which part?', 'Workflow', 'Committed improvement'];
   assert.deepEqual([...tpl.matchAll(/^#### (.+)$/gm)].map((m) => m[1]), frame, 'a proposal has the four headings in order');
   assert.match(tpl, /^### A1 · <new \| update \| delete> `agents\/<name>\.md` · signal/m, 'a proposal names its action, file and signal');
   assert.match(tpl, /## Skills\n\nnone\n/, 'an empty group is "none"');
-  assert.match(tpl, /Draft: `drafts\/agents\/<name>\.md` · Diff: `changes\.md#a1`/);
   const skill = read('skills/retrospect/SKILL.md');
   for (const h of ['Why new / update / delete?', 'Improves which part?', 'Workflow', 'Committed improvement']) assert.ok(skill.includes(`| ${h} |`), `skill Method §5 defines "${h}"`);
   assert.match(skill, /≥2 real examples from ≥2 sessions/);
@@ -369,6 +368,8 @@ test('guard: each refusal guard.mjs writes today is counted under its rule', () 
     ['board-write', 'backlog.json would not be valid JSON (Unexpected end).', ' would not be valid JSON ('],
     ['board-shell', 'the board (.team/stories/, backlog.json and its views) is written with Write or Edit, so', 'the board (.team/stories/, backlog.json and its views) is written with Write or Edit'],
     ['builder-spawn', ".team/stories/CART.json has no contract.out: name at least one thing near the request that will not be done before a builder's spawn", "that will not be done before a builder's spawn"],
+    ['no-proceed', 'CART-T1: nothing is built before the user has seen it. Show the tickets', 'nothing is built before the user has seen it'],
+    ['no-proceed', 'the user has not seen this yet. Write nothing', 'the user has not seen this yet'],
     ['temp-patch', `${'TEAM-TEMP'}-PATCH left in the working tree (src/a.js:1).`, ' left in the working tree ('],
   ];
   for (const [rule, text, source] of cases) {

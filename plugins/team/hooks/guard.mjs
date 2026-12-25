@@ -8,13 +8,15 @@
 //   pre-write      PreToolUse Write|Edit|MultiEdit (any session): .team/TASKS.md / ISSUES.md are generated → refused;
 //                  .team/stories/*.json / backlog.json → refused when the JSON is invalid, breaks the schema or changes a
 //                  status (statuses are the hooks': tools/team-state.mjs checkWrite)
+//   pre-write      also: a specialist's write in the project is refused until a message to it has a `Proceed:` line (the board and retrospect/ excepted)
 //   pre-shell      also (any session): a shell write to the board is refused (the plugin's team-state.mjs CLI is allowed)
-//   pre-agent      PreToolUse Agent|Task (any session): a builder spawned with `Ticket: <KEY>-T<n>` → that ticket doing (denied while its story has no contract.accept or contract.out)
+//   pre-agent      PreToolUse Agent|Task (any session): a builder spawned with `Ticket: <KEY>-T<n>` → that ticket doing (denied without a `Proceed: <the user's words>` line, or while its story has no contract.accept or contract.out)
 //   subagent-stop  also: a Handoff with the brief's Ticket/Story → blocked, built, a gate's Verdict (PASS/FAIL) → done / doing;
 //                  a builder's done → its diff adds gates to the story (team-state.mjs triggersFrom); files it changed that no ticket of the story lists go to
 //                  the ticket's `outside` (noteOutside)
 //   post-write     PostToolUse Write|Edit|MultiEdit (any session): a board write → the story closes if that write cleared its last blocker after every gate passed (settle), TASKS.md and ISSUES.md regenerated, plan
-//                  rules and drift told to the writer (never a block)
+//                  rules and drift told to the writer (never a block); a document (work/<KEY>.md, ARCHITECTURE.md, DESIGN.md) → its problems told;
+//                  DESIGN.md written → the page of options goes to archive/
 //   session-start  SessionStart → stalled tickets, drift, a ≤0.43 workspace to migrate
 // Exit 0 with no output = no opinion. Any internal error also exits 0: a broken guard must not block work.
 import { readFileSync, statSync, existsSync } from 'node:fs';
@@ -152,6 +154,31 @@ function afterWrite(before) {
   return text;
 }
 
+// The user's go, as the orchestrator passes it on: its own line in a message to the agent, never the agent's own text.
+const hasProceed = (t) => /^[ \t>*-]*Proceed:[ \t]*[^\s<`]/m.test(String(t));
+// This subagent's transcript, beside the session's (the hook gets the session's path and the agent's id); null = not found.
+function messagesToMe() {
+  const id = String(input.agent_id || ''), main = String(input.transcript_path || '');
+  const own = String(input.agent_transcript_path || '') || (id && main ? `${main.replace(/\.jsonl$/, '')}/subagents/agent-${id}.jsonl` : '');
+  if (!own || !existsSync(own)) return null;
+  const said = [];
+  for (const l of readFileSync(own, 'utf8').split('\n')) {
+    if (!l.includes('"user"')) continue;
+    let e; try { e = JSON.parse(l); } catch { continue; }
+    const c = e.type === 'user' ? e.message?.content : null;
+    if (typeof c === 'string') said.push(c); else if (Array.isArray(c)) said.push(...c.filter((b) => b.type === 'text').map((b) => b.text));
+  }
+  return said;
+}
+if (mode === 'pre-write' && isSpecialist) {
+  const root = String(input.cwd || '').replace(/\\/g, '/');
+  const inside = (root && filePath.startsWith(`${root}/`)) || filePath.includes('/.team/');
+  if (inside && !/\/\.team\/(stories\/|backlog\.json$|TASKS\.md$|ISSUES\.md$|retrospect\/)/.test(filePath)) {
+    const said = messagesToMe();
+    if (said && !said.some(hasProceed)) deny('PreToolUse', 'the user has not seen this yet. Write nothing: return the draft (what, in which files) with Status: needs-input. You may write once a message to you has a line `Proceed: <the user\'s words>`.');
+  }
+}
+
 if (mode === 'pre-write') {
   if (/\/\.team\/team\.json$/.test(filePath)) {
     try {
@@ -207,6 +234,7 @@ if (mode === 'pre-agent') {
   if (team && ticket && /^technical-team:team-(developer|dba|devops)$/.test(agent)) {
     let why = null;
     try { why = (await board()).spawnBlock(team, ticket); } catch { /* never block on an error */ }
+    if (!why && !hasProceed(input.tool_input?.prompt)) why = `${ticket}: nothing is built before the user has seen it. Show the tickets, their files and tests (a fix round: its findings and files), wait for their go, then add the line \`Proceed: <their words>\` to the brief`;
     if (why) deny('PreToolUse', why);
     else try {
       const ts = await board();
@@ -308,10 +336,19 @@ if (mode === 'post-write') {
         const s = JSON.parse(readFileSync(filePath, 'utf8'));
         lines.push(...ts.planProblems(s).map((p) => `${p.ticket} ${p.rule}: ${p.detail}`));
       }
-      lines.push(...ts.driftTeam(bm[1], { commits: [] }).filter((p) => p.kind !== 'view-stale').map((p) => `${p.file} ${p.kind} — ${p.text}`));
+      lines.push(...ts.driftTeam(bm[1], { commits: [] }).filter((p) => !['view-stale', 'document'].includes(p.kind)).map((p) => `${p.file} ${p.kind} — ${p.text}`));
     } catch { /* views and warnings only */ }
     tell('PostToolUse', lines);
   }
+  try {
+    const ts = await board();
+    const doc = ts.docOf(filePath);
+    if (doc) {
+      const lines = ts.docProblems(doc.kind, readFileSync(filePath, 'utf8'), doc.team.replace(/\/?\.team$/, '')).map((p) => `${doc.name}: ${p}`);
+      if (doc.kind === 'design' && ts.archiveOptions(doc.team)) lines.push('work/design-options.html → archive/ (the choice is in DESIGN.md)');
+      tell('PostToolUse', lines);
+    }
+  } catch { /* warnings only */ }
 }
 
 // ---- session start: stalled tickets, drift, an old workspace ----

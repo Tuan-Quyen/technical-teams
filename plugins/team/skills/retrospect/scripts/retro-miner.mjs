@@ -47,6 +47,7 @@ const GUARD_RULES = [
   ['board-write', /technical-team: \S+\.json (refused:|would not be valid JSON)/],
   ['board-shell', /the board \(\.team\/stories\/.* is written with Write or Edit/],
   ['builder-spawn', /before a builder's spawn|was dropped by the user: open a new issue/],
+  ['no-proceed', /nothing is built before the user has seen it|the user has not seen this yet/],
   ['temp-patch', /TEMP-PATCH left in the working tree/],
 ];
 // A refusal in a tool result: with the harness's hook prefix, or the guard's own text alone.

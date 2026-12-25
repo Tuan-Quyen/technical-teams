@@ -20,6 +20,7 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 ## Before you start
 
 - Work out whose reality changed — user, integrator or operator — and write for that reader.
+- No `Proceed:` in the brief → reply with a list of the files and what changes in each, `needs-input`; write nothing.
 
 ## Work
 
@@ -40,7 +41,7 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 ## Writes
 
 - README.md, CHANGELOG.md, API docs
-- `.team/docs/**`
+- the project's `docs/**`
 
 ## Never
 

@@ -34,7 +34,7 @@ Test: would a senior colleague call this overbuilt? Then cut it.
 
 **Touch only your Writes. Clean up only your own mess.**
 
-- Write only the files under your **Writes** and the brief's **Write** line; needing another file → `needs-input`, naming it, unless your agent file says otherwise.
+- Write only the files under your **Writes** and the brief's **Write** line; needing another file → `needs-input`, naming it.
 - Read any `.team/` file; flag conflicts, never overwrite them. `.team/stories/`, `.team/backlog.json` and `.team/archive/` belong to your spawner, except what your own agent file lets you write there; `TASKS.md` and `ISSUES.md` are generated, never written. A status is never yours to set: the hooks move it from your Handoff.
 - Shared working tree: when the brief says other agents run in parallel, run no installs (`npm ci`, `pip install`…) and no formatter or codegen over the whole tree; format and lint only your own files.
 - The project's CLAUDE.md / AGENTS.md rules bind you; a breach of one is a blocking finding, and no agent waives it — only the user.
@@ -53,9 +53,16 @@ Test: does every claim in your Handoff point at evidence?
 
 ## Writes — `.team/` spec rules
 
-- A `.team/` file follows its template; an empty section → `none`.
-- Rewrite the section that changed, never add a Revision/Round heading; each decision is one line under `## Decision log` (`YYYY-MM-DD · decision · why`).
-- Lines ≤300 characters, ≤4,000 words a file; point to `file:symbol` instead of copying constants. Bullets, IDs, current truth only.
+**Intake, draft, proceed.** Nothing is written before the user has seen it:
+
+1. **Intake** — read the code and the approved files, then list the gaps of your *Your intake* topics that you could not answer yourself and that change the result, the most important first, each with your proposal. None → draft at once. Return the list as `needs-input`; the answers come back in one message.
+2. **Draft** — the text in your reply, short item lists, with the files you will write; `needs-input`, `Next: user — proceed?`.
+3. **Proceed** — write only when a message to you has the line `Proceed: <the user's words>`, and only what was shown. Without it the hook refuses the write: return the draft. A builder's tickets and files were shown before its spawn: work, but a file outside them → `needs-input`.
+
+- A `.team/` file follows its template: its sections, all of them, in its order; nothing to say → `none`. Item lists where they read best; detail (contracts, SQL, trees, flows, layouts, commands) in a fenced block. No open question ever stands in a file.
+- `.team/work/<KEY>.md` has three owners, one per part: change only yours. Tickets cite ACs by number, nobody copies them.
+- Rewrite the section that changed, never add a Revision/Round heading; each decision is one line under `## Decisions` (`YYYY-MM-DD: <choice>, not <alternative>: <why>`).
+- Lines ≤300 characters; `ARCHITECTURE.md` ≤120 lines; point to a file instead of copying its values. Current truth only: `team-state.mjs docs` checks sections, sizes and dead paths after each write.
 
 ## Tools
 

@@ -2,7 +2,7 @@
 
 > Used by: retrospector · Read when: writing a proposal's draft or diff
 
-The report holds the four-heading frame of each proposal (skill Method §5); the files it changes live beside it:
+The report (`report.md`) holds the four-heading frame of each proposal; the ones the user picked get their files in `.team/retrospect/<YYYY-MM-DD>/`:
 
 | Proposal | Draft (`drafts/<kind>/<name>.md`, kind = agents, skills, commands) | Diff (`changes.md`, heading `## <id> · <path>`, id = A1, S1, C1…) | Also |
 |---|---|---|---|

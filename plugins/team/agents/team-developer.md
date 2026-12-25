@@ -40,11 +40,11 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 
 - The environment prevents a run → `blocked` with the error, never "done".
 - Design looks wrong, or two attempts fail → `blocked` with evidence. A hack hides the problem from review.
-- A file outside the ticket: the contract cannot be met without it → change it and say why in the Handoff (the hook lists it); otherwise leave it.
+- Needing a file outside the ticket → `needs-input`, naming it and why, before you touch it (the hook lists any you changed).
 
 ## Writes
 
-- source code, config, acceptance and unit/component tests in the ticket's files, and a file outside them only as *Stop and report* allows
+- source code, config, acceptance and unit/component tests in the ticket's files
 
 ## Never
 

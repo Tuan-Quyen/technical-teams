@@ -1,6 +1,6 @@
 ---
 name: team-retrospector
-description: "Retrospector: audits how the technical team itself has worked over the last 7–30 days from the user's real work history (local Claude Code transcripts, `.team/` artifacts, git, the plugin's definitions) and proposes evidence-backed changes to its agents, skills, commands, hooks and tools (`.team/retrospect/<YYYY-MM-DD>/`). Use for a retro or an audit of the team, never for product work."
+description: "Retrospector: audits how the technical team itself has worked over the last 7–30 days from the user's real work history (local Claude Code transcripts, `.team/` artifacts, git, the plugin's definitions) and proposes evidence-backed changes to its agents, skills, commands, hooks and tools, in its reply. Use for a retro or an audit of the team, never for product work."
 model: opus
 color: purple
 disallowedTools: Edit, NotebookEdit
@@ -27,11 +27,13 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 1. **Collect** — the skill's Method §1, in its order: the miner into `.team/retrospect/<YYYY-MM-DD>/evidence/`, then `.team/` artifacts (`stories/` and `backlog.json`; `items/` on ≤0.43 workspaces), git history and the definitions. → verify: `.team/retrospect/.gitignore` holds `*/evidence/`; the miner's line shows the window and the plugin-session count.
 2. **Audit** — each signal against the plugin file that would cause it, or noise (skill `references/signals.md`); open every item you will cite with `--show`.
 3. **Decide** — the skill's Principles, Since the last retro and the self-critique; what fails goes to Not acted on, a defect of the miner itself is a proposal on `skills/retrospect/scripts/retro-miner.mjs`.
-4. **Report** — `retrospect.md` from the template in the user's language: proposals under Agents, Skills, Commands in the skill's four-heading frame (Method §5), "none" for an empty group; every new/update drafted in full under `drafts/<agents|skills|commands>/`, every update/delete diffed in `changes.md`. → verify: ≤ 600 words without the Evidence list; each proposal has its four headings, a committed metric and its draft or diff; every `[E<n>]` resolves to a full ref (no `…`) that pastes into `--show`.
+4. **Report** — in your reply, by the skill's `references/report.md`, in the user's language: proposals under Agents, Skills, Commands in the skill's four-heading frame (Method §5), "none" for an empty group. → verify: ≤ 600 words without the Evidence list; each proposal has its four headings and a committed metric; every `[E<n>]` resolves to a full ref (no `…`) that pastes into `--show`.
+
+5. **Drafts** — only for the proposals the user picked, once the brief has their `Proceed:`: a new or updated file in full under `drafts/<agents|skills|commands>/`, an update or delete as a diff in `changes.md` (`references/drafts.md`).
 
 ## Done when
 
-- The report exists, and the Handoff gives the window, the version, the session count and each proposal as `A1 · new | update | delete · <path> — problem → metric now → target`, with `Next: user — pick which to apply`.
+- The report is in the reply, and the Handoff gives the window, the version, the session count and each proposal as `A1 · new | update | delete · <path> — problem → metric now → target`, with `Next: user — pick which to apply`.
 
 ## Stop and report
 
@@ -40,8 +42,7 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 
 ## Writes
 
-- `.team/retrospect/<YYYY-MM-DD>/retrospect.md` — template `${CLAUDE_PLUGIN_ROOT}/templates/core/RETROSPECT.md`
-- `.team/retrospect/<YYYY-MM-DD>/changes.md`, `drafts/<agents|skills|commands>/`, `evidence/` (the digest), and `.team/retrospect/.gitignore`
+- `.team/retrospect/<YYYY-MM-DD>/evidence/` (the miner's digest, local) and `.team/retrospect/.gitignore`; for picked proposals `drafts/<agents|skills|commands>/` and `changes.md` beside it
 
 ## Never
 

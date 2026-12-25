@@ -29,12 +29,12 @@ Load `technical-team:run-kit` and run this per its §2 *Running a pipeline* and 
 
 | # | Step | Agent | Gate / verify |
 |---|---|---|---|
-| 1 | Intake | – (§ The flow 1; `contract.accept` = the regression test of the symptom the user sees; `scope`, `out`) | shown to the user in three lines; the cause already shown (§ The flow 3) → skip 2 |
+| 1 | Intake | – (§ The flow 1; `contract.accept` = the regression test of the symptom the user sees; `scope`, `out`) | three lines shown to the user → their go; the cause already shown (§ The flow 3) → skip 2 |
 | 2 | Reproduce and root cause | `technical-team:team-debugger` with the full symptom (error text, stack trace, failing command, environment) | smallest repro, the cause at `file:line`, the owner; the contract corrected where the repro shows otherwise. No bug (cannot reproduce, the premise is wrong) → ask the user: drop (`team-state.mjs drop <KEY> not-a-bug`), keep open, or more information. The user only asked for the cause → report and stop |
-| 3 | Fix | the owner of the cause (the debugger names it): `technical-team:team-developer`, `team-dba` (data), `team-devops` (infra), with the root cause | Evidence shows the regression test failing before and passing after; it does not fail as described → step 2. Several fix options, or risk to shared code, data or security → the user decides |
+| 3 | Fix | the owner of the cause (the debugger names it): `technical-team:team-developer`, `team-dba` (data), `team-devops` (infra), with the root cause | the cause, the change and its files shown → the user's go; Evidence shows the regression test failing before and passing after; it does not fail as described → step 2. Several fix options, or risk to shared code, data or security → the user decides |
 | 4 | Checks | – (the orchestrator runs build, lint, tests) | green; red → back to the owner with the output |
 | 5 | Gates, in parallel | Skill `technical-team:review` (as a step: gate) ∥ Skill `technical-team:test` (as a step: smoke) when `qa` is in `gates` | each gate's `Verdict:` line |
-| 6 | Fix rounds | Skill `technical-team:fix` (as a step: findings), then 4 and the gates that must re-run | no open blocking finding, or the user's answer at the cap |
+| 6 | Fix rounds | Skill `technical-team:fix` (as a step: findings), then 4 and the gates that must re-run | each round's findings and files shown → a go; no open blocking finding, or the user's answer at the cap |
 | 7 | Handoff | the story's `suggest`, then orchestrator §6 | the report gives the root cause in one paragraph |
 
 ## Done when

@@ -17,7 +17,7 @@ qa, before a live or E2E check. `team-qa` holds the rules; this skill holds the 
 
 **Never from current behaviour, never invented.**
 
-- The ACs, the frontend design or the docs. An unclear AC → a `spec:` finding for its owner.
+- The ACs, the story's `## Screens` or the docs. An unclear AC → a `spec:` finding for its owner.
 
 Test: can you cite the line each expected result comes from?
 
@@ -53,5 +53,5 @@ Under `${CLAUDE_PLUGIN_ROOT}/skills/test-process/references/`:
 
 | File | Read when |
 |---|---|
-| `test-env.md` | before a live or E2E check: set up once per run and reuse it, the cheapest path to the start state, `.team/test-env.md` |
+| `test-env.md` | before a live or E2E check: set up once per run and reuse it, the cheapest path to the start state |
 | `data-patching.md` | a live check or repro needs a state that is hard to reach (empty, error, edge data): fake the data at the network or fetch boundary, label it, roll it back |

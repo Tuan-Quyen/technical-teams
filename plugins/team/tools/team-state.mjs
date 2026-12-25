@@ -4,6 +4,7 @@
 //                             decisions), its tickets[] and the issues[] that belong to it
 //   .team/backlog.json        nextIssue, the sprint, issues with no story (escaped bugs, risks)
 //   .team/archive/<S>.jsonl   one line per ticket / issue closed, finding left unfixed, in sprint <S> (written at sprint close)
+//   .team/work/<KEY>.md       the story's document; moved to archive/ when the story is done (every render)
 //   .team/TASKS.md, ISSUES.md views generated from the JSON; nobody edits them
 // Statuses are the hooks' (hooks/guard.mjs): a spawn, a Handoff or a gate's verdict moves them. A write by an
 // agent that changes a status is refused (checkWrite). Used by the hook, the orchestrator's shell and the tests:
@@ -18,9 +19,9 @@
 //   node tools/team-state.mjs merge-backlog [<.team>]     → during a git merge: backlog.json merged by issue ID, the views rendered, all staged
 //   node tools/team-state.mjs migrate [<.team>] [--write] → items/ + TASKS.md + ISSUES.md (≤0.43) to stories/ + backlog
 //   node tools/team-state.mjs triggers [--diff] [<file...>] [--team <.team>] → which gates and agents the files call for
-//   node tools/team-state.mjs words <file...>             → word count, longest line, revision headings
+//   node tools/team-state.mjs docs [<.team>]              → the hand-written documents: sections, sizes, dead paths (exit 1)
 import { readFileSync, readdirSync, writeFileSync, existsSync, mkdirSync, renameSync, statSync, unlinkSync, rmdirSync, appendFileSync } from 'node:fs';
-import { join, basename, dirname } from 'node:path';
+import { join, basename, dirname, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -46,7 +47,7 @@ export const FINDING_SEVERITIES = ['blocker', 'critical', 'major', 'minor'];
 // open → fixed, or fixed → reopened → fixed …; open → challenged (the fixer's evidence, once) → rejected or back to open.
 export const FINDING_STATUSES = ['open', 'fixed', 'reopened', 'challenged', 'deferred', 'rejected'];
 export const FINDING_CLOSED = ['fixed', 'deferred', 'rejected'];
-export const LIMITS = { titleWords: 8, title: 60, desc: 25, next: 30, detail: 40, notes: 5, line: 300, specWords: 4000, story: 20000, scope: 40 };
+export const LIMITS = { titleWords: 8, title: 60, desc: 25, next: 30, detail: 40, notes: 5, line: 300, story: 20000, scope: 40 };
 export const STALL_HOURS = 24;
 export const SCAN_DAYS = 90;
 
@@ -479,6 +480,7 @@ export function renderIssues(board) {
 
 export function renderTeam(team) {
   const board = readBoard(team);
+  archiveDone(team, board);
   writeFileSync(join(team, 'TASKS.md'), renderTasks(board));
   writeFileSync(join(team, 'ISSUES.md'), renderIssues(board));
 }
@@ -680,6 +682,9 @@ export function driftTeam(team, { commits } = {}) {
   const out = [];
   const add = (file, kind, text) => out.push({ file, kind, text });
   const board = readBoard(team);
+  // One line a document; `docs` lists them all.
+  const docs = docsDrift(team, board);
+  for (const f of new Set(docs.map((d) => d.file))) { const ps = docs.filter((d) => d.file === f); add(f, 'document', `${ps[0].text}${ps.length > 1 ? ` (+${ps.length - 1}: team-state.mjs docs)` : ''}`); }
   if (!board.stories.length && !board.backlog) return out;
   for (const [f, render] of [['TASKS.md', renderTasks], ['ISSUES.md', renderIssues]]) {
     const p = join(team, f);
@@ -748,9 +753,11 @@ function endSprint(team, { remove = false, now = Date.now() } = {}) {
   const b = board.backlog || emptyBacklog();
   const id = b.sprint?.current?.id || `closed-${today(now)}`;
   const lines = [];
+  archiveDone(team, board);
   for (const x of board.stories) {
     const s = x.data;
     if (!s || storyStatus(s) !== 'done') continue;
+    if (remove && existsSync(join(team, 'archive', `${s.key}.md`))) unlinkSync(join(team, 'archive', `${s.key}.md`));
     for (const t of arr(s.tickets)) lines.push({ id: t.id, story: s.key, title: t.title, status: t.status, priority: t.priority, closed: t.closed });
     for (const i of arr(s.issues)) lines.push({ id: i.id, story: s.key, title: i.title, type: i.type, priority: i.priority, status: i.status, closed: i.closed });
     for (const f of arr(s.findings)) lines.push({ id: `${s.key}#${f.id}`, story: s.key, title: f.title, type: 'finding', severity: f.severity, status: f.status, file: f.file });
@@ -768,24 +775,94 @@ function endSprint(team, { remove = false, now = Date.now() } = {}) {
   return { sprint: id, closed: lines.length, archived: !remove };
 }
 
-// ---- spec rules (checked at compaction) ----
-export function specProblems(text, file = '') {
-  const p = [];
-  const lines = String(text).replace(/\r\n/g, '\n').split('\n');
-  let fence = false;
+// ---- the hand-written documents: work/<KEY>.md, ARCHITECTURE.md, DESIGN.md (templates/core/) ----
+const PARTS = {
+  story: { Spec: ['Purpose', 'Goals', 'Acceptance criteria', 'Out of scope', 'Risks', 'Assumptions'], Design: ['Approach', 'Contracts', 'Data'], Screens: ['Flow', 'Layout', 'States'], Decisions: [] },
+  architecture: { 'Tech stack': [], Structure: [], 'Design pattern': [], Conventions: [], Commands: [], Decisions: [] },
+  design: { Style: [], Foundations: [], Components: [], Layout: [], Motion: [], Patterns: [], Wording: [], Accessibility: [], Decisions: [] },
+};
+const DOC_LINES = { story: 250, architecture: 120, design: 150 };
+export const MAX_ACS = 12;
+export const OPTIONS_PAGE = 'design-options.html';
+// Which document a path is: {team, kind, name}, or null.
+export function docOf(file) {
+  const m = String(file).replace(/\\/g, '/').match(/^((?:.*\/)?\.team)\/(work\/([^/]+)\.md|ARCHITECTURE\.md|DESIGN\.md)$/);
+  return m && { team: m[1], name: m[2], kind: m[3] ? 'story' : m[2] === 'DESIGN.md' ? 'design' : 'architecture' };
+}
+// "Spec, Goals" in order: what is missing, not in the template, or out of place.
+function order(have, want, at) {
+  const p = want.filter((x) => !have.includes(x)).map((x) => `${at}no "${x}"`);
+  p.push(...have.filter((x) => !want.includes(x)).map((x) => `${at}"${x}" is not in the template: put it where it belongs`));
+  p.push(...have.filter((x, n) => have.indexOf(x) !== n).map((x) => `${at}"${x}" twice`));
+  const known = [...new Set(have.filter((x) => want.includes(x)))];
+  if (!p.length && known.some((x, n) => x !== want[n])) p.push(`${at}order is ${want.join(' · ')}`);
+  return p;
+}
+// A backticked path: has a folder, and a file extension or a closing slash; not a URL, a route, a package or a placeholder.
+const PATH_RE = /`((?:[\w.()[\]-]+\/)+[\w.()[\]-]*)(?::[\w.-]+)?`/g;
+const isPath = (x) => x.endsWith('/') || /\.[a-z][a-z0-9]{0,7}$/i.test(x);
+export function docProblems(kind, text, root = null) {
+  const parts = PARTS[kind], p = [], lines = String(text).replace(/\r\n/g, '\n').split('\n');
+  const heads = [];
+  let fence = false, dead = new Set(), acs = [];
   lines.forEach((l, n) => {
+    const open = fence;
     if (/^\s*```/.test(l)) fence = !fence;
-    if (!fence && /^#{1,6}\s.*\b(revision|revised|round\s*\d+|r\d+\s*(changes|update))\b/i.test(l)) p.push(`line ${n + 1}: a revision heading — rewrite the section in place and log the decision under "## Decision log"`);
-    if (l.length > LIMITS.line) p.push(`line ${n + 1}: ${l.length} chars (max ${LIMITS.line}) — split it or point to file:symbol`);
+    const h = !open && !fence && l.match(/^(#{2,3}) +(.+?)\s*$/);
+    if (h) heads.push({ level: h[1].length, name: h[2], text: [] });
+    else heads.at(-1)?.text.push(l);
+    if (l.length > LIMITS.line) p.push(`line ${n + 1}: ${l.length} characters (max ${LIMITS.line})`);
+    if (open || fence) return;
+    const ac = l.match(/^\s*[-*] +(AC\d+)\b/);
+    if (ac && heads.at(-1)?.name === 'Acceptance criteria') acs.push(ac[1]);
+    if (root && kind !== 'story') for (const [, x] of l.matchAll(PATH_RE)) if (isPath(x) && !existsSync(join(root, x))) dead.add(x);
   });
-  const w = words(text);
-  if (w > LIMITS.specWords) p.push(`${w} words (max ${LIMITS.specWords} per file) — split the item or compact it`);
-  return file && p.length ? p.map((x) => `${file}: ${x}`) : p;
+  if (fence) p.push('a ``` block is not closed');
+  const tops = heads.filter((h) => h.level === 2);
+  p.push(...order(tops.map((h) => h.name), Object.keys(parts), ''));
+  const filled = (h) => h.text.some((l) => l.trim());
+  for (const [i, h] of heads.entries()) {
+    if (h.level !== 2) { if (!filled(h)) p.push(`"${h.name}" is empty: write none`); continue; }
+    const end = heads.findIndex((x, n) => n > i && x.level === 2);
+    const subs = heads.slice(i + 1, end < 0 ? undefined : end).map((x) => x.name);
+    if (!filled(h) && !subs.length) p.push(`"${h.name}" is empty: write none`);
+    // Design and Screens a story does not need are one line: none.
+    if (parts[h.name]?.length && !(!subs.length && h.name !== 'Spec' && /^none\b/i.test(h.text.join('\n').trim()))) p.push(...order(subs, parts[h.name], `${h.name}: `));
+  }
+  if (kind === 'story') {
+    if (tops.some((h) => h.name === 'Spec') && !acs.length) p.push('no acceptance criterion (`- AC1: <condition>, <action> → <visible result>`)');
+    if (acs.length > MAX_ACS) p.push(`${acs.length} acceptance criteria (max ${MAX_ACS}): split the story`);
+    for (const x of new Set(acs.filter((y, n) => acs.indexOf(y) !== n))) p.push(`${x} twice`);
+  }
+  const size = lines.length - (lines.at(-1) === '' ? 1 : 0);
+  if (size > DOC_LINES[kind]) p.push(`${size} lines (max ${DOC_LINES[kind]}): keep what new code must follow`);
+  if (dead.size) p.push(`no such file: ${[...dead].join(', ')}`);
+  return p;
 }
-export function stats(text) {
-  const lines = String(text).replace(/\r\n/g, '\n').split('\n');
-  return { words: words(text), maxLine: Math.max(0, ...lines.map((l) => l.length)), revisionHeadings: lines.filter((l) => /^#{1,6}\s.*\b(revision|revised|round\s*\d+)\b/i.test(l)).length };
+// Every hand-written document of the project, as drift lines; plus a story's file with no story.
+export function docsDrift(team, board = readBoard(team)) {
+  const out = [], root = dirname(resolve(team)), keys = new Set(board.stories.map((x) => basename(x.file, '.json')));
+  const work = existsSync(join(team, 'work')) ? readdirSync(join(team, 'work')).filter((f) => f.endsWith('.md')) : [];
+  for (const f of ['ARCHITECTURE.md', 'DESIGN.md', ...work.map((x) => `work/${x}`)]) {
+    if (!existsSync(join(team, f))) continue;
+    out.push(...docProblems(docOf(`.team/${f}`).kind, readFileSync(join(team, f), 'utf8'), root).map((text) => ({ file: f, kind: 'document', text })));
+    if (f.startsWith('work/') && !keys.has(basename(f, '.md'))) out.push({ file: f, kind: 'no-story', text: `no .team/stories/${basename(f, '.md')}.json: its story is gone, archive or delete the file on the user's word` });
+  }
+  return out;
 }
+// Into .team/archive/, never over a file already there.
+function toArchive(team, file) {
+  const from = join(team, 'work', file), [, stem, ext] = file.match(/^(.*)(\.[^.]+)$/);
+  if (!existsSync(from)) return null;
+  mkdirSync(join(team, 'archive'), { recursive: true });
+  let to = file;
+  for (let n = 2; existsSync(join(team, 'archive', to)); n++) to = `${stem}-${n}${ext}`;
+  renameSync(from, join(team, 'archive', to));
+  return to;
+}
+// A done story's file leaves work/; every render does it, so no agent has to remember.
+export const archiveDone = (team, board = readBoard(team)) => board.stories.filter((x) => x.data && storyStatus(x.data) === 'done').map((x) => toArchive(team, `${basename(x.file, '.json')}.md`)).filter(Boolean);
+export const archiveOptions = (team) => toArchive(team, OPTIONS_PAGE);
 
 // ---- migrate a ≤0.43 workspace (items/*.json, TASKS.md, ISSUES.md, STATE.md) to stories/ + backlog.json ----
 const tables = (md) => {
@@ -997,10 +1074,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       const d = rest.includes('--diff') ? changedFiles(process.cwd()) : { files, added: null };
       const r = triggersFrom(d.files, readConfig(tdir), { newFiles: d.added });
       console.log(json ? JSON.stringify(r, null, 2) : `gates: ${r.gates.join(' ')}\nconsider: ${r.suggest.join(' ') || '–'}\n${Object.entries(r.why).map(([a, f]) => `  ${a} ← ${f}`).join('\n')}`);
-    } else if (cmd === 'words') {
-      for (const f of pos) console.log(JSON.stringify({ file: f, ...stats(readFileSync(f, 'utf8')) }));
+    } else if (cmd === 'docs') {
+      const ps = docsDrift(team());
+      console.log(ps.map((p) => `${p.file} — ${p.text}`).join('\n') || 'documents ok');
+      process.exit(ps.length ? 1 : 0);
     } else {
-      console.error('usage: team-state.mjs render | check | report [--json] | drift [--json] | from-issue <I<n>…> | accept <KEY> <gate> | drop <KEY> <not-a-bug|wontfix|duplicate|verified> | close-sprint [--delete] | merge-backlog | migrate [--write] [<.team>] | triggers [--diff] [<file...>] | words <file...>');
+      console.error('usage: team-state.mjs render | check | report [--json] | drift [--json] | from-issue <I<n>…> | accept <KEY> <gate> | drop <KEY> <not-a-bug|wontfix|duplicate|verified> | close-sprint [--delete] | merge-backlog | migrate [--write] [<.team>] | docs [<.team>] | triggers [--diff] [<file...>]');
       process.exit(2);
     }
   } catch (x) { console.error(String(x.message || x)); process.exit(1); }

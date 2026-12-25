@@ -13,9 +13,10 @@ You do not know the scope yet: guess neither the size, the kind of work nor how 
 
 ## Stop
 
-- The three lines hold and nothing in them is guessed → show them: do, done when, not doing. Small points left → assumptions under them, and in the story's `notes`. The user's answers → `decisions`.
+- The three lines hold and nothing in them is guessed → show them: do, done when, not doing, and the files the next step will write; then wait for the user's go (run-kit §2 *Proceed*). Small points left → assumptions under them, and in the story's `notes`. The user's answers → `decisions`.
 - Still unclear after 5 questions → ask no more: say what is unclear and propose a split, or a spec by ba first.
-- `new` → ba asks (its step 1); a milestone's contract comes from the plan, with no questions.
+- `new` → ba asks (its step 1); a milestone's contract comes from its spec.
+- This intake settles the contract only. Each document has its own, run by its owner before the draft (specialist-rules *Intake, draft, proceed*): never ask here what belongs there.
 
 ## After it
 
