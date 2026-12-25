@@ -28,6 +28,7 @@ Take the cheapest path that works; replay the UI to get there only when that pat
 ## What counts as evidence
 
 - Seeded, fetched or saved state only sets the stage. Assert on what the code under test produces from it, never on the data you just created or faked.
+- A held key: the desktop app's browser pane sends single presses only, do not try it there. Use Playwright (a second `keyboard.down` of the same key without `up` is a real repeat), else dispatch `keydown` with `repeat: true`, say it was simulated, and name the one manual step left as not run.
 - Patched data keeps its label and rule from `data-patching.md`: never alone a PASS.
 
 ## Secrets

@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Team control center</title>
+<meta name="claude:search" content="Control center of a project run by a coding agent team: what waits for the user, which batch to run next, what runs now, a board, stories with tickets and gates, documents and a log. Its buttons send commands to the Claude session of the project, which carries them out and updates the page with the true result.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Neutral surfaces; colour is only a status: blue runs, amber waits for the user, green is merged, red failed. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#161616);--sf:light-dark(#f5f5f5,#212121);--hov:light-dark(#ededed,#2b2b2b);--ink:light-dark(#171717,#ededed);--mut:light-dark(#5f5f5f,#a3a3a3);--line:light-dark(#e5e5e5,#303030);--rail:light-dark(#bdbdbd,#525252);--run:light-dark(#1769f5,#5b9bff);--ask:light-dark(#e59a00,#f2b33d);--ok:light-dark(#2b9a40,#4cc264);--bad:light-dark(#dc3b40,#f2676b);--badt:light-dark(#bd2a2f,#ff8c8f);--mono:ui-monospace,Menlo,Consolas,monospace}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow-x:clip}
+h1,h2,h3,p,ul{margin:0;padding:0;font-size:inherit;font-weight:inherit}ul{list-style:none}button,input,select{font:inherit;color:inherit}button{cursor:pointer}button:disabled{cursor:default}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+svg.i{width:20px;height:20px;display:block;flex:none}
+.m{color:var(--mut)}.sm{font-size:13.5px}.bad{color:var(--badt)}.h{font:13px var(--mono);overflow-wrap:anywhere}
+.none{color:var(--mut);padding:10px 0}
+.wrap{max-width:856px;margin:auto;padding:0 28px}.wide{max-width:1560px}
+/* buttons */
+.btn{height:36px;min-width:36px;padding:0;border:1px solid transparent;border-radius:8px;background:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;flex:none;font-weight:500;white-space:nowrap}.btn:hover:enabled{background:var(--hov)}.btn:disabled{opacity:.5}
+.btn.tx{border-color:var(--rail);padding:0 13px}.btn.tx svg.i{width:18px;height:18px;margin-left:-2px}.btn.go.tx{background:var(--ink);border-color:var(--ink);color:var(--bg)}.btn.go.tx:hover:enabled{opacity:.86}.btn.no{color:var(--badt)}
+.btn[aria-pressed=true]{background:var(--hov)}.btn[aria-pressed=false]{color:var(--mut)}
+.acts{display:flex;gap:6px;align-items:center;flex:none}
+input[type=search],select{height:36px;border:1px solid var(--rail);border-radius:8px;background:var(--bg);padding:0 12px}select{padding:0 6px;max-width:170px;cursor:pointer}#q{display:block;width:100%;height:40px}
+/* top */
+.top{position:sticky;top:0;z-index:4;background:var(--bg);border-bottom:1px solid var(--line)}.top .wrap{display:flex;align-items:center;gap:4px;height:56px}
+.top h1{font-size:18px;font-weight:600;margin:0 auto 0 8px;white-space:nowrap}.top h1 i{font-style:normal;font-weight:400;color:var(--rail);margin:0 6px}.top .btn:first-child{margin-left:-8px}.top .btn:last-child{margin-right:-8px}#net .btn{width:auto;padding:0 9px}#net .btn svg.i{width:17px;height:17px}
+#find{padding:0 0 12px}
+/* pulse */
+#pulse{padding:22px 0 18px;border-bottom:1px solid var(--line)}.sb{display:flex;gap:2px;height:8px;border-radius:4px;overflow:hidden}.sb i{flex:1 1 0;min-width:8px}.sl{display:flex;flex-wrap:wrap;gap:4px 28px;margin-top:12px}.sl .m{margin-left:auto}
+.dot{display:inline-block;flex:none;width:10px;height:10px;border-radius:50%;background:var(--c,var(--rail));margin-right:9px}.dot.o{background:none;border:2px solid var(--rail)}.k-run{--c:var(--run)}.k-ask{--c:var(--ask)}.k-ok{--c:var(--ok)}.k-bad{--c:var(--bad)}
+.st{display:inline-flex;align-items:center;white-space:nowrap;font-size:13.5px;color:var(--mut)}
+/* sections and rows */
+.sec{padding:22px 0 14px}.sec+.sec{border-top:1px solid var(--line)}.sh{display:flex;align-items:center;gap:10px;min-height:36px;margin-bottom:4px}.sh h2{font-size:19px;font-weight:600;letter-spacing:-.01em}.sh>.acts{margin-left:auto}
+.ct{min-width:28px;padding:0 9px;border-radius:14px;background:var(--sf);font-weight:600;font-size:14px;line-height:26px;text-align:center}
+.rw{display:flex;align-items:center;gap:12px;min-height:64px}.rw+.rw{border-top:1px solid var(--line)}.rw.one{min-height:46px}.rw.hi{background:var(--sf);border-radius:10px;margin:6px -12px;padding:0 12px}.rw.hi+.rw{border-top:0}
+.ro{flex:1;align-self:stretch;display:flex;align-items:center;gap:16px;border:0;background:none;padding:10px 0;text-align:left}.ro>.tb{flex:1}.ro>svg.i{color:var(--c,var(--ink))}.ro>.sp{width:20px;flex:none}.nxt .sub{-webkit-line-clamp:1!important}.ro b{font-weight:600;overflow-wrap:anywhere}.ro .sub{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14px;color:var(--mut)}.ro:hover b{text-decoration:underline;text-underline-offset:3px}.ro.no:hover b{text-decoration:none}
+.id{color:var(--mut);font-weight:400}.one .ro{gap:0}.one .id{width:46px;flex:none}.one .el{width:64px;text-align:right;flex:none}
+.pb{display:inline-block;min-width:28px;padding:0 6px;text-align:center;font-size:12.5px;line-height:20px;font-weight:600;border-radius:5px;background:var(--hov)}.pb.P2{font-weight:500}.pb.P3,.pb.P0-{color:var(--mut);font-weight:400}
+.fold{display:flex;align-items:center;gap:10px;flex:1;border:0;background:none;padding:0;text-align:left;min-height:36px}.fold svg.i{transition:transform .15s;margin-left:-4px}.fold[aria-expanded=true] svg.i{transform:rotate(90deg)}
+/* kanban */
+.tool{display:flex;align-items:center;gap:4px;padding:14px 0 10px}.tool .m{margin-right:auto}
+#kan{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:24px;align-items:start;padding-bottom:80px}.col{min-height:260px;border-radius:10px}.col>h2{display:flex;align-items:center;font-weight:600;padding-bottom:10px;border-bottom:1px solid var(--line);margin-bottom:12px}.col>h2 span:last-child{margin-left:auto;font-weight:400}
+.kb{background:var(--sf);border-radius:10px;padding:8px 12px 4px;margin-bottom:12px}.kh{display:flex;align-items:center;gap:8px;min-height:36px}.kh .acts{margin-left:auto;gap:0;margin-right:-8px}.kt{border:0;background:none;padding:0;text-align:left;font-weight:600}.kt:hover{text-decoration:underline;text-underline-offset:3px}/* a card wears the tint of its status; ready is an outline, waiting stays grey */
+.kb[style]{background:color-mix(in srgb,var(--t) 13%,var(--bg))}.kb[style] .c{border-color:color-mix(in srgb,var(--t) 26%,var(--bg))}.kb[style] .m,.kb[style] .id,.kb[style] .st,.kb[style] .why{color:color-mix(in srgb,var(--mut) 80%,var(--ink))}.kb.o{background:none;box-shadow:inset 0 0 0 1px var(--rail)}.kb .btn:hover:enabled{background:color-mix(in srgb,var(--ink) 9%,transparent)}
+.why{font-size:13.5px;color:var(--mut);padding-bottom:8px}
+.c{display:flex;align-items:start;border-top:1px solid var(--line)}.co{flex:1;border:0;background:none;padding:9px 0;text-align:left;font-size:14px;line-height:1.45}.co:hover .tt{text-decoration:underline;text-underline-offset:3px}.co .st{display:flex;margin-top:3px}.c>.btn{margin:2px -8px 0 0}.c.cur .tt{font-weight:600}
+[draggable=true],[draggable=true] button{cursor:grab}.over{background:var(--hov)}
+.g{padding:6px 0 10px}.g+.g{border-top:1px solid var(--line)}.g .gh{display:flex;align-items:center;gap:12px;min-height:48px}.ir{display:flex;align-items:center;gap:12px;min-height:44px;padding-left:26px}.ir .co{display:flex;gap:10px;align-items:baseline;font-size:15px}.ir .id{flex:none;width:36px}.ir>.sp{width:36px;flex:none}
+/* stories, docs, log */
+.nx{color:var(--mut);max-width:70ch}.bar{height:4px;border-radius:2px;background:var(--line);margin:12px 0 4px;overflow:hidden}.bar i{display:block;height:100%;background:var(--ink)}
+.sub3{font-size:14px;font-weight:500;color:var(--mut);margin:18px 0 4px}.tk{display:flex;align-items:center;gap:12px;min-height:46px;padding:5px 0}.tk+.tk{border-top:1px solid var(--line)}.tk>.co{flex:1;font-size:15px}.tk>.co svg.i{display:inline-block;width:16px;height:16px;vertical-align:-3px;margin-left:4px;color:var(--mut)}.gt{display:flex;flex-wrap:wrap;gap:4px 20px}.ln{padding:3px 0}
+.lg{display:grid;grid-template-columns:92px minmax(0,1fr) auto;gap:2px 14px;padding:11px 0;align-items:start}.lg+.lg{border-top:1px solid var(--line)}.lg p{overflow-wrap:anywhere}
+.md{max-width:72ch;font-size:16px;line-height:1.65;overflow-wrap:anywhere;padding-bottom:80px}.md :is(h1,h2,h3,h4){line-height:1.3;margin:1.4em 0 .4em;font-weight:600}.md h1{font-size:25px;margin-top:0}.md h2{font-size:20px}.md h3,.md h4{font-size:17px}.md p,.md ul,.md pre,.md table{margin:.6em 0}.md ul{list-style:disc;padding-left:22px}.md pre{background:var(--sf);border-radius:8px;padding:12px 14px;overflow:auto;font:13px/1.55 var(--mono)}.md code{font:.9em var(--mono)}.md table{border-collapse:collapse;display:block;overflow:auto}.md td{border:1px solid var(--line);padding:5px 9px}
+/* drawer, detail, dialog */
+dialog{border:0;background:var(--bg);color:var(--ink);padding:22px 24px;border-radius:14px;width:min(520px,calc(100vw - 24px))}dialog::backdrop{background:#0006}#dlg h2{font-size:19px;font-weight:600;margin-bottom:8px}#dlg .acts{margin-top:20px}
+#nav,#pane{position:fixed;inset:0 auto 0 0;margin:0;height:100dvh;max-height:none;max-width:none;border-radius:0;overflow:auto;overscroll-behavior:contain}
+#nav{width:min(300px,86vw);padding:10px 14px;border-right:1px solid var(--line)}#nav .nh{display:flex;align-items:center;justify-content:space-between;gap:8px;height:36px;margin-bottom:14px;padding-left:12px}#nav .nh b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#nav li button{display:flex;align-items:center;gap:14px;width:100%;height:46px;padding:0 12px;border:0;border-radius:8px;background:none;text-align:left}#nav li button:hover{background:var(--sf)}#nav [aria-current=page]{background:var(--sf);font-weight:600}#nav li .ct{margin-left:auto;background:var(--hov)}
+#pane{inset:0 0 0 auto;width:min(500px,100vw);padding:10px 26px 80px;border-left:1px solid var(--line)}#pane .ph{display:flex;justify-content:end;margin:0 -10px 4px}#pane h2{font-size:20px;line-height:1.35;font-weight:600;text-wrap:pretty}#pane .pa{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 8px}
+dl{display:grid;grid-template-columns:104px minmax(0,1fr);gap:9px 16px;margin:20px 0 0;border-top:1px solid var(--line);padding-top:16px}dt{color:var(--mut)}dd{margin:0;overflow-wrap:anywhere}
+@media(prefers-reduced-motion:no-preference){#nav,#pane{transition:transform .2s cubic-bezier(.2,.7,.2,1)}@starting-style{#nav[open]{transform:translateX(-100%)}#pane[open]{transform:translateX(40px)}}}
+.said{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--sf);border-radius:8px;padding:10px 12px;max-height:220px;overflow:auto;font-size:13.5px}
+[popover]{border:0;margin:0;inset:auto}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;font-weight:500;padding:4px 9px;border-radius:6px;max-width:280px}
+#toast{left:50%;bottom:20px;transform:translateX(-50%);width:min(560px,calc(100vw - 24px));background:none;padding:0}#toast p{background:var(--ink);color:var(--bg);padding:11px 16px;border-radius:9px;margin-top:8px;overflow-wrap:anywhere;display:flex;gap:10px}#toast button{margin-left:auto;border:0;background:none;padding:0;align-self:start}
+#gate{max-width:600px;margin:14vh auto 0;padding:0 28px}#gate h1{font-size:26px;line-height:1.3;font-weight:600;margin-bottom:10px}#gate p{color:var(--mut)}
+@media(max-width:1179px){#kan{grid-template-columns:repeat(5,228px);overflow-x:auto;scroll-snap-type:x proximity}.col{scroll-snap-align:start}}
+@media(max-width:600px){.wrap{padding:0 16px}.sl{gap:4px 18px}.sl .m{margin-left:0}.btn{height:44px;min-width:44px}.top h1{font-size:17px;margin-left:2px}.top h1 .pj,#net .btn svg.i{display:none}.top .wrap{gap:0}input[type=search],select{height:44px!important;font-size:16px}.ro{gap:12px}.one .ph1{display:none}.one .el{width:auto;padding-left:10px}.ir{padding-left:0;gap:6px}.ir>.st{font-size:0}.ir>.sp{width:0}.gh{flex-wrap:wrap}.lg{grid-template-columns:minmax(0,1fr) auto}.lg>:first-child{grid-column:1/-1}dl{grid-template-columns:84px minmax(0,1fr)}#pane{padding-inline:18px}.tk{flex-wrap:wrap}.tk>:first-child{flex-basis:100%}}
+</style>
+</head>
+<body>
+<main id="gate"><h1 id="gh"></h1><p id="gp"></p></main>
+<div id="app" hidden>
+<header class="top"><div class="wrap" id="bar"></div><div class="wrap" id="find" hidden><input id="q" type="search"></div></header>
+<main class="wrap" id="view"></main>
+</div>
+<dialog id="nav"></dialog>
+<dialog id="pane"></dialog>
+<dialog id="dlg"></dialog>
+<div id="tip" popover="manual"></div>
+<div id="toast" popover="manual" role="status"></div>
+<script>
+{
+const $=i=>document.getElementById(i),esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let D=null,vi=!/^en/i.test(navigator.language),view='home',mode=innerWidth<1180?'list':'board',q='',open=null,doc=null,busy=new Map(),drag=null,finding=false,folds=new Map(),theme='',cm=null,thread=null,sent=[];
+const BAKED="__DATA__",art=typeof BAKED==='object';
+const t=(v,e)=>vi?v:e;
+try{const s=JSON.parse(localStorage.getItem('tt-control')||'{}');view=s.view||view;mode=s.mode||mode;theme=s.theme||'';if(theme)document.documentElement.dataset.theme=theme}catch{}
+const keep=()=>{try{localStorage.setItem('tt-control',JSON.stringify({view,mode,theme}))}catch{}};
+
+// ---- the link: a comment to the project's Claude session; its answer is the next version of the page ----
+// `el` is the button the user pressed; a redraw since then took it off the page, and only what is on the page can hold a comment.
+async function post(cmds,el){
+ const text=`${cmds.map(what).join(', ')}\n/technical-team:control apply\n${cmds.map(c=>JSON.stringify(c)).join('\n')}`,size=new TextEncoder().encode(text).length;
+ if(size>4096){toast(t('Nội dung dài quá 4 KB nên không gửi được từ đây. Nhờ Claude sửa trong khung chat.','Over 4 KB, too long to send from here. Ask Claude in the chat to change it.'),1);return false}
+ let why='';try{cm=cm||await claude.use('comments');const can=await cm.canSendToClaude();if(can!=='available')throw{code:can};
+  const r=await cm.sendToClaude(thread?{threadId:thread,text}:{anchor:await cm.anchorFor(el.isConnected?el:$('view')),text});thread=r.threadId;sent.push(...cmds.map(c=>c.id));toast(t('Đã gửi cho Main Session. Trang tự cập nhật khi có kết quả.','Sent to the Main Session. The page updates itself with the result.'));return true}
+ catch(e){if(e?.code==='reply_limit')thread=null;why=e?.code==='no_session'?t('Chưa có session Claude nào nhận lệnh từ trang này.','No Claude session takes commands from this page yet.'):t('Trang chưa gửi được cho Claude','The page could not send it to Claude')+(e?.code?` (${e.code}).`:'.')}
+ const g=$('dlg');g.innerHTML=`<h2>${t('Chưa gửi được','Not sent')}</h2><p>${esc(why)} ${t('Chép đoạn này vào khung chat của Claude trong project.','Paste this into a Claude chat in the project.')}</p><pre class="said" id="cp">${esc(text)}</pre><div class="acts"><button class="btn go tx" value="c">${t('Chép','Copy')}</button><button class="btn tx" value="n">${t('Đóng','Close')}</button></div>`;
+ g.onclose=null;g.onclick=async e=>{if(e.target.value==='c'){try{await navigator.clipboard.writeText(text);e.target.textContent=t('Đã chép','Copied')}catch{getSelection().selectAllChildren($('cp'))}}else if(e.target.value)g.close()};g.showModal();return false}
+const uid=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join(''); // randomUUID is missing on plain http
+async function order(list){
+ const el=document.activeElement?.closest?.('#app')?document.activeElement:$('view'),cmds=list.map(([action,args])=>{const r=D.risks[kb(action,args)];return{id:uid(),action,args,...(r?{confirm:r.token,risk:r.risk}:{})}});
+ const risky=cmds.filter(c=>c.risk);
+ if(risky.length&&!await ask(what(risky[0])+'?',risky.map(c=>c.risk).join('\n'),AC()[risky[0].action]))return null;
+ const ks=list.map(([a,x])=>kb(a,x));ks.forEach(k=>busy.set(k,1));draw();
+ const ok=await post(cmds.map(({risk,...c})=>c),el);if(!ok)ks.forEach(k=>busy.delete(k));draw();return ok?{state:'sent'}:null}
+
+// ---- commands: the page shows what the computer answered, never what was only asked for ----
+const ST=()=>({running:t('Đang thực thi','Running'),handed:t('Đã giao, chờ bắt đầu','Handed over'),awaiting:t('Chờ bạn duyệt','Waits for you'),done:t('Đã xong','Done'),failed:t('Thất bại','Failed'),rejected:t('Bị từ chối','Refused'),cancelled:t('Đã bỏ','Dropped'),unknown:t('Không rõ kết quả','Result unknown')});
+const AC=()=>({start:t('Chạy','Run'),fix:t('Chạy fix','Run fix'),work:t('Làm tiếp','Continue'),triage:'Triage',archive:t('Dọn batch đã xong','Archive finished batches'),cancel:t('Hủy lượt chạy','Cancel the run'),merge:'Merge',status:t('Chuyển trạng thái','Change status'),seen:t('Đã xem phát hiện','Finding seen'),sync:t('Cập nhật','Update'),reject:t('Bỏ lệnh','Drop the command')});
+const SL=()=>({todo:t('Chưa làm','To do'),doing:t('Đang làm','Doing'),blocked:t('Bị chặn','Blocked'),done:t('Xong','Done'),dropped:t('Bỏ','Dropped'),open:t('Đang mở','Open'),new:t('Mới','New'),'needs-info':t('Thiếu thông tin','Needs info'),'in-progress':t('Đang làm','In progress'),fixed:t('Đã sửa','Fixed'),...Object.fromEntries(CLV({type:'check'}))});
+const what=c=>[AC()[c.action]||c.action,c.args?.issue||c.args?.ticket||c.args?.batch||c.args?.story||'',c.args?.to?'→ '+(SL()[c.args.to]||c.args.to):''].filter(Boolean).join(' ');
+const kb=(a,x)=>a+JSON.stringify(x);
+const act=(action,args={})=>busy.has(kb(action,args))?null:order([[action,args]]);
+function toast(s,er){const p=document.createElement('p');p.append(document.createTextNode(s));if(er){p.prepend(Object.assign(document.createElement('i'),{className:'dot k-bad',style:'margin:7px 0 0'}));const b=document.createElement('button');b.innerHTML=ic('x');b.setAttribute('aria-label',t('Đóng','Close'));b.onclick=()=>p.remove();p.append(b)}const T=$('toast');T.append(p);if(T.matches(':popover-open'))T.hidePopover();T.showPopover();while($('toast').children.length>4)$('toast').firstChild.remove();setTimeout(()=>{p.remove();if(!T.children.length&&T.matches(':popover-open'))T.hidePopover()},er?20000:6000)}
+function ask(h,p,go){return new Promise(ok=>{const d=$('dlg');d.innerHTML=`<h2>${esc(h)}</h2><p>${esc(p)}</p><div class="acts"><button class="btn go tx" value="y">${esc(go)}</button><button class="btn tx" value="n">${t('Thôi','Back')}</button></div>`;d.onclick=e=>{if(e.target.value)d.close(e.target.value)};d.onclose=()=>ok(d.returnValue==='y');d.returnValue='';d.showModal()})}
+
+// ---- pieces: icons are Lucide (ISC) ----
+const IC={menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',moon:'<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2m-7.070-17.070 1.410 1.410m11.320 11.320 1.410 1.410M2 12h2M20 12h2M6.340 17.660l-1.410 1.410M19.070 4.930l-1.410 1.410"/>',search:'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.300-4.300"/>',x:'<path d="M18 6 6 18M6 6l12 12"/>',check:'<path d="M20 6 9 17l-5-5"/>',play:'<path d="m6 3 14 9-14 9z"/>',
+wrench:'<path d="M14.700 6.300a1 1 0 0 0 0 1.400l1.600 1.600a1 1 0 0 0 1.400 0l3.770-3.770a6 6 0 0 1-7.940 7.940l-6.910 6.910a2.120 2.120 0 0 1-3-3l6.910-6.910a6 6 0 0 1 7.940-7.940l-3.760 3.760z"/>',retry:'<path d="M21 12a9 9 0 1 1-9-9c2.520 0 4.930 1 6.740 2.740L21 8"/><path d="M21 3v5h-5"/>',sync:'<path d="M3 12a9 9 0 0 1 9-9 9.750 9.750 0 0 1 6.740 2.740L21 8"/><path d="M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.750 9.750 0 0 1-6.740-2.740L3 16"/><path d="M8 16H3v5"/>',merge:'<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/>',stop:'<circle cx="12" cy="12" r="10"/><rect x="9" y="9" width="6" height="6" rx="1"/>',
+trash:'<path d="M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2M10 11v6M14 11v6"/>',triage:'<path d="M12.830 2.180a2 2 0 0 0-1.660 0L2.600 6.080a1 1 0 0 0 0 1.830l8.580 3.910a2 2 0 0 0 1.660 0l8.580-3.900a1 1 0 0 0 0-1.830Z"/><path d="m22 17.650-9.170 4.160a2 2 0 0 1-1.660 0L2 17.650M22 12.650l-9.170 4.160a2 2 0 0 1-1.660 0L2 12.650"/>',archive:'<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4"/>',home:'<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',kanban:'<path d="M6 5v11M12 5v6M18 5v14"/>',list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.010M3 12h.010M3 18h.010"/>',
+stories:'<path d="M12 7v14M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',docs:'<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M10 9H8M16 13H8M16 17H8"/>',log:'<path d="M3 12a9 9 0 1 0 9-9 9.750 9.750 0 0 0-6.740 2.740L3 8"/><path d="M3 3v5h5M12 7v5l4 2"/>',clock:'<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',go:'<path d="M5 12h14M12 5l7 7-7 7"/>',back:'<path d="M19 12H5M12 19l-7-7 7-7"/>',fold:'<path d="m9 18 6-6-6-6"/>',zap:'<path d="M4 14a1 1 0 0 1-.780-1.630l9.900-10.200a.5.5 0 0 1 .860.460l-1.920 6.020A1 1 0 0 0 13 10h7a1 1 0 0 1 .780 1.630l-9.900 10.200a.5.5 0 0 1-.860-.460l1.920-6.020A1 1 0 0 0 11 14z"/>',alert:'<circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.010"/>',ask:'<path d="M7.900 20A9 9 0 1 0 4 16.100L2 22Z"/><path d="M9.090 9a3 3 0 0 1 5.830 1c0 2-3 3-3 3M12 17h.010"/>',found:'<path d="M15 14c.2-1 .7-1.700 1.500-2.500 1-.9 1.500-2.200 1.500-3.500A6 6 0 0 0 6 8c0 1 .2 2.200 1.500 3.500.7.7 1.300 1.500 1.500 2.500M9 18h6M10 22h4"/>',next:'<path d="m5 4 10 8-10 8zM19 5v14"/>'};
+const ic=(n,k='')=>`<svg class="i ${k}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.750" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]||''}</svg>`;
+const KD={running:'k-run',review:'k-ask',awaiting:'k-ask',waiting:'k-ask',unknown:'k-ask',done:'k-ok',failed:'k-bad',rejected:'k-bad',stuck:'k-bad',handed:'o',ready:'o'};
+const gl=s=>`<i class="dot ${KD[s]||''}" aria-hidden="true"></i>`;
+const AI={start:'play',fix:'wrench',work:'next',cancel:'stop',merge:'merge',status:'check',sync:'sync',reject:'x',triage:'triage',archive:'archive'};
+// A button is an icon with its name as tooltip; `tx` in cls shows the name too.
+const bi=(l,icon,attr,cls='')=>{const x=/\btx\b/.test(cls);return`<button type="button" class="btn ${cls}" ${attr} aria-label="${esc(l)}" ${x?'':`data-tip="${esc(l)}"`}>${ic(icon)}${x?`<span>${esc(l)}</span>`:''}</button>`};
+const bt=(l,action,args,cls='',icon)=>{const b=busy.has(kb(action,args));return bi(b?t('Đang gửi…','Sending…'):l,icon||AI[action],`data-do="${esc(action)}" data-a="${esc(JSON.stringify(args))}" ${b?'disabled':''}`,cls)};
+const pb=p=>`<span class="pb ${esc(p)}">${esc(p||'–')}</span>`,stp=(s,l)=>`<span class="st">${gl(s)}${esc(l)}</span>`,ct=n=>`<span class="ct">${n}</span>`;
+const IS=()=>({review:t('Đạt, chờ merge','Passed, to merge'),failed:t('Chưa đạt','Not passed'),running:t('Đang chạy','Running'),ready:t('Sẵn sàng','Ready'),blocked:t('Chờ batch khác','Waits for a batch'),done:t('Xong','Done'),out:t('Ngoài batch','Not in a batch')});
+const hm=x=>{const d=new Date(x),s=d.toLocaleTimeString(vi?'vi-VN':'en-GB',{hour:'2-digit',minute:'2-digit'});return d.toDateString()===new Date().toDateString()?s:d.toLocaleDateString(vi?'vi-VN':'en-GB',{day:'2-digit',month:'2-digit'})+' '+s};
+// How long a run had taken when the page was made: the page is not live, so the number does not move.
+const took=b=>{const m=Math.max(0,Math.round((new Date(b.ended||D.at)-new Date(b.started))/6e4));return!b.started?'':m<60?m+t('p','m'):m<1440?Math.floor(m/60)+t('g','h')+String(m%60).padStart(2,'0'):Math.floor(m/1440)+t(' ngày','d')};
+const fold=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/gi,'d').toLowerCase(),hit=(...a)=>fold(q).split(/\s+/).every(w=>fold(a.flat().join(' ')).includes(w));
+const batch=id=>D.batches.find(b=>b.id===id),openI=i=>!['fixed','duplicate','not-a-bug','wontfix','verified'].includes(i.status),free=i=>openI(i)&&!i.story&&!['running','review','failed'].includes(batch(i.batch)?.state);
+const pend=(a,k,v)=>D.commands.find(c=>c.state==='handed'&&(c.action===a||a==='start'&&c.action==='fix')&&c.args[k]===v);
+const canFix=i=>free(i)&&['new','open'].includes(i.status)&&i.type!=='risk'&&!pend('start','batch',i.batch),fixB=(i,c='')=>canFix(i)?bt(AC().fix+(/tx/.test(c)?'':' '+i.id),'fix',{issue:i.id},c):'';
+const isOf=b=>D.issues.filter(i=>i.batch===b.id),badOf=b=>isOf(b).filter(i=>i.state==='failed'),okn=b=>isOf(b).filter(i=>['review','done'].includes(i.state)).length,over=b=>b.state==='done'&&isOf(b).every(i=>i.state==='done');
+// The one place that says what a batch is now; every count and list on the page uses it.
+const askOf=b=>D.stories.find(s=>s.status!=='done'&&s.questions.length&&(s.batch===b.id||isOf(b).some(i=>i.story===s.key)));
+const stuckOf=b=>{const l=isOf(b).filter(i=>i.state==='running');return l.length&&l.every(i=>i.live==='blocked')?l:null};
+const stage=b=>pend('start','batch',b.id)?'handed':b.state==='running'?askOf(b)?'question':stuckOf(b)?'stuck':'running':b.queued?'queued':b.state;
+const SN=()=>({handed:t('Chờ mở session','Session not open yet'),question:t('Có câu hỏi','Has a question'),stuck:t('Đang kẹt','Stuck'),running:t('Đang chạy','Running'),queued:t('Đã hẹn chạy','Queued'),ready:t('Sẵn sàng','Ready'),blocked:t('Chờ batch khác','Waits for a batch'),review:t('Chờ merge','To merge'),failed:t('Có lỗi','Has failures'),done:t('Xong','Done')});
+const RK=['question','stuck','failed','review','running','handed','ready','queued','blocked','done'],byStage=l=>l.slice().sort((a,b)=>RK.indexOf(stage(a))-RK.indexOf(stage(b)));
+const bst=b=>stp({question:'waiting'}[stage(b)]||stage(b),SN()[stage(b)]);
+const reason=l=>l.map(i=>i.note).find(Boolean)||'';
+const waitsOn=b=>b.waits.length?t('Chờ ','Waits for ')+b.waits.map(w=>w.id+(w.batch?` (${w.batch}${w.file?t(', chung file',', same file'):''})`:'')).join(', '):'';
+const names=b=>isOf(b).map(i=>i.title).join(', ');
+const sub=b=>{const s=stage(b),x=badOf(b),n=b.issues.length;return s==='failed'?t(`${x.length}/${n} issue lỗi`,`${x.length}/${n} issues failed`)+(reason(x)?' · '+reason(x):''):s==='review'?t(`${okn(b)}/${n} issue đạt`,`${okn(b)}/${n} issues passed`)+(b.stat?.commits?` · ${b.stat.commits} commit`:''):s==='stuck'?SN().stuck+(reason(stuckOf(b))?': '+reason(stuckOf(b)):t(', chưa rõ lý do',', no reason given')):s==='question'?t('Có câu hỏi, trả lời trong Main Session','Has a question: answer it in the Main Session'):s==='running'?t(`${okn(b)}/${n} đạt`,`${okn(b)}/${n} passed`):['blocked','queued'].includes(s)?waitsOn(b):names(b)};
+// A batch's buttons: icons in a row, icon and name in the detail (full).
+function bacts(b,full){const id=b.id,c=pend('start','batch',id),nm=(a,l)=>full?a:l,go=full?'go tx':'',tx=full?'tx':'',no=full?'no tx':'no',x=badOf(b).length;
+ if(c)return bt(t('Bỏ lệnh chạy','Drop the run'),'reject',{cmd:c.id},tx);
+ if(b.state==='ready')return bt(nm(t('Chạy batch','Run the batch'),t('Chạy ','Run ')+id),'start',{batch:id},go);
+ if(b.state==='blocked')return b.queued?bt(t('Bỏ hẹn chạy','Unqueue'),'cancel',{batch:id},tx,'x'):bt(t('Tự chạy khi hết chờ','Run once unblocked'),'start',{batch:id},tx,'clock');
+ if(b.state==='running')return full?bt(t('Hủy lượt chạy','Cancel the run'),'cancel',{batch:id},no):'';
+ if(['review','failed'].includes(b.state)){const can=b.stat?.commits!==0&&(okn(b)||!x);return(b.retry?bt(t('Chạy lại phần lỗi','Retry what failed'),'start',{batch:id},go,'retry'):'')+(can&&(full||!b.retry)?bt(x?t(`Merge ${okn(b)}/${b.issues.length} issue đạt`,`Merge ${okn(b)}/${b.issues.length} that passed`):'Merge','merge',{batch:id},b.retry?tx:full?go:'tx'):'')+(full?bt(t('Bỏ kết quả','Discard the result'),'cancel',{batch:id,discard:true},no,'trash'):'')}
+ return over(b)?bt(t('Dọn khỏi hub','Archive'),'archive',{batch:id},tx):''}
+const txc=s=>esc(s).replace(/`([^`]+)`/g,'<code>$1</code>'),none=s=>`<p class="none">${s}</p>`;
+const row=(o,icon,h,m,acts='',cls='')=>`<div class="rw ${cls}"><button type="button" class="ro" ${o}>${icon}<span class="tb"><b>${h}</b>${m?`<span class="sub">${m}</span>`:''}</span></button>${acts?`<div class="acts">${acts}</div>`:''}</div>`;
+const sec=(h,n,body,acts='')=>`<section class="sec"><div class="sh"><h2>${h}</h2>${n?ct(n):''}${acts?`<div class="acts">${acts}</div>`:''}</div>${body}</section>`;
+const foldB=(k,on,h)=>`<button type="button" class="fold" id="fd-${esc(k)}" data-fold="${esc(k)}" aria-expanded="${on}">${ic('fold')}${h}</button>`,isOn=(k,d)=>folds.has(k)?folds.get(k):d;
+
+// ---- views ----
+// What waits for the user, most urgent first. Questions are answered in the Main Session, the hub only tells.
+const arrow=(l,attr)=>bi(l,'go',attr);
+function inbox(){const main=t('trả lời trong Main Session','answer in the Main Session'),op=b=>`data-open="b:${esc(b.id)}"`,bs=byStage(D.batches);
+ const B=b=>{const s=stage(b),k={failed:['alert','k-bad'],stuck:['alert','k-bad'],question:['ask','k-ask'],review:['merge','k-ask']}[s];return row(op(b),ic(k[0],k[1]),esc(b.name),`${esc(b.id)} · ${esc(sub(b))}`,bacts(b)||arrow(t('Xem ','Open ')+b.id,op(b)))};
+ const R=(a,i,h,m,l)=>row(a,ic(i,'k-ask'),h,m,arrow(l,a)),has=s=>D.batches.some(b=>stage(b)==='question'&&askOf(b)===s);
+ return[...bs.filter(b=>['question','stuck','failed'].includes(stage(b))).map(B),
+ ...D.commands.filter(c=>c.state==='awaiting').map(c=>R('data-view="log"','ask',esc(what(c)),t('Chờ bạn duyệt trong Main Session','Waits for your OK in the Main Session'),t('Xem nhật ký','Open the log'))),
+ ...D.stories.filter(s=>s.status!=='done'&&s.questions.length&&!has(s)).map(s=>R(`data-open="s:${esc(s.key)}"`,'ask',esc(s.title),`${esc(s.key)} · ${t('Có câu hỏi, ','Has a question: ')+main}`,t('Xem câu hỏi','See the question'))),
+ ...bs.filter(b=>stage(b)==='review').map(B),
+ ...D.found.map(f=>R(`data-open="f:${esc(f.key)}"`,'found',t('Phát hiện mới','New finding'),`${esc(f.batch)} · ${esc(f.text)}`,t('Xem phát hiện','See the finding'))),
+ ...D.commands.filter(c=>c.state==='unknown').slice(0,3).map(c=>R('data-view="log"','alert',esc(what(c)),t('Không rõ kết quả','Result unknown'),t('Xem nhật ký','Open the log')))]}
+// The batches that were started; nothing to show once all of them are done.
+function pulse(){const G=[['run',t('đang chạy','running'),['running']],['ask',t('chờ bạn','wait for you'),['question','review']],['ok',t('hoàn thành','done'),['done']],['bad',t('lỗi, kẹt','failed, stuck'),['failed','stuck']]].map(([k,l,ss])=>({k,l,b:D.batches.filter(b=>ss.includes(stage(b)))})).filter(x=>x.b.length),n=G.reduce((s,x)=>s+x.b.length,0);
+ if(!G.some(x=>x.k!=='ok'))return'';const tip=x=>`data-tip="${esc(x.b.map(b=>b.id+' '+b.name).join(', '))}"`;
+ return`<div id="pulse"><div class="sb" role="img" aria-label="${esc(G.map(x=>x.b.length+' batch '+x.l).join(', '))}">${G.map(x=>`<i style="flex-grow:${x.b.length};background:var(--${x.k})" ${tip(x)}></i>`).join('')}</div><div class="sl">${G.map(x=>`<span ${tip(x)}><i class="dot k-${x.k}"></i>${x.b.length} ${x.l}</span>`).join('')}<span class="m">${n} batch</span></div></div>`}
+const PR=['P0','P1','P2','P3'],SEV=['blocker','critical','major','minor','trivial'],ord=i=>(PR.indexOf(i.priority)+5)%5*10+(SEV.indexOf(i.severity)+6)%6,topI=b=>isOf(b).slice().sort((a,c)=>ord(a)-ord(c))[0];
+const runRow=b=>{const x=isOf(b).filter(i=>i.live==='blocked').length;return`<div class="rw one"><button type="button" class="ro" data-open="b:${esc(b.id)}">${gl('running')}<span class="id">${esc(b.id)}</span><b class="tb">${esc(b.name)}</b><span class="m">${esc(sub(b))}${x?`<span class="bad">, ${x} ${t('kẹt','stuck')}</span>`:''}</span><span class="el" data-tip="${esc(t(`Bắt đầu ${hm(b.started)}, tính đến lần cập nhật`,`Started ${hm(b.started)}, as of the last update`))}">${took(b)}</span></button></div>`};
+const doneRow=b=>`<div class="rw one"><button type="button" class="ro" data-open="b:${esc(b.id)}">${gl('done')}<span class="id">${esc(b.id)}</span><b class="tb">${esc(b.name)}</b><span class="m">${b.issues.length} issue</span></button><div class="acts">${bacts(b)}</div></div>`;
+function hub(){if(q.trim())return find();
+ const need=inbox(),tr=pend('triage'),wait=byStage(D.batches).filter(b=>['handed','queued'].includes(stage(b))),run=D.batches.filter(b=>stage(b)==='running'),fin=D.batches.filter(b=>stage(b)==='done'),open=isOn('done',false),rest=D.batches.filter(b=>['ready','blocked'].includes(stage(b)));
+ const cand=[...D.batches.filter(b=>stage(b)==='ready').map(b=>({b,i:topI(b)})),...D.issues.filter(i=>!i.batch&&canFix(i)).map(i=>({i}))].sort((a,c)=>(a.i?ord(a.i):99)-(c.i?ord(c.i):99)||(a.b?0:1)-(c.b?0:1)).slice(0,3);
+ const nx=cand.map(({b,i},n)=>b?row(`data-open="b:${esc(b.id)}"`,n?'<i class="sp"></i>':ic('zap'),`${i?pb(i.priority)+' ':''}<span class="id">${esc(b.id)} ·</span> ${esc(b.name)}`,esc(names(b)),bacts(b),n?'nxt':'nxt hi'):row(`data-open="i:${esc(i.id)}"`,n?'<i class="sp"></i>':ic('zap'),`${pb(i.priority)} <span class="id">${esc(i.id)} ·</span> ${esc(i.title)}`,t('Issue ngoài batch','Not in a batch'),fixB(i),n?'nxt':'nxt hi'));
+ return`${pulse()}${sec(t('Cần bạn','Needs you'),need.length,need.join('')||none(t('Không có gì chờ bạn.','Nothing waits for you.')),tr?`<span class="m sm">${t('Main Session đang triage','The Main Session has the triage')}</span>${bt(t('Bỏ yêu cầu triage','Drop the triage'),'reject',{cmd:tr.id})}`:bt('Triage','triage',{},'tx'))}
+${sec(t('Nên chạy tiếp','Run next'),0,wait.map(b=>row(`data-open="b:${esc(b.id)}"`,ic('clock'),`<span class="id">${esc(b.id)} ·</span> ${esc(b.name)}`,esc(SN()[stage(b)]+(waitsOn(b)?', '+waitsOn(b).toLowerCase():'')),bacts(b))).join('')+nx.join('')||none(D.issues.some(openI)?t('Chưa có batch nào sẵn sàng. Bấm Triage để Main Session xếp hạng và chia batch.','No batch is ready. Press Triage: the Main Session ranks the issues and groups them.'):t('Không còn issue nào đang mở.','No open issues.')),rest.length>cand.filter(x=>x.b).length?bi(t(`Xem cả ${rest.length} batch chưa chạy`,`See all ${rest.length} batches not run yet`),'list','data-view="kanban" data-mode="list"'):'')}
+${run.length?sec(t('Đang chạy','Running'),run.length,run.map(runRow).join('')):''}
+${fin.length?`<section class="sec"><div class="sh">${foldB('done',open,`<h2>${t('Đã hoàn thành','Done')}</h2>${ct(fin.length)}`)}${fin.some(over)?`<div class="acts">${bt(t('Dọn các batch đã xong vào kho lưu trữ','Archive the finished batches'),'archive',{})}</div>`:''}</div>${open?fin.map(doneRow).join(''):''}</section>`:''}`}
+const iRow=i=>`<div class="ir" style="padding-left:0"><button type="button" class="co" data-open="i:${esc(i.id)}">${pb(i.priority)}<span class="id">${esc(i.id)}</span><span class="tt">${esc(i.title)}</span></button>${iSt(i)}${fixB(i)}</div>`;
+const iSt=i=>i.state==='out'&&i.story?stp('running','Story '+i.story):i.state==='out'?stp('ready',SL()[i.status]||i.status):i.state==='running'&&i.live?stp({blocked:'stuck',todo:'ready'}[i.live]||'running',{blocked:SN().stuck,todo:t('Chưa tới lượt','Not started')}[i.live]||t('Đang làm','In progress')):stp(i.state,IS()[i.state]);
+const bFind=b=>row(`data-open="b:${esc(b.id)}"`,'',`<span class="id">${esc(b.id)} ·</span> ${esc(b.name)}`,esc(names(b)),bst(b)+bacts(b));
+const sFind=x=>row(`data-open="s:${esc(x.key)}"`,'',esc(x.title),`${esc(x.key)} · ${x.tickets.filter(k=>k.status==='done').length}/${x.tickets.length} task`,stp(SD[x.status],SL()[x.status]));
+const dRow=d=>`<div class="rw one"><button type="button" class="ro" data-doc="${esc(d.path)}"><b class="tb" style="font-weight:500">${esc(d.path.split('/').pop())}</b><span class="m sm">${hm(d.at)}</span></button></div>`;
+function find(){const a=[['Batch',D.batches.filter(b=>hit(b.id,b.name)).map(bFind)],['Issue',D.issues.filter(i=>hit(i.id,i.title,i.desc,i.area,i.files)).map(iRow)],['Story',D.stories.filter(x=>hit(x.key,x.title,x.tickets.map(k=>k.id+' '+k.title))).map(sFind)],['Task',D.stories.flatMap(s=>s.tickets.filter(k=>hit(k.id,k.title,k.desc)).map(k=>row(`data-open="k:${esc(k.id)}"`,'',esc(k.title),`${esc(k.id)} · ${esc(k.owner)}`,stp(SD[k.status]||'',SL()[k.status]))))],[t('Tài liệu','Documents'),D.docs.filter(d=>hit(d.path)).map(dRow)]].filter(x=>x[1].length).map(([h,l])=>sec(h,l.length,l.slice(0,12).join(''))).join('');return a||none(t('Không tìm thấy gì.','Nothing found.'))}
+const CL=()=>[['wontfix',t('Không sửa',"Won't fix")],['not-a-bug',t('Không phải lỗi','Not a bug')],['duplicate',t('Trùng','Duplicate')]];
+const CLV=i=>[...(i.type==='check'?[['verified',t('Đã kiểm, đạt','Checked, fine')]]:[]),...CL()];
+const COL=()=>[['blocked',t('Đang chờ','Waiting'),['blocked'],t('Không batch nào phải chờ.','No batch waits.')],['ready',t('Sẵn sàng','Ready'),['ready'],t('Không còn batch sẵn sàng.','No batch is ready.')],['running',t('Đang chạy','Running'),['running'],t('Kéo một batch hoặc một issue vào đây để chạy.','Drag a batch or an issue here to run it.')],['review',t('Chờ merge','To merge'),['review','failed'],t('Batch chạy xong sẽ hiện ở đây.','A batch shows here when its run ends.')],['done',t('Xong','Done'),['done'],t('Kéo batch đã đạt vào đây để merge.','Drag a passed batch here to merge it.')]];
+const tint=s=>{const k={question:'ask',stuck:'bad'}[s]||(KD[s]||'').replace('k-','');return k==='o'?'class="kb o"':k?`class="kb" style="--t:var(--${k})"`:'class="kb"'};
+const drg=i=>canFix(i)?`draggable="true" data-di="${esc(i.id)}"`:'';
+const card=i=>`<li class="c ${open==='i:'+i.id?'cur':''}" ${drg(i)}><button type="button" class="co" data-open="i:${esc(i.id)}"><span class="id">${esc(i.id)}</span> <span class="tt">${esc(i.title)}</span>${['ready','done','blocked','review'].includes(i.state)?'':iSt(i)}</button>${fixB(i)}</li>`;
+function kanban(){const seen=i=>hit(i.id,i.title,i.desc,i.area,i.files,i.priority,i.batch),outs=D.issues.filter(i=>!i.batch&&openI(i)&&seen(i)),out0=t('Ngoài batch','Not in a batch');
+ const top=`<div class="tool"><span class="m">${D.issues.length} issue, ${D.batches.length} batch</span>${['list','board'].map(m=>bi(m==='list'?t('Dạng list','List'):t('Dạng cột','Columns'),m==='list'?'list':'kanban',`data-mode="${m}" aria-pressed="${mode===m}"`)).join('')}</div>`;
+ if(mode==='list'){const ir=i=>`<div class="ir" ${drg(i)}><button type="button" class="co" data-open="i:${esc(i.id)}">${pb(i.priority)}<span class="id">${esc(i.id)}</span><span class="tt">${esc(i.title)}</span></button>${['ready','blocked','done','review'].includes(i.state)?'':iSt(i)}${fixB(i)||'<span class="sp"></span>'}</div>`;
+  const grp=(k,on,h,right,is)=>`<section class="g"><div class="gh">${foldB(k,on,h)}<div class="acts">${right}</div></div>${on?is.map(ir).join(''):''}</section>`;
+  const g=byStage(D.batches).map(b=>{const is=isOf(b).filter(seen),s=stage(b);return is.length?grp('g-'+b.id,!!q||isOn('g-'+b.id,s!=='done'),`<span><b style="font-weight:600">${esc(b.name)}</b> <span class="id">${esc(b.id)}${['blocked','queued'].includes(s)&&b.waits.length?', '+esc(waitsOn(b).toLowerCase()):''}</span></span>`,bst(b)+(bacts(b)||bi(t('Xem ','Open ')+b.id,'go',`data-open="b:${esc(b.id)}"`)),is):''}).join('')+(outs.length?grp('g-out',isOn('g-out',true),`<b style="font-weight:600">${out0}</b>`,'',outs):'');
+  return top+(g||none(t('Không tìm thấy gì.','Nothing found.')))}
+ return`${top}<div id="kan">${COL().map(([k,l,ss,e])=>{const bs=D.batches.filter(b=>ss.includes(b.state)),out=k==='blocked'?outs:[];let n=out.length;
+  const h=bs.map(b=>{const is=isOf(b).filter(seen),s=stage(b);n+=is.length;if(!is.length)return'';const dr=b.state==='ready'||b.state==='review',w=b.state==='blocked'?[b.queued?SN().queued:'',waitsOn(b)].filter(Boolean).join(', '):'';return`<section ${tint(s)}><div class="kh" ${dr?`draggable="true" data-db="${esc(b.id)}"`:''}><button type="button" class="kt" data-open="b:${esc(b.id)}">${esc(b.name)} <span class="id">${esc(b.id)}</span></button><div class="acts">${bacts(b).replace('btn tx','btn').replace('<span>Merge</span>','')}</div></div>${w?`<p class="why">${esc(w)}</p>`:['failed','stuck','question','handed'].includes(s)?`<p class="why">${bst(b)}</p>`:''}<ul>${is.map(card).join('')}</ul></section>`}).join('')+(out.length?`<section class="kb"><div class="kh"><b style="font-weight:600">${out0}</b></div><ul>${out.map(card).join('')}</ul></section>`:'');
+  return`<section class="col" data-col="${k}"><h2>${gl(k)}${l}<span class="m">${n}</span></h2>${h||none(e)}</section>`}).join('')}</div>`}
+const stS=(l,v,d,id)=>`<select ${d} aria-label="${t('Trạng thái','Status')} ${esc(id)}" ${[...busy.keys()].some(k=>k.startsWith('status')&&k.includes(`"${id}"`))?'disabled':''}>${l.map(o=>`<option value="${o}" ${o===v?'selected':''}>${SL()[o]||esc(o)}</option>`).join('')}</select>`;
+const SD={done:'done',doing:'running',blocked:'stuck',todo:'ready'};
+const h3=s=>`<h3 class="sub3">${s}</h3>`;
+const tkS=(s,x)=>s.batch?stp(SD[x.status]||'',SL()[x.status]):stS(['todo','doing','blocked','done','dropped'],x.status,`data-tk="${esc(x.id)}"`,x.id);
+// A story's questions are only shown: the user answers them in the Main Session.
+function storyB(s){const done=s.tickets.filter(k=>k.status==='done').length,n=s.tickets.length,fs=s.findings.filter(f=>['open','reopened','challenged'].includes(f.status));
+ return`${s.questions.length&&s.status!=='done'?h3(t('Chờ bạn trả lời trong Main Session','Waits for your answer in the Main Session'))+s.questions.map(x=>`<p class="ln">${gl('waiting')}${txc(x.q||x)}</p>`).join(''):''}${n?`<div class="bar" role="img" aria-label="${done}/${n} task" data-tip="${done}/${n} task"><i style="width:${done/n*100}%"></i></div>`+h3(`Task ${done}/${n}`)+s.tickets.map(x=>`<div class="tk"><button type="button" class="co" data-open="k:${esc(x.id)}"><span class="id">${esc(x.id)}</span> <span class="tt">${esc(x.title)}</span>${ic('fold')}</button><span class="sm m">${esc(x.owner)}</span>${x.priority?pb(x.priority):''}${tkS(s,x)}</div>`).join(''):''}${s.gates.length?h3('Gate')+`<div class="gt">${s.gates.map(g=>{const v=s.verdicts[g]?.v;return stp(v==='PASS'||s.status==='done'?'done':v==='FAIL'?'failed':'ready',g)}).join('')}</div>`:''}${fs.length?h3(t('Finding còn mở','Open findings'))+fs.map(f=>`<p class="ln">${gl(f.blocking?'failed':'')}${esc(f.id)} ${esc(f.title)} <span class="m sm">${esc(f.by)}, ${esc(f.severity)}</span></p>`).join(''):''}`}
+const storyA=(s,cls)=>{const c=pend('work','story',s.key);return s.status==='done'||s.batch?'':c?bt(t('Bỏ lệnh làm tiếp','Drop the request'),'reject',{cmd:c.id},cls):bt(cls?AC().work:t('Làm tiếp ','Continue ')+s.key,'work',{story:s.key},cls)};
+const storyS=s=>pend('work','story',s.key)?stp('handed',ST().handed):s.status!=='done'&&s.questions.length?stp('waiting',SN().question):stp(SD[s.status]||'',SL()[s.status]);
+function storiesV(){const a=D.stories.filter(s=>hit(s.key,s.title,s.tickets.map(x=>x.title),s.issues)),R=['blocked','doing','todo'],o=a.filter(s=>s.status!=='done').sort((x,y)=>R.indexOf(x.status)-R.indexOf(y.status)),d=a.filter(s=>s.status==='done');
+ return(o.map(s=>{const k='s-'+s.key,on=isOn(k,s.status!=='todo');return`<section class="sec"><div class="sh">${foldB(k,on,`<h2>${esc(s.title)}</h2>`)}<div class="acts">${storyS(s)}${storyA(s,'')}</div></div><p class="nx">${esc([s.key,s.batch].filter(Boolean).join(', '))}${s.next?' · '+esc(s.next):''}</p>${on?storyB(s):''}</section>`}).join('')||`<section class="sec">${none(t('Không có story nào đang mở. Story xuất hiện khi một batch hoặc workflow bắt đầu.','No open stories. One appears when a batch or a workflow starts.'))}</section>`)+(d.length?sec(t('Đã xong','Done'),d.length,d.map(sFind).join('')):'')}
+const inl=s=>esc(s).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g,'<a href="$2" rel="noreferrer">$1</a>');
+function md(s){let o='',ul=0,pre=0,tb=0;const end=()=>{if(ul)o+='</ul>';if(tb)o+='</table>';ul=tb=0};for(const l of s.replace(/^---\n[^]*?\n---\n/,'').split('\n')){if(/^\s*```/.test(l)){end();o+=pre?'</pre>':'<pre>';pre=!pre;continue}if(pre){o+=esc(l)+'\n';continue}let m;if(m=l.match(/^(#{1,4})\s+(.*)/)){end();o+=`<h${m[1].length}>${inl(m[2])}</h${m[1].length}>`}else if(m=l.match(/^\s*(?:[-*]|\d+\.)\s+(.*)/)){if(!ul){end();o+='<ul>';ul=1}o+=`<li>${inl(m[1])}</li>`}else if(/^\s*\|/.test(l)){if(/^[\s|:-]+$/.test(l))continue;if(!tb){end();o+='<table>';tb=1}o+=`<tr>${l.trim().replace(/^\||\|$/g,'').split('|').map(c=>`<td>${inl(c.trim())}</td>`).join('')}</tr>`}else if(l.trim()){end();o+=`<p>${inl(l)}</p>`}else end()}end();return o+(pre?'</pre>':'')}
+function docsV(){if(doc)return`<div class="tool"><button type="button" class="btn" data-doc="" id="dback" aria-label="${t('Về danh sách tài liệu','Back to the documents')}" data-tip="${t('Về danh sách tài liệu','Back to the documents')}">${ic('back')}</button><span class="h m">${esc(doc.path)}</span></div><article class="md">${md(doc.text)}</article>`;
+ const g=new Map();for(const d of D.docs.filter(d=>hit(d.path))){const k=d.path.includes('/')?d.path.slice(0,d.path.lastIndexOf('/')):t('Gốc dự án','Project root');g.set(k,[...(g.get(k)||[]),d])}
+ return[...g].map(([k,a])=>`<section class="sec"><h2 class="sub3" style="margin-top:0">${esc(k)}</h2>${a.map(dRow).join('')}</section>`).join('')||`<section class="sec">${none(q?t('Không tìm thấy gì.','Nothing found.'):t('Chưa có tài liệu Markdown nào.','No Markdown documents yet.'))}</section>`}
+function logV(){const EV={result:e=>t(`${e.ok} đạt, ${e.bad} chưa đạt`,`${e.ok} passed, ${e.bad} not passed`)+(e.note?'. '+e.note:''),found:e=>`${e.file}: ${e.text}`,error:e=>e.note};
+ const op=D.commands.filter(c=>['running','handed','awaiting'].includes(c.state)),r=c=>`<div class="lg"><span class="m sm">${hm(c.at)}</span><p>${esc(what(c))}${c.note?` <span class="m">${esc(c.note)}</span>`:''}</p><span class="acts">${stp(c.state,ST()[c.state])}${c.state==='handed'?bt(t('Bỏ lệnh','Drop'),'reject',{cmd:c.id}):''}</span></div>`;
+ const rest=[...D.commands.filter(c=>!op.includes(c)).map(c=>[c.at,r(c),what(c)+c.note]),...D.events.map(e=>[e.at,`<div class="lg"><span class="m sm">${hm(e.at)}</span><p>${esc(e.batch||'')} <span class="m">${esc((EV[e.type]||(()=>e.type))(e))}</span></p><span class="st">${t('Báo cáo','Report')}</span></div>`,JSON.stringify(e)])].filter(x=>hit(x[2])).sort((a,b)=>b[0].localeCompare(a[0]));
+ return(op.length?sec(t('Đang chờ','Waiting'),op.length,op.map(r).join('')):'')+sec(t('Lịch sử','History'),0,rest.map(x=>x[1]).join('')||none(t('Chưa có gì.','Nothing yet.')))}
+function paneV(){const k=open[0],id=open.slice(2);
+ if(k==='f'){const f=D.found.find(x=>x.key===id);return f?`<h2>${t('Phát hiện mới từ ','New finding from ')}${esc(f.batch)}</h2><p class="h m" style="margin:8px 0 14px">${esc(f.file)}</p><p>${txc(f.text)}</p><p class="m" style="margin-top:14px">${t('Chọn thêm vào backlog hay bỏ qua trong Main Session.','Choose in the Main Session: into the backlog, or ignored.')}</p>`:null}
+ if(k==='s'){const s=D.stories.find(x=>x.key===id);return s?`<h2>${esc(s.title)}</h2><p class="m">${esc([s.key,s.batch].filter(Boolean).join(', '))}</p><div class="pa">${storyS(s)}${storyA(s,'go tx')}</div>${s.next&&s.status!=='done'?`<p class="nx">${esc(s.next)}</p>`:''}${storyB(s)}`:null}
+ if(k==='k'){const s=D.stories.find(x=>x.tickets.some(y=>y.id===id)),x=s?.tickets.find(y=>y.id===id);if(!x)return null;
+  const lk=(o,l)=>`<button type="button" class="kt" data-open="${esc(o)}">${esc(l)}</button>`,ls=a=>a.map(y=>`<p class="ln">${txc(y)}</p>`).join(''),own=x.acs?.length?x.acs:s.accept,fs=s.findings.filter(f=>f.owner===id),is=x.issues.map(n=>D.issues.find(i=>i.id===n)).filter(Boolean);
+  const dep=(x.depends||[]).map(d=>{const y=s.tickets.find(z=>z.id===d);return y?`<div class="ln">${gl(SD[y.status])}${lk('k:'+d,d)} ${esc(y.title)} <span class="m sm">${esc(SL()[y.status])}</span></div>`:`<p class="ln">${esc(d)}</p>`}).join('');
+  return`<h2>${esc(x.title)} <span class="id">${esc(x.id)}</span></h2><div class="pa">${tkS(s,x)}</div>${x.desc?`<p>${txc(x.desc)}</p>`:`<p class="m">${t('Task này chưa có mô tả.','This task has no description.')}</p>`}${own?.length?h3(x.acs?.length?t('Xong khi','Done when'):t('Xong khi (của cả story)','Done when (the whole story)'))+ls(own):''}${dep?h3(t('Chờ task','Waits for'))+dep:''}${fs.length?h3('Finding')+fs.map(f=>{const o=['open','reopened','challenged'].includes(f.status);return`<p class="ln">${gl(o?f.blocking?'failed':'':'done')}${esc(f.id)} ${esc(f.title)} <span class="m sm">${esc(f.by)}, ${esc(f.severity)}, ${o?t('còn mở','open'):t('đã xử lý','closed')}</span></p>${f.detail?`<p class="m sm">${txc(f.detail)}</p>`:''}${f.test?`<p class="h m">${esc(f.test)}</p>`:''}`}).join(''):''}${is.length?h3('Issue')+is.map(iRow).join(''):''}<dl>${[['Story',lk('s:'+s.key,s.key+' '+s.title)],[t('Người làm','Owner'),esc(x.owner)],[t('Ưu tiên','Priority'),x.priority&&pb(x.priority)],['Sprint',esc(x.sprint)],['File',(x.files||[]).map(f=>`<span class="h">${esc(f)}</span>`).join('<br>')]].filter(y=>y[1]).map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`}
+ if(k==='b'){const b=batch(id);if(!b)return null;const a=bacts(b,1),q=askOf(b),x=sub(b);return`<h2>${esc(b.name)} <span class="id">${esc(b.id)}</span></h2><p style="margin-top:4px">${bst(b)}${b.started?` <span class="m sm">· ${b.ended?t('chạy trong ','ran for '):t('đã chạy ','running for ')}${took(b)}</span>`:''}</p>${['ready','done','handed','question'].includes(stage(b))||!x?'':`<p style="margin-top:8px">${esc(x)}</p>`}${stage(b)==='question'?q.questions.map(y=>`<p style="margin-top:8px">${txc(y.q||y)}</p>`).join('')+`<p class="m sm">${t('Trả lời trong Main Session.','Answer in the Main Session.')}</p>`:''}${a?`<div class="pa">${a}</div>`:''}${/"cancel"/.test(a)&&!b.queued?`<p class="m sm">${t('Hủy hoặc bỏ kết quả vẫn giữ nguyên nhánh và worktree.','Cancelling or discarding keeps the branch and its worktree.')}</p>`:''}${h3('Issue')}${isOf(b).map(i=>iRow(i)+(i.note&&i.state!=='done'?`<p class="m sm" style="padding:0 0 8px 38px">${txc(i.note)}</p>`:'')).join('')}${b.branch?h3(t('Nhánh','Branch'))+`<p class="h">${esc(b.branch)}${b.stat?.commits?` <span class="m">${b.stat.commits} commit, +${b.stat.add} −${b.stat.del}</span>`:''}</p>`:''}`}
+ const i=D.issues.find(x=>x.id===id);if(!i)return null;
+ const L=[[t('Mô tả','Description'),txc(i.desc)],[t('Xong khi','Done when'),txc(i.accept)],[t('Ưu tiên','Priority'),i.priority&&pb(i.priority)],[t('Mức độ','Severity'),esc(i.severity)],[t('Loại','Type'),esc(i.type)],[t('Khu vực','Area'),esc(i.area)],['Batch',i.batch&&`<button type="button" class="kt" data-open="b:${esc(i.batch)}">${esc(i.batch)}</button>`],['Story',i.story&&`<button type="button" class="kt" data-open="s:${esc(i.story)}">${esc(i.story)}</button>`],[t('Cần có sẵn','Must be up'),txc(i.needs)],['File',(i.files||[]).map(f=>`<span class="h">${esc(f)}</span>`).join('<br>')],[t('Phụ thuộc','Depends on'),esc((i.depends||[]).join(', '))]].filter(x=>x[1]);
+ const own=free(i)||!openI(i)&&!i.story&&!['running','review','failed'].includes(batch(i.batch)?.state),l=[...new Set([openI(i)?i.status:'open',...(openI(i)&&i.status!=='open'?['open']:[]),...CLV(i).map(x=>x[0]),i.status])];
+ return`<h2>${esc(i.title)} <span class="id">${esc(i.id)}</span></h2><p style="margin-top:4px">${iSt(i)}</p>${own||canFix(i)?`<div class="pa">${fixB(i,'go tx')}${own?stS(l,i.status,`data-is="${esc(i.id)}"`,i.id):''}</div>`:''}${i.note?h3(t('Kết quả','Result'))+`<p>${txc(i.note)}</p>`:''}${i.commits?.length?h3('Commit')+i.commits.map(c=>`<p class="ln"><span class="h">${esc(c.h)}</span> ${esc(c.s)}</p>`).join(''):''}<dl>${L.map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`}
+
+// ---- the frame: a top bar, a drawer to move between views, one detail at the right ----
+const VW=()=>[['home',t('Tổng quan','Overview')],['kanban','Board'],['stories','Story'],['docs',t('Tài liệu','Documents')],['log',t('Nhật ký','Log')]];
+const dark=()=>getComputedStyle(document.documentElement).colorScheme==='dark'||!document.documentElement.dataset.theme&&matchMedia('(prefers-color-scheme:dark)').matches;
+const same=e=>{if(!e||e===document.body)return null;if(e.id)return()=>$(e.id);const at=[...e.attributes].filter(a=>/^data-(?!tip)/.test(a.name));return at.length?()=>[...(e.closest?.('dialog')||$('app')).querySelectorAll(e.tagName)].find(x=>at.every(a=>x.getAttribute(a.name)===a.value)):null};
+// Every draw keeps the focus and the scroll.
+function draw(){if(!D)return;const act=document.activeElement,again=same(act),sel=act?.matches?.('input')&&[act.selectionStart,act.selectionEnd],sc=['pane','kan'].map(i=>[i,$(i)?.scrollTop,$(i)?.scrollLeft]);
+ const name=VW().find(x=>x[0]===view)[1],wide=view==='kanban'&&mode==='board',d=dark();
+ $('bar').innerHTML=`${bi(t('Mở menu','Open the menu'),'menu','id="menu"')}<h1><span class="pj">HUB<i>/</i></span>${name}</h1>${bi(t('Tìm','Search'),'search',`id="fb" aria-expanded="${finding}"`)}<span id="net">${busy.has(kb('sync',{}))?bt('','sync',{}):`<button type="button" class="btn" data-do="sync" data-a="{}" data-tip="${esc(t(`Cập nhật lúc ${hm(D.at)}. Bấm để làm mới.`,`Updated ${hm(D.at)}. Press to refresh.`))}" aria-label="${esc(t(`Làm mới, cập nhật lúc ${hm(D.at)}`,`Refresh, updated ${hm(D.at)}`))}">${ic('sync')}${hm(D.at)}</button>`}</span>${bi(d?t('Nền sáng','Light'):t('Nền tối','Dark'),d?'sun':'moon','id="theme"')}`;
+ for(const e of[$('bar'),$('find'),$('view')])e.classList.toggle('wide',wide);
+ $('find').hidden=!finding;$('q').placeholder=t('Tìm issue, batch, story, tài liệu','Search issues, batches, stories, documents');$('q').setAttribute('aria-label',t('Tìm','Search'));
+ const n=inbox().length;
+ $('nav').setAttribute('aria-label','Menu');$('nav').innerHTML=`<div class="nh"><b>${esc(D.project)}</b>${bi(t('Đóng menu','Close the menu'),'x','id="nx"')}</div><ul>${VW().map(([k,l])=>`<li><button type="button" data-view="${k}" ${view===k?'aria-current="page"':''}>${ic(k)}${l}${k==='home'&&n?ct(n):''}</button></li>`).join('')}</ul>`;
+ $('view').innerHTML=view==='kanban'?kanban():view==='stories'?storiesV():view==='docs'?docsV():view==='log'?logV():hub();
+ const inP=$('pane').contains(act),refocus=()=>{const e=again?.();if(e&&e!==document.activeElement){e.focus({preventScroll:true});if(sel)e.setSelectionRange(...sel)}};if(!inP)refocus();
+ const p=open&&paneV(),P=$('pane');if(!p){open=null;if(P.open)P.close()}else{P.innerHTML=`<div class="ph">${bi(t('Đóng','Close'),'x','id="x"')}</div>${p}`;if(!P.open){P.showModal();P.scrollTop=0}}
+ for(const[i,y,x]of sc){const e=$(i);if(e&&y!=null){e.scrollTop=y;e.scrollLeft=x}}
+ if(inP)refocus();
+}
+function load(p){if(!p){doc=null;return draw()}const x=D.texts[p];if(!x)return toast(t('Tài liệu quá dài nên không có trong trang này. Mở file trên máy để xem.','Too long to be in this page. Open the file on your computer.'),1);doc=x;draw();scrollTo(0,0)}
+const show=o=>{open=o;if(o)$('pane').scrollTop=0;draw()},seek=on=>{finding=on;if(!on)q=$('q').value='';draw();if(on)$('q').focus()};
+
+document.addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value;draw()}});
+document.addEventListener('change',async e=>{const x=e.target,d=x.dataset,to=x.value;if(!d.tk&&!d.is)return;await act('status',d.tk?{ticket:d.tk,to}:{issue:d.is,to});draw()});
+document.addEventListener('click',async e=>{for(const i of['nav','pane'])if(e.target===$(i)){const b=e.target.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right)$(i).close()}
+ const x=e.target.closest('button');if(!x||x.disabled||x.closest('#dlg,#toast'))return;const d=x.dataset;
+ if(x.id==='menu')$('nav').showModal();
+ else if(x.id==='nx')$('nav').close();
+ else if(x.id==='x')$('pane').close();
+ else if(x.id==='fb')seek(!finding);
+ else if(x.id==='theme'){theme=dark()?'light':'dark';document.documentElement.dataset.theme=theme;keep();draw()}
+ else if(d.view||d.mode){if($('nav').open)$('nav').close();open=null;if(d.view)doc=null;view=d.view||view;mode=d.mode||mode;keep();draw();scrollTo(0,0)}
+ else if(d.do)act(d.do,JSON.parse(d.a));
+ else if(d.fold){folds.set(d.fold,x.getAttribute('aria-expanded')!=='true');draw()}
+ else if(d.open)show(d.open);
+ else if(d.doc!=null){view='docs';keep();load(d.doc)}});
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change',draw);
+$('pane').addEventListener('close',()=>{if(open){open=null;draw()}});
+// One tooltip for every icon and mark; it is a popover, so it shows above a dialog too.
+const hide=()=>{if($('tip').matches(':popover-open'))$('tip').hidePopover()},tip=e=>{const x=e.target.closest?.('[data-tip]'),p=$('tip');hide();if(!x)return;p.textContent=x.dataset.tip;p.showPopover();const b=x.getBoundingClientRect(),w=p.offsetWidth,h=p.offsetHeight;p.style.left=Math.max(8,Math.min(innerWidth-w-8,b.left+b.width/2-w/2))+'px';p.style.top=(b.top>h+14?b.top-h-7:b.bottom+7)+'px'};
+document.addEventListener('pointerover',e=>{if(e.pointerType!=='touch')tip(e)});document.addEventListener('focusin',e=>{if(e.target.matches?.(':focus-visible'))tip(e)});for(const v of['focusout','click','scroll'])document.addEventListener(v,hide,true);
+document.addEventListener('keydown',e=>{if(document.querySelector('dialog[open]'))return;if(e.key==='Escape'&&finding)seek(false);if(e.key==='/'&&!e.target.matches('input,textarea,select')){e.preventDefault();seek(true)}});
+// Drag = a command: a ready batch or an issue to Running starts it, a passed batch to Done merges it.
+const target=e=>{const x=drag&&e.target.closest?.('.col'),c=x?.dataset.col,s=drag?.b&&D.batches.find(b=>b.id===drag.b)?.state;return x&&(c==='running'&&(drag.i||s==='ready')||c==='done'&&s==='review')?x:null};
+document.addEventListener('dragstart',e=>{const x=e.target.closest?.('[data-di],[data-db]');if(!x)return;drag={i:x.dataset.di,b:x.dataset.db};e.dataTransfer.setData('text/plain',drag.i||drag.b);e.dataTransfer.effectAllowed='move'});
+document.addEventListener('dragover',e=>{const x=target(e);for(const o of document.querySelectorAll('.over'))if(o!==x)o.classList.remove('over');if(x){e.preventDefault();x.classList.add('over')}});
+document.addEventListener('drop',e=>{const x=target(e),g=drag;drag=null;if(!x)return;e.preventDefault();g.i?act('fix',{issue:g.i}):act(x.dataset.col==='running'?'start':'merge',{batch:g.b})});
+document.addEventListener('dragend',()=>{drag=null;for(const o of document.querySelectorAll('.over'))o.classList.remove('over')});
+
+// A new version of the page reloads it: the place the user was at comes back.
+window.claude?.hot?.snapshot(()=>({doc,open,view,thread,sent,folds:[...folds]}));
+const back=d=>{({doc,open,view,thread,sent}=d);folds=new Map(d.folds);if(doc)doc=D?.texts?.[doc.path]||null;const ds=D?.commands.filter(c=>sent.includes(c.id))||[];sent=[];draw();for(const c of ds)toast(`${what(c)}: ${ST()[c.state].toLowerCase()}${c.note?'. '+c.note:''}`,['failed','rejected','unknown'].includes(c.state))};
+if(art){D=BAKED;vi=D.lang==='vi';document.documentElement.lang=D.lang;if(!['home','kanban','stories','docs','log'].includes(view))view='home';$('gate').hidden=true;$('app').hidden=false;draw()}
+else{$('gh').textContent=t('Trang này cần dữ liệu của một project','This page needs a project’s data');$('gp').textContent=t('Chạy /technical-team:control trong project để tạo trang của nó.','Run /technical-team:control in a project to make its page.')}
+window.claude?.hot?.ready?.(d=>{if(d?.view)back(d)});
+}
+</script>
+</body>
+</html>

@@ -2,7 +2,7 @@
 
 Format: each release lists **Breaking**, **Deprecated**, **Removed**, **Migration** when they apply. Public names and paths are pinned in `tests/contract.json`.
 
-## 0.47.0 — 2026-12-22 (the loop converges)
+## 0.48.0 — 2026-12-25 (the loop converges)
 
 176 review and QA findings of recent stories (PromptStore, o2o `mobile`), classified by hand: 86 were not worth fixing, 13 came from an earlier fix, and 41 of the 62 real bugs the diffs caused were tagged non-blocking. Leftovers were imported as issues without being asked for, and `round` stayed 0 through a dozen FAILs because the orchestrator had to raise it.
 
@@ -10,15 +10,78 @@ Format: each release lists **Breaking**, **Deprecated**, **Removed**, **Migratio
 
 - **`round` is the hook's**: the first builder `done` after a FAIL at the current round raises it, once per batch. A write that changes `round` is refused.
 - **A blocking finding needs `file` (`path:line`) and `detail`** (the scenario) besides `test`; checked when it is written, so existing stories stay valid. `test` may be the call path where the code cannot be run.
-- **Nothing becomes an issue unless the user picks it**: check-only `review` and `test` no longer import what is left open, `/test` failures and `release` blockers included.
+- **Nothing a review or test finds becomes an issue unless the user picks it**, from those that pass the bar: check-only `review` and `test` no longer import what is left open, `/test` failures and `release` blockers included.
 
 ### Changed
 
 - What a gate reports and what blocks has one home, `specialist-rules` *What a gate reports*: a concrete failure or nothing; blocking = caused or exposed by the diff and breaks an AC, gives a wrong result, loses data, opens a security hole or weakens a test; pre-existing never blocks; `PASS` with no finding is a good result.
+- **A fix is proposed only for a blocking finding**, and it is the smallest change that stops the failure shown. A non-blocking one is a line in the report and goes to no builder unless the user picks it (seen on o2o `mobile`: a review that passed sent four spacing and font-size remarks into a fix batch of about ten files).
 - From round 2 a gate checks the known findings, the batch's diff and the same root cause elsewhere; qa also continues a flow a listed finding had cut short.
 - A closed story keeps its rejected, deferred and open non-blocking findings (the sprint archive too), so later reviews do not report them again.
 - A builder's `done` after code-reviewer's PASS at the same round drops that PASS: the new diff is unreviewed.
 - Risk and known-limit sections are left out when there is nothing to say.
+
+## 0.47.2 — 2026-12-24 (an issue has to be needed; the hub's buttons reach the chat)
+
+On PromptStore the team recorded 88 issues: 86 minor or trivial, 45 of them debt, and 51 ended as `wontfix` or `duplicate`. Nothing asked whether the app needs the work: each batch was told to list whatever it noticed, "seen or inferred", and the import added every line.
+
+### Added
+
+- **The bar** (run-kit `workspace.md`): an issue nobody asked for is created only when it was seen to happen, hurts someone using the app today, concerns a feature the app still has, and costs less to fix than it hurts. Below it → one line in the report. A security hole or data loss that could not be tried goes to the user.
+- The hook refuses a new issue without `seen` and `hurts`, a trivial one, and debt or an enhancement the user did not ask for (`source: user…`). Issues already on the board and risks are not affected.
+- Triage first names the open issues below the bar and asks once whether to close them; they are not described, ranked or batched before that.
+
+### Changed
+
+- A batch reports only a bug it saw outside its issues; a small part of a check that was not reached is said in the result, not made a new check.
+- pm: P1 = a main flow broken, data lost or a hole open, ahead of anything new.
+
+### Fixed
+
+- **A click on the hub was refused with "Chưa gửi được (invalid)"**: the page redrew before it sent, so the comment was anchored to a button no longer on the page. It is anchored to the view then. Buttons also work where the page is opened over plain http.
+- A shell command that only prints the board (`print(json.dumps(…))`) was refused as a write to it.
+
+## 0.47.1 — 2026-12-24 (control center: one page per project)
+
+The board page of 0.47.0 covers batches only, and the session had to read each request and carry it out by hand.
+
+### Added
+
+- **`/technical-team:control`** and skill `control-center`: one private artifact per project, created or updated by the command, a hub: an overview (a status bar of the batches, what needs the user, what to run next, what runs, and the finished batches with a button that archives them with their sessions), a board as a list or columns, stories with each ticket in detail, documents and the log, reached from a drawer. It shows, moves statuses (issue, ticket) and runs: a batch, the fix of one issue (a batch of its own), a story, a retry, a merge, a cancel. It adds and edits nothing: new issues, documents and answers belong to the chat, and the page only shows that something waits. A click goes to the chat session as a comment; nobody writes a prompt.
+- **`scripts/control.mjs`** runs each command, checks its effect and only then reports `done`; every state goes to `.team/control/events.jsonl`. A command sent twice runs once; one whose process died is `unknown`, never `done`. A batch or story to work on is `handed` to the session with its brief, and done only when the board shows it began. `report <B>` puts a batch session's last message on the board, findings included.
+- **Merge from the page**: `--no-ff`, the project's own check, then the commit; a conflict or a red check leaves the base branch untouched. Never pushes.
+- **Check issues** (seen on PromptStore: a batch of live checks left its issues open and its stories `todo` although most was checked): type `check` = nothing to build. No story (`from-issue` refuses), qa runs it in `QA mode: check`, and it closes as `verified` once all of its `accept` was looked at; a batch of checks alone ends without a merge. A part that was not reached is `failed — not run` or a new check, never a silent pass.
+- **`needs`** on an issue: what must be up before it can be worked on (app, sign-in, device). The page and `triage run` ask about it before the batch starts, and the session looks first.
+- A migration that dba built is passed by a separate dba gate, never by the builder's own `Verdict:`.
+- qa reads the condition that triggers a behaviour before it spends a paid or long run on it; dba proves a migration on an embedded database when no server is at hand, from empty and with the platform's default grants on and off.
+- **`team-state.mjs merge-backlog`**: two branches that both take issues off `backlog.json` conflict as text (seen on PromptStore, two batches); it merges by issue ID and renders the views. The page's merge uses it, and keeps backlog changes not committed yet. The same field changed to two values, or one new ID used twice, still stops the merge.
+
+### Changed
+
+- `triage/board.json` is written aside and renamed, so a reader never sees half a file.
+
+## 0.47.0 — 2026-12-24 (triage groups batches, renders its own board, runs a batch per session)
+
+From a PromptStore triage (84 issues): qa cost ~345k tokens and pm ~137k (one Edit per issue), then the session wrote a 28 KB board page by hand, copied the issues into its database twice, and filled descriptions, files and acceptance in a second pass. It batched 24 of 55 open issues.
+
+### Added
+
+- **Skill `triage-board`** with `scripts/triage-board.mjs` (no dependency) and one page template. `plan` groups every open issue: a shared file keeps issues in one batch, then by area (up to 6), batches that wait on each other are merged. Every command re-renders `.team/triage/index.html` and prints a markdown summary; no agent writes HTML.
+- **The page** opens on a Kanban board: a column per state (waiting, ready, running, to merge, done), a group per batch, a card per issue. Drag a ready batch to Running to start it, a passed one to Done to merge it (both ask first), an issue to another batch to move it. A second tab draws the batches as a git graph, where a blocked batch hangs by a line from the issue it waits for; a third is the list. One sentence on top says what needs you and what can start. A batch with failed issues offers the retry first and says what a merge would bring in. A side pane holds an issue's result, acceptance, description, files and dependencies in both directions; multi-select, shortcuts and search. Priority, batch and close edits are staged in place and sent once.
+- **Status and results**: every batch and issue shows its status in words; a batch has a report (passed / failed, time, commits, files and lines changed, branch, session), an issue its evidence and commits. `collect` takes commits and diff size from git; `progress` shows the same while a batch runs.
+- **`triage run <B…|all>`**: one session, worktree and branch per batch, started with `/technical-team:run batch B<n>: …`; blocked batches queue. `collect` reads each issue's result from the stories on the branch; `merged <B>` syncs the backlog and unblocks the next batches; a retry sends only the open issues.
+- From the first batch run on PromptStore (5 issues, about 16 minutes, on that project's own page): a batch is over only at `BATCH <B> DONE` (a session's turn ends several times while its agents work); a request from the page starts as a session card the user presses; `pull` warns when the worktree is not cut from the board's base; `collect` warns about an issue with commits but in no story; findings outside the batch come back as `NEW …` lines to import.
+- The qa gate (and the designer suggestion) also fires on a screen named by its file: `SessionPage.tsx`, `ResultView.tsx`, `cart_screen.dart`. Before, only folders counted (`screens/`, `pages/`…), so a batch that changed focus and warnings under `src/features/` ran without qa.
+- A defect the diff causes that the reviewer only infers from the code is tried by qa before the story closes (on PromptStore a second Enter cancelled the run just started; it had passed as a remark). Checks run one after the other, not in parallel, so load does not fail tests.
+- `backlog.json` is changed under a lock, so batches that share a git-ignored `.team/` do not undo each other's moves. A new issue on a file that a running or unmerged batch changes waits for that batch. A retry's prompt holds only the issues that did not pass.
+- `closed` dates are the user's local date, not UTC's.
+- `run` takes `batch B<n>: I…` and runs each story through its own command, never `triage` again.
+- **Issues on the same file share one story**: `from-issue I3 I5` makes one story with one ticket, so one debugger, one build and one round of gates for all of them; they pass or fail together. The batch's prompt groups them (same file and same command, dependencies kept in order); `collect` finds an issue in whichever story of the branch holds it.
+- Issue fields `files`, `depends`, `accept`, written by qa in triage; `from-issue` passes `files` to the ticket.
+
+### Changed
+
+- qa and pm write the backlog once in triage, not one Edit per issue.
 
 ## 0.46.0 — 2026-12-10 (a commit moves nothing on the board)
 

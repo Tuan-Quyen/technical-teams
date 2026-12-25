@@ -1,6 +1,6 @@
 ---
 description: "Fix a bug: debugger reproduces and proves the cause → contract (the regression test of the symptom) → the owner (developer, dba, devops) fixes, test first → checks → code-reviewer ∥ the gates the diff calls for (qa smoke, security, dba) → fix rounds; every fix is a ticket on the board"
-argument-hint: "<bug, error message, failing test, issue ID (I3) or ticket ID (CART-T3)> [+<gate>] [-<gate>]"
+argument-hint: "<bug, error message, failing test, issue ID (I3, or I3 I5 on one file) or ticket ID (CART-T3)> [+<gate>] [-<gate>]"
 ---
 
 # /technical-team:fix
@@ -15,6 +15,7 @@ Load `technical-team:run-kit` and run this per its §2 *Running a pipeline* and 
 
 - A bug, an error, a failing test, wrong behaviour. Empty request → ask for the bug or symptom, then stop.
 - **Story** — `I<n>` → run-kit §2 *Issue ID*. The bug lies in a ticket of an open story (named, `CART-T3`, or the cause found in its `files`) → no new story: it is that story's finding, fixed by its own loop. Otherwise a one-ticket story (`<KEY>-T1`); its owner is the one the debugger names (developer, dba for data, devops for infra).
+- **Several issues in one story** → one debugger for all, `contract.accept` has a regression test per issue, one builder. One that is not a bug, cannot be reproduced or needs a decision → before the build, take it out of the story: back to `backlog.json` as `open`, never `drop` (that closes them all). After the build starts they close together.
 - `+<gate>` / `-<gate>` in `$ARGUMENTS` → the story's `gates` / `skip` (§ The flow 5; never `-code-reviewer`).
 
 ## As a step

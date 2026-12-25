@@ -6,11 +6,11 @@ Plugin Claude Code gồm một team kỹ thuật gọn nhẹ:
 
 - **Orchestrator (`team-orchestrator`)**: điều phối — phân loại yêu cầu, chọn pipeline, spawn agent tuần tự hoặc song song, giữ trạng thái chạy của từng story trong `.team/stories/<KEY>.json` để làm tiếp được khi session bị limit hoặc mở session mới. Trạng thái ticket/issue do hook ghi theo sự kiện, không agent nào ghi tay.
 - **13 agent chuyên môn**: mỗi agent một vai trò, prompt ngắn, ghi đúng file của mình theo template.
-- **11 lệnh**: `run` (giao cho orchestrator tự phân loại) + `triage` (xếp hạng issue) + `standup` (báo cáo tiến độ sprint) + `retrospect` (nhìn lại các phiên đã chạy, đề xuất sửa team) + 7 pipeline. `run`, `feature`, `new` là pipeline **cha**; `fix`, `review`, `test`, `infra`, `release`, `standup` là **khối**: chạy riêng được, và được pipeline cha ghép vào làm một bước (`review` (as a step: gate), `fix` (as a step: findings)…).
+- **12 lệnh**: `run` (giao cho orchestrator tự phân loại) + `triage` (xếp hạng issue, gom batch chạy song song) + `standup` (báo cáo tiến độ sprint) + `retrospect` (nhìn lại các phiên đã chạy, đề xuất sửa team) + `control` (hub của project: xem mọi việc, chuyển trạng thái, chạy batch và fix) + 7 pipeline. `run`, `feature`, `new` là pipeline **cha**; `fix`, `review`, `test`, `infra`, `release`, `standup` là **khối**: chạy riêng được, và được pipeline cha ghép vào làm một bước (`review` (as a step: gate), `fix` (as a step: findings)…).
 - **Màu phân loại agent**: mỗi agent có một `color:` trong frontmatter (nhãn trong UI + badge khi orchestrator spawn).
 - **9 template** trong `plugins/team/templates/`, chia folder theo loại (`core/`, `requirements/`, `design/`, `adr/`).
 - **`run-kit`**: tài liệu tra cứu khi chạy team — roster, các lệnh pipeline, cách viết brief, workspace `.team/`, handoff. Orchestrator nạp khi cần; không tự spawn ai.
-- **3 skill** nạp khi cần: `plan` (thiết kế + ticket + lập sprint: ai tham gia bước nào, xếp theo priority, vừa mục tiêu sprint), `test-process` (dev-test của qa: phạm vi từng mode, dựng và dùng lại trạng thái test), `retrospect` (playbook audit team: nguồn, ngưỡng tín hiệu, luật evidence, report, tự phản biện; kèm script `retro-miner.mjs` đọc transcript).
+- **5 skill** nạp khi cần: `plan` (thiết kế + ticket + lập sprint: ai tham gia bước nào, xếp theo priority, vừa mục tiêu sprint), `test-process` (dev-test của qa: phạm vi từng mode, dựng và dùng lại trạng thái test), `retrospect` (playbook audit team: nguồn, ngưỡng tín hiệu, luật evidence, report, tự phản biện; kèm script `retro-miner.mjs` đọc transcript), `triage-board` (gom issue thành batch, dựng trang báo cáo bằng script `triage-board.mjs`, chạy mỗi batch một session), `control-center` (trang điều khiển và Main Session; mọi lệnh do script `control.mjs` chạy, kiểm chứng rồi ghi nhật ký).
 
 <img src=".github/assets/pipeline.png" alt="/technical-team:fix, sửa bug: debugger tái hiện và tìm nguyên nhân rồi chuyển cho người sửa (không có bug thì bạn đóng story); hợp đồng là regression test theo triệu chứng; developer viết test fail trước rồi sửa; orchestrator tự chạy build, lint, test; code-reviewer song song với các gate mà diff gọi (security, dba, qa smoke); FAIL thì sửa một lô, tối đa 3 vòng; mọi gate PASS thì hook đóng story.">
 
@@ -53,7 +53,8 @@ Orchestrator phải chạy ở session chính: subagent không spawn được su
 | `/technical-team:infra` | CI/CD, Docker, deploy |
 | `/technical-team:release` | kiểm tra sẵn sàng phát hành, GO/NO-GO; issue mở blocker/critical/P1 → NO-GO trừ khi bạn chấp nhận; release notes có Known issues |
 | `/technical-team:new` | project mới từ ý tưởng/PRD |
-| `/technical-team:triage` | xếp hạng issue (nhận thêm file/list rời), gộp trùng, bạn chọn cái để fix. `/run` tự dùng khi bạn đưa nhiều bug/issue một lúc |
+| `/technical-team:triage` | xếp hạng issue (nhận thêm file/list rời), gộp trùng, bạn chọn cái để fix. `/run` tự dùng khi bạn đưa nhiều bug/issue một lúc. Sau đó script gom issue thành batch chạy song song và dựng trang báo cáo; `run B1 B3` hoặc `run all` chạy mỗi batch trong một session + worktree riêng, `merged B1` mở khóa batch phụ thuộc (mục [Triage theo batch](#triage-theo-batch)) |
+| `/technical-team:control` | hub của project: xem toàn bộ công việc, chuyển trạng thái, chạy batch hoặc chạy fix từng issue, merge; `status` / `log` trả lời ngay trong chat |
 | `/technical-team:retrospect` | nhìn lại 7–30 ngày (mặc định 14) các phiên Claude Code dùng **phiên bản plugin hiện tại** (bản cũ bị bỏ qua): `team-retrospector` đọc transcript local, đối chiếu với file của plugin, so metric với lần retro trước (Δ theo version) rồi đề xuất thêm/bớt/sửa agent, skill, command, hook, tool kèm evidence; bạn chọn cái để áp dụng. Report ngắn (≤ 600 từ, paste được vào prompt) `.team/retrospect/<ngày>/retrospect.md`: đề xuất new / update / delete chia theo Agents · Skills · Commands, mỗi đề xuất có Why · Improves which part · Workflow · Committed improvement (metric hiện tại → mục tiêu); draft đầy đủ ở `drafts/`, diff ở `changes.md`; không sửa plugin |
 | `/technical-team:standup` | báo cáo do code sinh (`team-state.mjs report`): xong / đang làm / bị chặn / treo, tiến độ sprint (ticket xong / tổng); pm chỉ vào khi có tín hiệu. `close` = đóng sprint (pm review → lưu việc đã xong vào archive), `plan [<tuần>] [<mục tiêu/epic>]` = lập sprint theo skill `plan` (ba → architect → pm) và chỉ mở khi bạn OK |
 
@@ -63,9 +64,42 @@ Orchestrator phải chạy ở session chính: subagent không spawn được su
 
 <img src=".github/assets/pipeline-new.png" alt="/technical-team:new, project mới từ ý tưởng hoặc PRD: ba, rồi architect chạy song song với designer (khi có giao diện), rồi pm chia milestone. Mỗi milestone chạy một luồng như feature; có lỗi thì sửa và quay lại developer. Cuối cùng chạy infra và release.">
 
-<img src=".github/assets/pipeline-triage.png" alt="/technical-team:triage, xếp hạng issue: qa đánh giá mức độ nghiêm trọng, ba và architect (thêm security) chỉ tư vấn cho issue P1 hoặc chạm auth, thanh toán; pm đặt độ ưu tiên; cuối cùng bạn chọn issue để sửa.">
+<img src=".github/assets/pipeline-triage.png" alt="/technical-team:triage, xếp hạng issue rồi chạy theo batch: qa đánh giá mức độ nghiêm trọng, ba và architect (thêm security) chỉ tư vấn cho issue P1 hoặc chạm auth, thanh toán; pm đặt độ ưu tiên; script gom issue thành batch và dựng trang báo cáo Kanban; bạn chọn batch để chạy; các batch chạy song song, mỗi batch một session và worktree riêng; merge theo lời bạn, rồi batch phụ thuộc mở khóa.">
 
 `→` là tuần tự, `∥` là song song.
+
+### Triage theo batch
+
+`/technical-team:triage` xếp hạng xong thì **script** (`triage-board.mjs`, không phải agent) làm phần còn lại:
+
+| Bước | Ai làm | Kết quả |
+|---|---|---|
+| Gom batch | script: issue chung file luôn cùng batch, rồi gom theo khu vực (tối đa 6 issue), batch chờ nhau thì gộp | batch chạy song song không giẫm file; batch phụ thuộc bị khóa |
+| Báo cáo | script dựng `.team/triage/index.html` từ template + tóm tắt markdown | bảng Kanban theo trạng thái (đang chờ, sẵn sàng, đang chạy, chờ merge, xong): kéo batch sang cột kế để chạy hoặc merge, kéo issue để chuyển batch; tab "Đường chạy" nối batch bị chặn với issue nó chờ; tab danh sách; mỗi batch có trạng thái và báo cáo (đạt/lỗi, thời gian, commit, số file đổi), mỗi issue có kết quả kèm bằng chứng; bấm issue để xem mô tả, file, phụ thuộc; chọn nhiều issue để đổi ưu tiên, chuyển batch, đóng rồi gửi một lần |
+| Chạy | bạn bấm nút trên trang hoặc gõ `run B1 B3` | mỗi batch một session, một worktree, một nhánh; commit trên nhánh đó, không push, không merge |
+| Thu kết quả | script đọc trạng thái issue từ story trên nhánh (do hook ghi sau khi gate PASS) | chờ merge / lỗi kèm lý do; chạy lại chỉ phần lỗi |
+| Merge | theo lời bạn, rồi `merged B1` | issue rời backlog, batch phụ thuộc mở khóa |
+
+Issue **chỉ kiểm tra** (chạy thử thật, audit) có loại `check`: không tạo story, qa kiểm rồi bạn đóng là "đã kiểm, đạt"; phần chưa chạy được vẫn mở. Issue cần app đang chạy, đã đăng nhập hay thiết bị thì ghi ở `needs`: batch hỏi bạn trước khi bắt đầu.
+
+Mở session tự động cần app Claude Code desktop; ở terminal, lệnh in sẵn prompt để bạn tự mở `claude --worktree`.
+
+### Trung tâm điều khiển
+
+`/technical-team:control` tạo (hoặc cập nhật) **một artifact riêng cho project**: nhìn được toàn bộ công việc, chuyển trạng thái và chạy ngay trên đó, không phải soạn prompt. Thêm issue, sửa nội dung và trả lời câu hỏi thì làm trong chat; trang chỉ báo có việc đang chờ. Mỗi nút gửi một lệnh cho Main Session, tức phiên chat bạn đang mở; script `control.mjs` ghi vào `.team/` và git thật, kiểm lại, rồi trang cập nhật.
+
+| Màn | Làm được |
+|---|---|
+| Tổng quan | thanh trạng thái các batch; **Cần bạn** (batch lỗi hoặc kẹt, câu hỏi, chờ merge, phát hiện mới) kèm nút Triage; **Nên chạy tiếp** theo ưu tiên; **Đang chạy** kèm thời gian; **Đã hoàn thành** thu gọn, có nút dọn vào kho lưu trữ |
+| Board | dạng list hoặc dạng cột; chạy batch, chạy fix một issue, chạy lại phần lỗi, merge, hủy; bấm issue để xem và chuyển trạng thái |
+| Story | xem gate, finding, ticket; bấm một ticket để xem mô tả, tiêu chí xong, file, finding; chuyển trạng thái ticket, làm tiếp story |
+| Tài liệu | đọc ADR, requirement, thiết kế, `docs/` |
+| Nhật ký | mọi lệnh kèm kết quả thật (`.team/control/events.jsonl`) |
+
+- **Chạy batch:** prompt do script viết sẵn, Main Session mở session cho batch (app có thể hỏi bạn bấm Start) rồi đưa kết quả về trang. Trang chỉ báo "đang chạy" khi session đã mở thật.
+- **Phiên chat phải còn mở** thì nút mới có tác dụng. Không gửi được thì trang đưa sẵn đoạn lệnh để dán vào chat.
+- **Merge** chạy lệnh kiểm tra bạn cấu hình trước khi commit; xung đột hoặc test đỏ thì nhánh chính giữ nguyên. Không bao giờ push.
+- Trang chứa tài liệu của project và mặc định chỉ bạn xem được, nên cân nhắc trước khi chia sẻ.
 
 **Một luồng, gọi agent theo trigger** (chi tiết: run-kit § The flow):
 
@@ -218,6 +252,8 @@ Test và validate nằm ngoài plugin, ở `tests/` của repo (Node ≥ 21):
 | `tests/team-state.test.mjs` | schema story/backlog, luật ghi (`checkWrite`: trạng thái là của hook), sự kiện spawn/Handoff/verdict, view `TASKS.md`/`ISSUES.md`, `from-issue`, `close-sprint`, `report`, drift, `migrate` từ ≤0.43 |
 | `tests/hooks.test.mjs` | chặn commit/push của specialist, Handoff bắt buộc, không còn patch data tạm, chặn ghi tay view và trạng thái (Write/Edit và shell), spawn → `doing`, Handoff/verdict → `blocked`/`done` |
 | `tests/retrospect.test.mjs` | `skills/retrospect/scripts/retro-miner.mjs` trên transcript giả: lọc phiên plugin/probe, cửa sổ ngày, usage, work inventory, correction, health (Status/Next, StructuredOutput), guard, evidence ref đúng dòng, `--show`, che secret |
+| `tests/triage-board.test.mjs` | `skills/triage-board/scripts/triage-board.mjs`: gom batch theo file/khu vực/phụ thuộc, vòng đời batch trên git thật (worktree, collect, merge), sửa từ trang, dữ liệu nhúng an toàn |
+| `tests/control.test.mjs` | `skills/control-center/scripts/control.mjs` trên git thật: giao batch và story, lệnh gửi trùng, duyệt, kết quả và phát hiện, merge có kiểm tra, chạy fix một issue, chuyển trạng thái, trang mang dữ liệu của project |
 | `tests/structure.test.mjs` | khung section của từng loại file: agent, command, skill, reference (CLAUDE.md § Document format) |
 | `tests/contract.test.mjs` | tên lệnh, agent, đường dẫn `.team/` công khai (`tests/contract.json`) |
 | `tests/commands.test.mjs` | bộ lệnh/agent/skill, file được nhắc tới tồn tại, layout `.team/`, README, manifest, `claude plugin validate --strict` |
@@ -235,11 +271,11 @@ technical-team/
 └── plugins/team/        plugin technical-team
     ├── .claude-plugin/plugin.json
     ├── agents/          team-orchestrator + 13 agent
-    ├── commands/        run + triage + standup + retrospect + 7 pipeline
+    ├── commands/        run + triage + standup + retrospect + control + 7 pipeline
     ├── hooks/           guard.mjs: commit/push, Handoff, chặn ghi tay board, trạng thái theo sự kiện (spawn, Handoff, verdict)
     ├── tools/           team-state.mjs (schema story/backlog, state machine, view, report, drift, close-sprint, migrate) — dùng chung (hook, orchestrator, tests)
     ├── templates/       core · requirements · design · adr
-    └── skills/          run-kit · specialist-rules · plan · test-process · retrospect
+    └── skills/          run-kit · specialist-rules · plan · test-process · retrospect · triage-board · control-center
 ```
 
 ## Liên kết và giấy phép

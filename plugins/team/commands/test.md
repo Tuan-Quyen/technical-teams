@@ -33,9 +33,9 @@ Steps 3–4 do not run as a step; qa adds no issues (the story's own issues go `
 | 4 | Close | – | as run-kit §2 *Check-only* |
 
 - Missing unit/component coverage is a finding owned by developer, not a test qa writes → offer to brief `technical-team:team-developer` for them.
-- Failures caused by production code are bugs: list them in the report and suggest `/technical-team:fix` for each; do not fix them here. The ones the user picks become issues (§2 *Check-only*).
+- Failures caused by production code are bugs: list them in the report and suggest `/technical-team:fix` for each that passes the bar; do not fix them here. The ones the user picks become issues (§2 *Check-only*).
 
 ## Done when
 
 - As a step: the verdict, findings and not-run checks are in the parent story.
-- The missing tests exist and ran; every failure is a finding in the report.
+- The missing tests exist and ran; every failure is a finding or a line below the bar in the report.

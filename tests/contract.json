@@ -41,6 +41,10 @@
     "standup": {
       "status": "stable",
       "since": "0.40.0"
+    },
+    "control": {
+      "status": "stable",
+      "since": "0.47.1"
     }
   },
   "agents": {
@@ -146,6 +150,16 @@
     ".team/archive/": {
       "status": "stable",
       "role": "closed stories' spec files; <sprint>.jsonl of closed tickets and issues"
+    },
+    ".team/triage/": {
+      "status": "stable",
+      "since": "0.47.0",
+      "role": "the triage board: batches with their run state, and the page rendered from them; local, git-ignored"
+    },
+    ".team/control/": {
+      "status": "stable",
+      "since": "0.47.1",
+      "role": "the control center: events.jsonl (log of every command and batch result), config.json, index.html (the project's page); local, git-ignored"
     },
     ".team/team.json": {
       "status": "stable",

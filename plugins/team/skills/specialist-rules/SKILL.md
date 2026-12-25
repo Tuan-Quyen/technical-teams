@@ -78,12 +78,13 @@ Reply in the user's language. End with:
 - Next: <agent or "user"> — <what>
 ```
 
-Findings: `status` = `open` (new), `fixed` / `failing` (a known one re-checked), `conceded` / `maintained` (a challenge answered); `test` = the evidence: a failing test `path::name`, a one-line repro command, or the call path `a.js:10 → b.js:42` (`spec: <conflict>` for a spec gap); title ≤8 words; scenario = the input or state and the wrong result, ≤40 words with the fix direction. No report file: the orchestrator records these lines in the story.
+Findings: `status` = `open` (new), `fixed` / `failing` (a known one re-checked), `conceded` / `maintained` (a challenge answered); `test` = the evidence: a failing test `path::name`, a one-line repro command, or the call path `a.js:10 → b.js:42` (`spec: <conflict>` for a spec gap); title ≤8 words; scenario = the input or state and the wrong result, ≤40 words. No report file: the orchestrator records these lines in the story.
 
 ### What a gate reports
 
 - **Reportable** = a concrete failure: `file:line`, what triggers it, what goes wrong. No trigger you can name → leave it out: no style, "consider", "might" or wish for more tests.
 - **Blocking** = the diff causes or exposes it, and it breaks an acceptance criterion, gives a wrong result, loses data, opens a security hole, or skips or weakens a test. Size never makes it non-blocking. It needs evidence: a test or repro you ran or, where running is not possible, the real call path read from entry to fault. No evidence yet → look for it; still none → non-blocking.
+- **Fix direction** — only on a blocking finding: the smallest change that stops the failure shown, no guard or layer for a case nobody met. A non-blocking one gets its line only, no fix, and is never sent to a builder in `Next:`; the user picks.
 - **Pre-existing** (the diff neither causes nor exposes it) → non-blocking, its scenario starts with `pre-existing:`.
 - **Already decided** — a finding `rejected`, `deferred` or left open in `.team/stories/` or `.team/archive/` is not reported again, unless this diff changed that code.
 - **Re-check** (a fix round) — only the known findings, the fix batch's diff, and the same root cause elsewhere in the story's diff. Search nothing else; a defect you still come across that meets Blocking is reported.
