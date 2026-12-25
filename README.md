@@ -94,11 +94,14 @@ Mở session tự động cần app Claude Code desktop; ở terminal, lệnh in
 
 | Màn | Làm được |
 |---|---|
-| Tổng quan | thanh trạng thái các batch; **Cần bạn** (batch lỗi hoặc kẹt, câu hỏi, chờ merge, phát hiện mới) kèm nút Triage; **Nên chạy tiếp** theo ưu tiên; **Đang chạy** kèm thời gian; **Đã hoàn thành** thu gọn, có nút dọn vào kho lưu trữ |
-| Board | dạng list hoặc dạng cột; chạy batch, chạy fix một issue, chạy lại phần lỗi, merge, hủy; bấm issue để xem và chuyển trạng thái |
-| Story | xem gate, finding, ticket; bấm một ticket để xem mô tả, tiêu chí xong, file, finding; chuyển trạng thái ticket, làm tiếp story |
+| Tổng quan | số việc cần bạn, batch đang chạy, issue đạt, feature đang làm; story đang làm kèm bước hiện tại, số task đã xong và lúc cập nhật; biểu đồ ticket theo trạng thái, issue đạt theo báo cáo, tiến độ từng batch |
+| Việc cần bạn | câu hỏi, batch lỗi hoặc kẹt, chờ merge, phát hiện mới, xếp theo mức gấp. Câu hỏi ghi rõ phải trả lời ở phiên nào (phiên đang chạy batch hay Main Session); bấm một lựa chọn để chép |
+| Công việc | batch và ticket (issue hoặc task) trên cùng một trang, xem dạng board hoặc danh sách; chạy batch, chạy riêng một ticket, **Làm feature**, chạy lại phần lỗi, merge; kéo thẻ để chạy hoặc merge |
+| Feature | story theo bốn bước: phạm vi, code, kiểm tra, xong |
+| Dòng thời gian | batch nào chạy lúc nào, điểm bất thường (trượt nhiều lần, chờ trả lời lâu, hai bên cùng sửa một file), mọi lệnh kèm kết quả thật (`.team/control/events.jsonl`) |
 | Tài liệu | đọc file story, ARCHITECTURE, DESIGN, `docs/` |
-| Nhật ký | mọi lệnh kèm kết quả thật (`.team/control/events.jsonl`) |
+
+Bấm vào bất kỳ mục nào để mở hồ sơ bên phải: việc gì xảy ra nếu merge hoặc chạy riêng, gate, finding, file, trạng thái.
 
 - **Chạy batch:** prompt do script viết sẵn, Main Session mở session cho batch (app có thể hỏi bạn bấm Start) rồi đưa kết quả về trang. Trang chỉ báo "đang chạy" khi session đã mở thật.
 - **Tự nối:** `run`, `feature`, `fix`, `infra`, `new`, `triage` mở hub và nối với nó lúc bắt đầu. Trang tự cập nhật mỗi 2 giây, không tốn token. Hub lỗi không làm dừng việc.
