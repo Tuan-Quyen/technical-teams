@@ -2,6 +2,13 @@
 
 Format: each release lists **Breaking**, **Deprecated**, **Removed**, **Migration** when they apply. Public names and paths are pinned in `tests/contract.json`.
 
+## 0.48.5 — 2026-12-27 (the plan check names an AC no ticket holds, or no test names)
+
+### Added
+
+- **`uncovered-ac`**: when a story or its spec is saved, and in `team-state.mjs check`, the ACs of its spec (`work/<KEY>.md`) that are in no ticket's `acs` are named. A warning, never a block; a dropped ticket covers nothing.
+- **`untested`**: a test that proves an AC carries `<KEY>-AC<n>` in its name (`CART-AC2`; `_` and any case count). On a builder's or qa's hand-back the hook notes the ACs of built tickets that no test names, and the orchestrator settles them before the gates; `check` prints them as `untested-ac`. A check by hand is a `contract.accept` line that names the AC. A warning, never a block.
+
 ## 0.48.4 — 2026-12-25 (the hub is a control center you can read at a glance)
 
 The page listed batches and little else: a story in progress was a click away, a ticket could not be started from where it is listed, an enhancement offered "Run fix", and every question pointed to the Main Session, also when a batch's own session asked it.

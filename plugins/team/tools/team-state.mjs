@@ -132,6 +132,7 @@ export function validateStory(s, file = '') {
   }
   req(s.verdicts == null || (typeof s.verdicts === 'object' && !Array.isArray(s.verdicts)), 'verdicts: {gate: {v, round}}');
   req(s.folders == null || (Array.isArray(s.folders) && s.folders.every(str)), 'folders: a list of paths');
+  req(s.untested == null || (Array.isArray(s.untested) && s.untested.every(str)), 'untested: a list of AC ids');
   for (const k of ['questions', 'decisions', 'notes', 'findings', 'tickets', 'issues']) req(s[k] == null || Array.isArray(s[k]), `${k}: an array`);
   req(arr(s.notes).length <= LIMITS.notes, `notes: ≤${LIMITS.notes}`);
   const fids = new Set();
@@ -179,8 +180,12 @@ export function validateBacklog(b) {
   return e;
 }
 
-// Plan rules on a story's tickets (warnings): files, dependencies that exist, no cycle, no file overlap in a parallel group.
-export function planProblems(s) {
+// The story's spec, work/<KEY>.md; '' when there is none.
+export const specText = (team, key) => { const f = join(team, 'work', `${key}.md`); return existsSync(f) ? readFileSync(f, 'utf8') : ''; };
+
+// Plan rules on a story's tickets (warnings): files, dependencies that exist, no cycle, no file overlap in a parallel group, every AC of
+// the spec (`spec`, '' = none) in a ticket that is not dropped.
+export function planProblems(s, spec = '') {
   const out = [];
   const add = (id, rule, detail) => out.push({ ticket: id, rule, detail });
   const byId = new Map(arr(s.tickets).map((t) => [t.id, t]));
@@ -208,6 +213,12 @@ export function planProblems(s) {
     for (const p of arr(x.files).map((f) => f.toLowerCase())) for (const q of arr(y.files).map((f) => f.toLowerCase())) {
       if (p === q || p.startsWith(`${q.replace(/\/$/, '')}/`) || q.startsWith(`${p.replace(/\/$/, '')}/`)) add(`${x.id}, ${y.id}`, 'file-overlap', `${p} and ${q} overlap in one parallel group`);
     }
+  }
+  const live = [...byId.values()].filter((t) => t.status !== 'dropped');
+  if (live.length && storyStatus(s) !== 'done') {
+    const held = new Set(live.flatMap((t) => arr(t.acs)));
+    const missed = [...new Set(acLines(spec).map((a) => a.id))].filter((id) => !held.has(id));
+    if (missed.length) add(s.key, 'uncovered-ac', `${missed.join(', ')} in no ticket`);
   }
   return out;
 }
@@ -337,6 +348,48 @@ export function applyTriggers(team, key, files, added) {
   if (suggest.size) s.suggest = TRIGGER_AGENTS.filter((a) => suggest.has(a));
   writeStory(team, s);
   return out;
+}
+
+// What looks like a test file: a test folder, or a test's file name.
+const TEST_DIR = /(^|\/)(tests?|__tests__|specs?|e2e|integration_test)\//i;
+const TEST_FILE = /\.(test|spec)\.[^/]+$|_(test|spec)\.[^/]+$|(^|\/)test_[^/]*\.py$|Tests?\.(java|kt|swift|cs)$/;
+const NEVER_TEST = /(^|\/)\.team\/|\.(md|txt)$/i;
+// ACs of the spec that no test names (`<KEY>-AC<n>`, `_` and any case count), once every live ticket holding one is built, done or
+// `ticket` (handed back now). A `contract.accept` entry without `::` that names it is a check by hand. No spec, no git → [].
+export function untestedAcs(root, s, spec, ticket = null) {
+  const live = arr(s.tickets).filter((t) => t.status !== 'dropped');
+  const due = [...new Set(acLines(spec).map((a) => a.id))].filter((id) => {
+    const holders = live.filter((t) => arr(t.acs).includes(id));
+    return holders.length && holders.every((t) => t.built || t.status === 'done' || t.id === ticket);
+  });
+  if (!due.length) return [];
+  const accept = arr(s.contract?.accept), paths = new Set(accept.filter((a) => a.includes('::')).map((a) => a.split('::')[0].replace(/^\.\//, '')));
+  const names = (id) => new RegExp(`(?<![A-Za-z0-9])${s.key}[-_]${id}(?![0-9])`, 'i');
+  let left = due.filter((id) => !accept.some((a) => !a.includes('::') && names(id).test(a)));
+  if (!left.length) return [];
+  let files = [];
+  try {
+    files = execFileSync('git', ['-c', 'core.quotePath=false', 'grep', '-IilE', '--untracked', '-e', `${s.key}[-_]AC[0-9]`], { cwd: root, encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }).split('\n').filter(Boolean);
+  } catch (x) { if (x.status !== 1) return []; } // 1 = no match
+  for (const f of files) {
+    if (!left.length) break;
+    if (NEVER_TEST.test(f) || !(TEST_DIR.test(f) || TEST_FILE.test(f) || paths.has(f))) continue;
+    let text = '';
+    try { text = readFileSync(join(root, f), 'utf8'); } catch { continue; }
+    left = left.filter((id) => !names(id).test(text));
+  }
+  return left;
+}
+const untestedText = (key, ids) => `${ids.join(', ')} in no test (a test carries its ID: ${key}-${ids[0]})`;
+// The story's `untested`, for the orchestrator to settle before the gates.
+export function noteUntested(team, key, ticket, root) {
+  const s = loadStory(team, key);
+  if (!s || storyStatus(s) === 'done') return [];
+  const found = untestedAcs(root, s, specText(team, key), ticket);
+  if (JSON.stringify(found) === JSON.stringify(arr(s.untested))) return [];
+  if (found.length) s.untested = found; else delete s.untested;
+  writeStory(team, s);
+  return found.length ? [`${key} ${untestedText(key, found)}`] : [];
 }
 
 const LOCKFILE = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|bun\.lockb|go\.sum)$/;
@@ -537,7 +590,7 @@ function compactStory(s, now) {
   if (storyStatus(s) !== 'done') return;
   const left = unfixed(s);
   if (left.length) s.findings = left; else delete s.findings;
-  for (const k of ['round', 'step', 'next', 'questions', 'verdicts', 'notes', 'desc', 'folders']) delete s[k];
+  for (const k of ['round', 'step', 'next', 'questions', 'verdicts', 'notes', 'desc', 'folders', 'untested']) delete s[k];
   s.closed = today(now);
 }
 
@@ -1141,7 +1194,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       const lines = [];
       for (const x of b.stories) {
         if (!x.data) { lines.push(`${x.file}: not valid JSON`); continue; }
-        lines.push(...validateStory(x.data, x.file).map((m) => `${x.file}: ${m}`), ...planProblems(x.data).map((p) => `${x.file}: ${p.ticket} ${p.rule}: ${p.detail}`));
+        if (storyStatus(x.data) !== 'done') {
+          const ids = untestedAcs(dirname(resolve(team())), x.data, specText(team(), x.data.key));
+          if (ids.length) lines.push(`${x.data.key} untested-ac: ${untestedText(x.data.key, ids)}`);
+        }
+        lines.push(...validateStory(x.data, x.file).map((m) => `${x.file}: ${m}`), ...planProblems(x.data, specText(team(), x.data.key)).map((p) => `${x.file}: ${p.ticket} ${p.rule}: ${p.detail}`));
       }
       if (b.backlog) lines.push(...validateBacklog(b.backlog).map((m) => `backlog.json: ${m}`));
       lines.push(...validateConfig(readConfig(team())).map((m) => `team.json: ${m}`));

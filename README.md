@@ -122,6 +122,8 @@ intake ⟲ tới khi hợp đồng rõ ──▶ [debugger? ba? architect? desig
 
 **File ngoài ticket:** builder sửa file mà không ticket nào của story liệt kê (trừ test và tài liệu) thì hook ghi vào `outside` của ticket. Trước khi chạy gate, orchestrator hoặc nhận file đó khi có lý do, hoặc trả lại để bỏ thay đổi.
 
+**AC sót:** khi lưu story hoặc spec, hook báo AC nào của spec chưa nằm trong ticket nào. Khi builder hoặc qa bàn giao, AC chưa có test nào mang ID của nó (`CART-AC2`) được ghi vào `untested` để orchestrator xử lý trước khi chạy gate, và cả hai chỉ là cảnh báo.
+
 | Agent | Vào khi |
 |---|---|
 | code-reviewer | luôn |

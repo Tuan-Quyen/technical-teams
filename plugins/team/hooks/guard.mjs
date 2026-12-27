@@ -13,9 +13,10 @@
 //   pre-agent      PreToolUse Agent|Task (any session): a builder spawned with `Ticket: <KEY>-T<n>` → that ticket doing (denied without a `Proceed: <the user's words>` line, while its story has no contract.accept or contract.out, or while a part of its file is marked `recheck`)
 //   subagent-stop  also: a Handoff with the brief's Ticket/Story → blocked, built, a gate's Verdict (PASS/FAIL) → done / doing;
 //                  a builder's done → its diff adds gates to the story (team-state.mjs triggersFrom); files it changed that no ticket of the story lists go to
-//                  the ticket's `outside` (noteOutside), new folders ARCHITECTURE.md does not show to the story's `folders` (noteFolders)
+//                  the ticket's `outside` (noteOutside), new folders ARCHITECTURE.md does not show to the story's `folders` (noteFolders);
+//                  a builder's or qa's done → the spec's ACs no test names go to the story's `untested` (noteUntested)
 //   post-write     PostToolUse Write|Edit|MultiEdit (any session): a board write → the story closes if that write cleared its last blocker after every gate passed (closeCleared), TASKS.md and ISSUES.md regenerated, plan
-//                  rules and drift told to the writer (never a block); a document (work/<KEY>.md, ARCHITECTURE.md, DESIGN.md) → its problems told;
+//                  rules and drift told to the writer (never a block); a document (work/<KEY>.md, ARCHITECTURE.md, DESIGN.md) → its problems told (a spec also: the ACs in no ticket);
 //                  DESIGN.md written → the page of options goes to archive/
 //   stop           Stop (main session) → it takes the clicks of the project's page (control center) and no `wait` runs: sent back once to wait again
 //   session-start  SessionStart → stalled tickets, drift, a ≤0.43 workspace to migrate
@@ -298,6 +299,10 @@ async function handoffEvent() {
         if (ticket) lines.push(...ts.noteOutside(team, ticket, d.files, touchedBy()));
         lines.push(...ts.noteFolders(team, story || ts.storyKeyOf(ticket), d.added, touchedBy()));
       }
+      // A builder's ticket, and the tests qa wrote: the spec's ACs no test names → the story's `untested`.
+      if (status === 'done' && ((ticket && /^technical-team:team-(developer|dba|devops)$/.test(type)) || type === 'technical-team:team-qa')) {
+        try { lines.push(...ts.noteUntested(team, story || ts.storyKeyOf(ticket), type.endsWith('qa') ? null : ticket, String(input.cwd || ''))); } catch { /* a warning only */ }
+      }
       lines.push(...ts.onHandoff(team, { agent: type, ticket, story, status, verdict }));
       lines.push(...ts.renderTeam(team));
     }, LOCK);
@@ -336,7 +341,7 @@ if (mode === 'post-write') {
       lines.push(...ts.renderTeam(bm[1]));
       if (bm[2].startsWith('stories/')) {
         const s = JSON.parse(readFileSync(filePath, 'utf8'));
-        lines.push(...ts.planProblems(s).map((p) => `${p.ticket} ${p.rule}: ${p.detail}`));
+        lines.push(...ts.planProblems(s, ts.specText(bm[1], s.key)).map((p) => `${p.ticket} ${p.rule}: ${p.detail}`));
       }
       lines.push(...ts.driftTeam(bm[1], { commits: [] }).filter((p) => !['view-stale', 'document'].includes(p.kind)).map((p) => `${p.file} ${p.kind} — ${p.text}`));
     } catch { /* views and warnings only */ }
@@ -347,6 +352,10 @@ if (mode === 'post-write') {
     const doc = ts.docOf(filePath);
     if (doc) {
       const lines = ts.docProblems(doc.kind, readFileSync(filePath, 'utf8'), doc.team.replace(/\/?\.team$/, '')).map((p) => `${doc.name}: ${p}`);
+      if (doc.kind === 'story') try {
+        const key = doc.name.slice(5, -3), f = `${doc.team}/stories/${key}.json`;
+        if (existsSync(f)) lines.push(...ts.planProblems(JSON.parse(readFileSync(f, 'utf8')), ts.specText(doc.team, key)).filter((p) => p.rule === 'uncovered-ac').map((p) => `${p.ticket} ${p.rule}: ${p.detail}`));
+      } catch { /* the document's own problems still go out */ }
       if (doc.kind === 'design' && ts.archiveOptions(doc.team)) lines.push('work/design-options.html → archive/ (the choice is in DESIGN.md)');
       tell('PostToolUse', lines);
     }

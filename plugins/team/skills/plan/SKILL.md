@@ -100,7 +100,7 @@ Design steps: `references/solution-design.md`. Tickets: `references/tickets.md`.
 - A new risk went to ba for the spec's `### Risks`; anything you could not verify is marked `unverified`.
 - A schema or data change has its statements and rollback in `### Data`; dba advised where a table is big or in use.
 
-### The tickets are ready when (schema and plan check on save check the first five in code)
+### The tickets are ready when (schema and plan check on save check the first six in code)
 
 | Rule | Code check |
 |---|---|
@@ -109,6 +109,7 @@ Design steps: `references/solution-design.md`. Tickets: `references/tickets.md`.
 | every open ticket has files | `files` |
 | dependencies exist, are not the ticket itself, and form no cycle | `unknown-dependency`, `self-dependency`, `cycle` |
 | tickets with one `group` have disjoint files (case-insensitive; a directory contains everything under it) and do not depend on each other | `file-overlap`, `dependency-order` |
+| every AC of the spec is in a ticket that is not dropped | `uncovered-ac` |
 | every ticket has ACs; one ticket ≈ one behaviour; a title a user can read; dependencies in the same or an earlier milestone | pm's judgment |
 
 ### The sprint is ready when

@@ -329,6 +329,55 @@ test('post-write: a board write regenerates TASKS.md and ISSUES.md and tells pla
   assert.equal(run('post-write', { cwd: d, tool_input: { file_path: path.join(d, 'src', 'a.js') } }), null, 'other files untouched');
 });
 
+test('post-write: an AC of the spec that is in no ticket is told; never a block', () => {
+  const d = tmpTeam(), work = path.join(d, '.team', 'work');
+  fs.mkdirSync(work);
+  fs.writeFileSync(path.join(work, 'CART.md'), '### Acceptance criteria\n- AC1: a → b\n- AC2: c → d\n');
+  const s = story(); s.tickets[0].acs = ['AC1'];
+  const r = run('post-write', { cwd: d, tool_input: { file_path: putStory(d, s) } });
+  assert.match(r.hookSpecificOutput.additionalContext, /CART uncovered-ac: AC2 in no ticket/);
+  assert.ok(!r.hookSpecificOutput.permissionDecision && !r.decision);
+});
+
+test('post-write: a spec save tells the ACs in no ticket, once the story has tickets', () => {
+  const d = tmpTeam(), work = path.join(d, '.team', 'work'), f = path.join(work, 'CART.md');
+  fs.mkdirSync(work);
+  fs.writeFileSync(f, '### Acceptance criteria\n- AC1: a → b\n- AC2: c → d\n');
+  const save = () => run('post-write', { cwd: d, tool_input: { file_path: f } })?.hookSpecificOutput?.additionalContext || '';
+  assert.doesNotMatch(save(), /uncovered-ac/, 'no story yet');
+  putStory(d, story({ tickets: [] }));
+  assert.doesNotMatch(save(), /uncovered-ac/, 'no tickets yet');
+  const s = story(); s.tickets[0].acs = ['AC1']; s.tickets[0].files = [];
+  putStory(d, s);
+  const got = save();
+  assert.match(got, /CART uncovered-ac: AC2 in no ticket/);
+  assert.doesNotMatch(got, /no files/, 'only that rule');
+});
+
+test('subagent-stop: a builder or qa hand-back notes the ACs no test names', () => {
+  const d = tmpTeam();
+  const put = (f, x) => { fs.mkdirSync(path.dirname(path.join(d, f)), { recursive: true }); fs.writeFileSync(path.join(d, f), x); };
+  gitIn(d, 'init', '-q');
+  put('.team/work/CART.md', '### Acceptance criteria\n- AC1: a → b\n');
+  const s = story(); s.tickets[0].acs = ['AC1'];
+  putStory(d, s);
+  const brief = 'Story: CART · Ticket: CART-T1\nProceed: ok';
+  const stopAs = (agent_type, first) => {
+    put('t.jsonl', [{ type: 'user', message: { content: first } }, { type: 'assistant', message: { content: [{ type: 'text', text: '### Handoff\n- Status: done\n- Evidence: 1/1' }] } }].map((e) => JSON.stringify(e)).join('\n'));
+    run('subagent-stop', { agent_type, cwd: d, agent_transcript_path: path.join(d, 't.jsonl') });
+    return readStory(d).untested;
+  };
+  run('pre-agent', { cwd: d, tool_input: { subagent_type: dev, prompt: brief } });
+  assert.deepEqual(stopAs(dev, brief), ['AC1']);
+  assert.equal(readStory(d).tickets[0].status, 'doing', 'a warning only');
+  put('test/cart.test.js', "test('CART-AC1: a', f);\n");
+  assert.equal(stopAs(dev, brief), undefined);
+  fs.rmSync(path.join(d, 'test'), { recursive: true });
+  assert.deepEqual(stopAs('technical-team:team-qa', 'Story: CART\nTest'), ['AC1']);
+  put('test/cart.test.js', 'CART-AC1\n');
+  assert.equal(stopAs('technical-team:team-qa', 'Story: CART\nTest'), undefined);
+});
+
 test('session-start: a commit moves nothing and leaves no file; an open issue it names is drift; an old workspace is told to migrate', () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-commit-'));
   made.push(d);
