@@ -329,6 +329,16 @@ test('post-write: a board write regenerates TASKS.md and ISSUES.md and tells pla
   assert.equal(run('post-write', { cwd: d, tool_input: { file_path: path.join(d, 'src', 'a.js') } }), null, 'other files untouched');
 });
 
+test('post-write: an AC of the spec that is in no ticket is told; never a block', () => {
+  const d = tmpTeam(), work = path.join(d, '.team', 'work');
+  fs.mkdirSync(work);
+  fs.writeFileSync(path.join(work, 'CART.md'), '### Acceptance criteria\n- AC1: a → b\n- AC2: c → d\n');
+  const s = story(); s.tickets[0].acs = ['AC1'];
+  const r = run('post-write', { cwd: d, tool_input: { file_path: putStory(d, s) } });
+  assert.match(r.hookSpecificOutput.additionalContext, /CART uncovered-ac: AC2 in no ticket/);
+  assert.ok(!r.hookSpecificOutput.permissionDecision && !r.decision);
+});
+
 test('session-start: a commit moves nothing and leaves no file; an open issue it names is drift; an old workspace is told to migrate', () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-commit-'));
   made.push(d);

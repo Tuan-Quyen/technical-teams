@@ -2,6 +2,12 @@
 
 Format: each release lists **Breaking**, **Deprecated**, **Removed**, **Migration** when they apply. Public names and paths are pinned in `tests/contract.json`.
 
+## 0.48.5 — 2026-12-27 (the plan check names an AC no ticket holds)
+
+### Added
+
+- **`uncovered-ac`**: when a story is saved, and in `team-state.mjs check`, the ACs of its spec (`work/<KEY>.md`) that are in no ticket's `acs` are named. A warning, never a block; a dropped ticket covers nothing.
+
 ## 0.48.4 — 2026-12-25 (the hub is a control center you can read at a glance)
 
 The page listed batches and little else: a story in progress was a click away, a ticket could not be started from where it is listed, an enhancement offered "Run fix", and every question pointed to the Main Session, also when a batch's own session asked it.

@@ -329,6 +329,33 @@ test('planProblems: files, unknown and self dependencies, cycles, overlap and or
   assert.deepEqual(rules([tk({ group: 'A' }), tk({ id: 'CART-T2', group: 'A', files: ['b'], depends: ['CART-T1'] })]), ['dependency-order']);
 });
 
+test('planProblems: an AC of the spec that is in no live ticket is one warning', () => {
+  const three = spec('- AC1: a → b\n- AC2: c → d\n- AC3: e → f');
+  const got = (tickets, text = three) => ts.planProblems(story({ tickets }), text);
+  const one = (detail) => [{ ticket: 'CART', rule: 'uncovered-ac', detail }];
+  assert.deepEqual(got([tk({ acs: ['AC1', 'AC2'] }), tk({ id: 'CART-T2', files: ['b'], acs: ['AC3'] })]), []);
+  assert.deepEqual(got([tk({ acs: ['AC1', 'AC3'] })]), one('AC2 in no ticket'));
+  assert.deepEqual(got([tk({ acs: ['AC1'] })]), one('AC2, AC3 in no ticket'));
+  assert.deepEqual(got([tk({ acs: ['AC10'] })], spec('- AC1: a → b')), one('AC1 in no ticket'));
+  assert.deepEqual(got([tk()], ''), []);
+  assert.deepEqual(ts.planProblems(story()), [], 'no spec');
+  assert.deepEqual(got([]), []);
+  assert.deepEqual(got([tk({ status: 'dropped' })]), []);
+  assert.deepEqual(got([tk({ acs: ['AC1', 'AC2'] }), tk({ id: 'CART-T2', status: 'dropped', acs: ['AC3'] })]), one('AC3 in no ticket'));
+  assert.deepEqual(got([tk({ status: 'done', acs: ['AC1'] })]), [], 'a done story is silent');
+  assert.deepEqual(got([tk({ acs: ['AC1', 'AC2'] })], three.replace(/\r?\n/g, '\r\n')), one('AC3 in no ticket'));
+
+  const team = tmpTeam();
+  ts.writeStory(team, story({ tickets: [tk({ acs: ['AC1'] })] }));
+  assert.equal(ts.specText(team, 'CART'), '');
+  fs.mkdirSync(path.join(team, 'work'));
+  fs.writeFileSync(path.join(team, 'work', 'CART.md'), three);
+  assert.equal(ts.specText(team, 'CART'), three);
+  const cli = fileURLToPath(new URL('../plugins/team/tools/team-state.mjs', import.meta.url));
+  assert.throws(() => execFileSync(process.execPath, [cli, 'check', team], { encoding: 'utf8', stdio: 'pipe' }),
+    (e) => /CART\.json: CART uncovered-ac: AC2, AC3 in no ticket/.test(e.stdout));
+});
+
 test('triggers: each gate and agent fires on its paths and not on look-alikes, tests or docs', () => {
   const t = (f, o) => ts.triggersFrom([f], {}, o);
   const fire = { 'src/auth/login.ts': 'security', 'api/payments/refund.js': 'security', '.env.example': 'security', 'server/upload.ts': 'security',

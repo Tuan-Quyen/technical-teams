@@ -336,7 +336,7 @@ if (mode === 'post-write') {
       lines.push(...ts.renderTeam(bm[1]));
       if (bm[2].startsWith('stories/')) {
         const s = JSON.parse(readFileSync(filePath, 'utf8'));
-        lines.push(...ts.planProblems(s).map((p) => `${p.ticket} ${p.rule}: ${p.detail}`));
+        lines.push(...ts.planProblems(s, ts.specText(bm[1], s.key)).map((p) => `${p.ticket} ${p.rule}: ${p.detail}`));
       }
       lines.push(...ts.driftTeam(bm[1], { commits: [] }).filter((p) => !['view-stale', 'document'].includes(p.kind)).map((p) => `${p.file} ${p.kind} — ${p.text}`));
     } catch { /* views and warnings only */ }

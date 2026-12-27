@@ -179,8 +179,12 @@ export function validateBacklog(b) {
   return e;
 }
 
-// Plan rules on a story's tickets (warnings): files, dependencies that exist, no cycle, no file overlap in a parallel group.
-export function planProblems(s) {
+// The story's spec, work/<KEY>.md; '' when there is none.
+export const specText = (team, key) => { const f = join(team, 'work', `${key}.md`); return existsSync(f) ? readFileSync(f, 'utf8') : ''; };
+
+// Plan rules on a story's tickets (warnings): files, dependencies that exist, no cycle, no file overlap in a parallel group, every AC of
+// the spec (`spec`, '' = none) in a ticket that is not dropped.
+export function planProblems(s, spec = '') {
   const out = [];
   const add = (id, rule, detail) => out.push({ ticket: id, rule, detail });
   const byId = new Map(arr(s.tickets).map((t) => [t.id, t]));
@@ -208,6 +212,12 @@ export function planProblems(s) {
     for (const p of arr(x.files).map((f) => f.toLowerCase())) for (const q of arr(y.files).map((f) => f.toLowerCase())) {
       if (p === q || p.startsWith(`${q.replace(/\/$/, '')}/`) || q.startsWith(`${p.replace(/\/$/, '')}/`)) add(`${x.id}, ${y.id}`, 'file-overlap', `${p} and ${q} overlap in one parallel group`);
     }
+  }
+  const live = [...byId.values()].filter((t) => t.status !== 'dropped');
+  if (live.length && storyStatus(s) !== 'done') {
+    const held = new Set(live.flatMap((t) => arr(t.acs)));
+    const missed = [...new Set(acLines(spec).map((a) => a.id))].filter((id) => !held.has(id));
+    if (missed.length) add(s.key, 'uncovered-ac', `${missed.join(', ')} in no ticket`);
   }
   return out;
 }
@@ -1141,7 +1151,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       const lines = [];
       for (const x of b.stories) {
         if (!x.data) { lines.push(`${x.file}: not valid JSON`); continue; }
-        lines.push(...validateStory(x.data, x.file).map((m) => `${x.file}: ${m}`), ...planProblems(x.data).map((p) => `${x.file}: ${p.ticket} ${p.rule}: ${p.detail}`));
+        lines.push(...validateStory(x.data, x.file).map((m) => `${x.file}: ${m}`), ...planProblems(x.data, specText(team(), x.data.key)).map((p) => `${x.file}: ${p.ticket} ${p.rule}: ${p.detail}`));
       }
       if (b.backlog) lines.push(...validateBacklog(b.backlog).map((m) => `backlog.json: ${m}`));
       lines.push(...validateConfig(readConfig(team())).map((m) => `team.json: ${m}`));

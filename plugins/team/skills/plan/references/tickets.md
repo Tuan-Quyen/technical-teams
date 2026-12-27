@@ -10,7 +10,7 @@ Output: the story's `tickets[]` in `.team/stories/<KEY>.json` (run-kit `workspac
 - `title`: verb + object, ≤ 8 words, readable without the ID (`CART-T2 (add coupon field to checkout)`); detail in `desc` (≤ 25 words) only when the title is not enough.
 - `owner`: `developer` for app code and its unit tests, `dba` for migrations and data scripts, `devops` for CI/CD, Docker, manifests.
 - `files`: its paths, repo-relative; a directory owns everything under it.
-- `acs`: the spec's ACs (`AC1`) the ticket proves; every AC of the story appears in at least one ticket.
+- `acs`: the spec's ACs (`AC1`) the ticket proves; every AC of the story appears in at least one ticket (the plan check names one left out).
 
 ## Slicing
 
