@@ -45,7 +45,7 @@ Write the board with Write or Edit only. A shell write (`>`, heredoc, `sed -i`, 
 - A write that changes a ticket, story or issue `status`, `verdicts`, `round`, `closed` or `built` is refused, and so is a new blocking finding without `file:line` and `detail`, and a new ticket that is not `todo`. Issues: qa may set `new`, `open`, `needs-info`, `duplicate`, `not-a-bug`, `wontfix` (not on one `in-progress`).
 - `Verdict: PASS (not run: …)` is not a PASS: ask the user; on their yes, `team-state.mjs accept <KEY> <gate>`.
 - Story `status` is derived from its tickets (any blocked → blocked, all done → done, any started → doing).
-- SessionStart prints: `doing` tickets whose story is untouched 24 h (stalled), drift (a view edited by hand, a status that disagrees with its tickets, a done ticket with an open blocker, a duplicate or reused issue ID, an open issue a commit names: it stays open until a gate passes it), and a ≤0.43 workspace to migrate.
+- SessionStart prints: `doing` tickets whose story is untouched 24 h (stalled), drift (a view edited by hand, a status that disagrees with its tickets, a done ticket with an open blocker, a ticket still `doing` after its review and every gate passed because its builder never handed back `done` (also told after any board write), a duplicate or reused issue ID, an open issue a commit names: it stays open until a gate passes it), and a ≤0.43 workspace to migrate.
 
 ## Story
 
