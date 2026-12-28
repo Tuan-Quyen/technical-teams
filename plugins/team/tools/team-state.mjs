@@ -679,11 +679,10 @@ export function onSpawn(team, { agent, ticket }) {
 }
 
 // Every required gate's last verdict PASS and no open blocker → built tickets done, and the story with them.
+const gatesPassed = (s) => (arr(s.gates).length ? s.gates : ['code-reviewer']).every((g) => s.verdicts?.[g]?.v === 'PASS' && (g !== 'code-reviewer' || s.verdicts[g].round === (s.round || 0))) && !openBlocking(s).length;
 function closePassed(s, now) {
   const out = [];
-  const gates = arr(s.gates).length ? s.gates : ['code-reviewer'];
-  const passed = gates.every((g) => s.verdicts?.[g]?.v === 'PASS' && (g !== 'code-reviewer' || s.verdicts[g].round === (s.round || 0)));
-  if (passed && !openBlocking(s).length) {
+  if (gatesPassed(s)) {
     for (const x of arr(s.tickets)) if (x.status === 'doing' && x.built) { closeTicket(s, x, now); out.push(`${x.id} doing → done`); }
     if (storyStatus(s) === 'done') { compactStory(s, now); out.push(`${s.key} done`); }
   }
@@ -723,9 +722,13 @@ export function onHandoff(team, { agent, ticket, story, status, verdict }, now =
   if (BUILDERS.includes(r) && t) {
     if (status === 'blocked' && t.status === 'doing') { t.status = 'blocked'; out.push(`${t.id} doing → blocked`); }
     if (status === 'done' && t.status === 'doing') t.built = true;
+    if (status === 'needs-input' && t.built === false) delete t.built; // handed back, not built: the next review notes it
   }
   if (GATES.includes(r) && (verdict === 'PASS' || verdict === 'FAIL')) {
     s.verdicts = { ...(s.verdicts || {}), [r]: { v: verdict, round: s.round || 0 } };
+    // The tickets this PASS saw handed back but not built: driftTeam tells them. A ticket handed back later is not in it: nobody reviewed it.
+    const unbuilt = r === 'code-reviewer' && verdict === 'PASS' ? arr(s.tickets).filter((x) => x.status === 'doing' && x.built == null).map((x) => x.id) : [];
+    if (unbuilt.length) s.verdicts[r].unbuilt = unbuilt;
     out.push(`${s.key} ${r} ${verdict} at round ${s.round || 0}`);
     if (verdict === 'FAIL') {
       const owners = new Set(openBlocking(s).map((f) => f.owner).filter(Boolean));
@@ -793,6 +796,8 @@ export function driftTeam(team, { commits } = {}) {
     for (const t of arr(s.tickets)) {
       const fs = openBlocking(s).filter((g) => g.owner === t.id).map((g) => g.id);
       if (t.status === 'done' && fs.length) add(f, 'ticket-done-blocker', `${t.id} done with open ${fs.join(' ')}`);
+      // `built: false` = its builder still runs.
+      if (t.status === 'doing' && t.built == null && gatesPassed(s) && arr(s.verdicts['code-reviewer']?.unbuilt).includes(t.id)) add(f, 'ticket-not-built', `${t.id} still doing though every gate passed: its builder never handed back \`done\` (a \`needs-input\` leaves it open). Settle what it asked; then its \`done\` and a new review close it, or the user sets it done`);
     }
   }
   if (board.backlog) for (const m of validateBacklog(board.backlog)) add('backlog.json', 'schema', m);

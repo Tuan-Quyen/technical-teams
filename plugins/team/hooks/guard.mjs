@@ -23,6 +23,7 @@
 // Exit 0 with no output = no opinion. Any internal error also exits 0: a broken guard must not block work.
 import { readFileSync, statSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { dirname } from 'node:path';
 
 const mode = process.argv[2];
 let input = {};
@@ -34,6 +35,15 @@ const out = (o) => { process.stdout.write(JSON.stringify(o)); process.exit(0); }
 // A broken guard must never block work: any uncaught error exits 0 with no opinion.
 process.on('uncaughtException', () => process.exit(0));
 process.on('unhandledRejection', () => process.exit(0));
+
+// The repo the agent's shell stands in, whatever subfolder it is in (`.git` is a file in a worktree); null outside git.
+function gitRoot() {
+  for (let d = String(input.cwd || ''); d; d = dirname(d)) {
+    if (existsSync(`${d}/.git`)) return d;
+    if (dirname(d) === d) break;
+  }
+  return null;
+}
 
 if (mode === 'pre-shell' && isSpecialist) {
   const cmd = String(input.tool_input?.command || '');
@@ -84,9 +94,9 @@ const MARKER = 'TEAM-TEMP' + '-PATCH';
 const MAX_SCAN_BYTES = 1024 * 1024;
 const MAX_IGNORED_FILES = 500;
 function leftoverPatches() {
-  const cwd = String(input.cwd || '');
+  const cwd = gitRoot(); // `ls-files` lists only below its cwd, and `git diff` names paths from the root
   if (!cwd) return [];
-  const git = (args) => execFileSync('git', args, { cwd, encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 32 * 1024 * 1024 });
+  const git = (args) => execFileSync('git', ['-c', 'core.quotePath=false', ...args], { cwd, encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 32 * 1024 * 1024 });
   const skip = (f) => /\.md$/i.test(f) || /(^|\/)\.team\//.test(f);
   const hits = [];
   try {
@@ -173,7 +183,7 @@ function messagesToMe() {
   return said;
 }
 if (mode === 'pre-write' && isSpecialist) {
-  const root = String(input.cwd || '').replace(/\\/g, '/');
+  const root = (gitRoot() ?? String(input.cwd || '')).replace(/\\/g, '/');
   const inside = (root && filePath.startsWith(`${root}/`)) || filePath.includes('/.team/');
   if (inside && !/\/\.team\/(stories\/|backlog\.json$|TASKS\.md$|ISSUES\.md$|retrospect\/)/.test(filePath)) {
     const said = messagesToMe();
@@ -213,13 +223,14 @@ if (mode === 'pre-write') {
 
 // A shell write to the board skips these checks: refused (any session); the plugin's own CLI is the way round.
 if (mode === 'pre-shell') {
-  const cmd = String(input.tool_input?.command || '');
+  // The plugin's CLI calls are taken out, each up to its next separator or redirect; the rest of the command is checked.
+  const cmd = String(input.tool_input?.command || '').replace(/\bnode\s+(?:"[^"\n]*team-state\.mjs"|'[^'\n]*team-state\.mjs'|(?:\\.|[^\s"'\\;&|<>])*team-state\.mjs)[^;&|<>\n]*/g, '');
   const B = String.raw`\S*\.team/(?:stories/|backlog\.json|TASKS\.md|ISSUES\.md)`;
   // A write: a redirect into the board, sed -i / tee / rm / truncate / mv on it (mv from or to it), cp INTO it (board path last), or an
   // interpreter that names it and writes (open(…,'w'), json.dump, writeFileSync, -i). Reads (cat, json.load, print(json.dumps(…)), cp out) pass.
   const writes = new RegExp(String.raw`>>?\s*["']?${B}|(?:\bsed\s+-i|\btee\b|(?<!-)\brm\b(?!\s+--cached)|\btruncate\b|\bmv\b)[^|;&\n]*${B}|\bcp\b[^|;&\n]*\s["']?${B}[^\s|;&]*["']?\s*(?:$|[|;&\n])`).test(cmd)
     || (/(?:\bpython3?\b|\bnode\s+-e|\bperl\b)[\s\S]*\.team\/(?:stories\/|backlog\.json)/.test(cmd) && /open\([^)]*,\s*['"][wa]|json\.dump\b|write_text|writeFileSync|\bperl\s+-[a-z]*i/.test(cmd));
-  if (writes && !/team-state\.mjs/.test(cmd)) deny('PreToolUse', 'the board (.team/stories/, backlog.json and its views) is written with Write or Edit, so the hooks check it and move statuses; a shell write skips them. Use Write/Edit, or `node ${CLAUDE_PLUGIN_ROOT}/tools/team-state.mjs from-issue | close-sprint | render`.');
+  if (writes) deny('PreToolUse', 'the board (.team/stories/, backlog.json and its views) is written with Write or Edit, so the hooks check it and move statuses; a shell write skips them. Use Write/Edit, or `node ${CLAUDE_PLUGIN_ROOT}/tools/team-state.mjs from-issue | close-sprint | render`.');
 }
 
 // Brief lines of a team spawn: `Ticket: CART-T2` and `Story: CART` (or `Key: CART`).
@@ -227,7 +238,15 @@ const briefTicket = (t) => (String(t).match(/\bTicket:\s*`?([A-Z][A-Z0-9]{1,5}-T
 const briefStory = (t) => (String(t).match(/\b(?:Story|Key):\s*`?([A-Z][A-Z0-9]{1,5})\b/) || [])[1] || null;
 // Parallel agents stop at the same moment: each board change is one locked read-change-write, inside the hook's timeout.
 const LOCK = { wait: 5000 };
-const teamDir = () => { const c = String(input.cwd || ''); return c && existsSync(`${c}/.team`) ? `${c}/.team` : null; };
+// The project's .team/: at cwd, or above it up to the git root. Never past that root, and outside git only at cwd.
+const teamDir = () => {
+  const cwd = String(input.cwd || ''), top = gitRoot() ?? cwd;
+  for (let d = cwd; d; d = dirname(d)) {
+    if (existsSync(`${d}/.team`)) return `${d}/.team`;
+    if (d === top) break;
+  }
+  return null;
+};
 
 if (mode === 'pre-agent') {
   const agent = String(input.tool_input?.subagent_type || '');
@@ -279,6 +298,7 @@ function touchedBy() {
 async function handoffEvent() {
   const team = teamDir();
   if (!team || !isSpecialist) return;
+  const root = dirname(team); // the board's paths start at the project, wherever the agent's shell ended
   const msg = plain(lastAssistantText());
   if (!hasHandoffBlock(msg)) return;
   const brief = firstBrief();
@@ -294,14 +314,14 @@ async function handoffEvent() {
     ts.withLock(team, () => {
       // A builder's diff calls its gates (security, dba, qa) and suggests devops / writer / designer.
       if (status === 'done' && /^technical-team:team-(developer|dba|devops)$/.test(type) && (story || ticket)) {
-        const d = ts.changedFiles(String(input.cwd || ''));
+        const d = ts.changedFiles(root);
         lines.push(...ts.applyTriggers(team, story || ts.storyKeyOf(ticket), d.files, d.added));
         if (ticket) lines.push(...ts.noteOutside(team, ticket, d.files, touchedBy()));
         lines.push(...ts.noteFolders(team, story || ts.storyKeyOf(ticket), d.added, touchedBy()));
       }
       // A builder's ticket, and the tests qa wrote: the spec's ACs no test names → the story's `untested`.
       if (status === 'done' && ((ticket && /^technical-team:team-(developer|dba|devops)$/.test(type)) || type === 'technical-team:team-qa')) {
-        try { lines.push(...ts.noteUntested(team, story || ts.storyKeyOf(ticket), type.endsWith('qa') ? null : ticket, String(input.cwd || ''))); } catch { /* a warning only */ }
+        try { lines.push(...ts.noteUntested(team, story || ts.storyKeyOf(ticket), type.endsWith('qa') ? null : ticket, root)); } catch { /* a warning only */ }
       }
       lines.push(...ts.onHandoff(team, { agent: type, ticket, story, status, verdict }));
       lines.push(...ts.renderTeam(team));

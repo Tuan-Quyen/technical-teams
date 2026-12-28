@@ -158,6 +158,18 @@ test('pre-shell: a shell write to the board is refused for any session; reads an
     'cp .team/backlog.json /tmp/b.json', 'git rm --cached .team/TASKS.md', 'docker run --rm app cat .team/backlog.json', 'node -e "console.log(require(\'./.team/backlog.json\').nextIssue)"']) assert.equal(sh(c), undefined, c);
 });
 
+test('pre-shell: a CLI call in the same command does not let a shell write to the board through', () => {
+  const sh = (command) => decision(run('pre-shell', { tool_input: { command } }));
+  const cli = 'node "/Users/a/Library/Application Support/plug in/tools/team-state.mjs"';
+  for (const c of ["cat > .team/stories/CART.json <<'E'\n{}\nE\nS=$(find ~/.claude -name team-state.mjs | head -1); node $S render .team",
+    `T=/x/tools/team-state.mjs; node $T --help | head; cat > "$M/.team/stories/CART.json" <<'E'\n{}\nE`,
+    `python3 - <<'E'\nimport json\np='.team/stories/CART.json'; d=json.load(open(p))\njson.dump(d,open(p,'w'))\nE\n${cli} check .team`,
+    `${cli} render .team && rm .team/stories/CART.json`, `${cli} report | tee .team/TASKS.md`, 'echo team-state.mjs > .team/backlog.json']) assert.equal(sh(c), 'deny', c);
+  for (const c of [`${cli} render .team`, `${cli} check .team 2>&1 | grep -i cart; cat .team/TASKS.md`, 'node "${CLAUDE_PLUGIN_ROOT}/tools/team-state.mjs" from-issue I3 && cat .team/stories/I3.json',
+    'node /Users/a/Application\\ Support/tools/team-state.mjs report --json > /tmp/r.json', "node '/a b/team-state.mjs' accept CART qa .team; git status",
+    `python3 -c "import json;json.dump({},open('/tmp/r.json','w'))"; ${cli} docs .team/stories/`]) assert.equal(sh(c), undefined, c);
+});
+
 test('pre-agent: a builder spawned with a Ticket line moves it doing and its issue in-progress; other spawns do nothing', () => {
   const d = tmpTeam();
   putStory(d, story());
@@ -250,6 +262,48 @@ test('subagent-stop: files the builder changed that no ticket lists go to the ti
   assert.deepEqual(readStory(d).folders, ['src/pay/'], 'a new folder the tree does not show');
 });
 
+test('subagent-stop: a hand-back from a subfolder still reaches the board, up to the git root and no further', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-cwd-'));
+  made.push(d);
+  const app = path.join(d, 'app'), deep = path.join(app, 'lib', 'cart'), brief = 'Story: CART · Ticket: CART-T1\nProceed: ok';
+  fs.mkdirSync(path.join(app, '.team', 'stories'), { recursive: true });
+  fs.mkdirSync(deep, { recursive: true });
+  fs.writeFileSync(path.join(app, '.team', 'backlog.json'), JSON.stringify({ v: 2, nextIssue: 2, sprint: { current: null, next: null }, issues: [] }));
+  fs.writeFileSync(path.join(d, '.gitignore'), '.team/\n.claude/\n');
+  fs.writeFileSync(path.join(deep, 'a.js'), '1\n');
+  gitIn(d, 'init', '-q'); gitIn(d, 'add', '-A'); gitIn(d, 'commit', '-qm', 'init');
+  const tr = path.join(os.tmpdir(), `tt-cwd-${process.pid}.jsonl`); made.push(tr);
+  const from = (cwd, agent_type, handoff) => {
+    fs.writeFileSync(tr, [{ type: 'user', message: { content: brief } }, { type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Write', input: { file_path: path.join(app, 'src/auth/login.js') } }] } },
+      { type: 'assistant', message: { content: [{ type: 'text', text: `### Handoff\n${handoff}\n- Evidence: 3/3` }] } }].map((e) => JSON.stringify(e)).join('\n'));
+    return run('subagent-stop', { agent_type, cwd, agent_transcript_path: tr });
+  };
+  const doing = () => putStory(app, story({ status: 'doing', tickets: [{ ...story().tickets[0], status: 'doing', built: false }] }));
+  doing();
+  fs.mkdirSync(path.join(app, 'src', 'auth'), { recursive: true });
+  fs.writeFileSync(path.join(app, 'src', 'auth', 'login.js'), 'x\n');
+  from(deep, dev, '- Status: done');
+  let s = readStory(app);
+  assert.equal(s.tickets[0].built, true);
+  assert.deepEqual(s.gates, ['code-reviewer', 'security'], 'the diff is the project\'s, not the subfolder\'s');
+  assert.deepEqual(s.tickets[0].outside, ['src/auth/login.js'], 'paths start at the project');
+  assert.match(run('pre-agent', { cwd: deep, tool_input: { subagent_type: dev, prompt: 'Ticket: CART-T9\nProceed: ok' } })?.hookSpecificOutput?.permissionDecisionReason || '', /not a ticket/, 'a spawn from there is checked too');
+  // A worktree's root holds a .git file: the board of the checkout around it is not this one's.
+  const wt = path.join(app, '.claude', 'worktrees', 'w1');
+  assert.equal(gitIn(d, 'worktree', 'add', '-q', wt).status, 0);
+  assert.ok(fs.statSync(path.join(wt, '.git')).isFile());
+  doing();
+  from(path.join(wt, 'app', 'lib', 'cart'), dev, '- Status: blocked');
+  assert.equal(readStory(app).tickets[0].status, 'doing', 'never past the git root');
+  fs.symlinkSync(path.join(app, '.team'), path.join(wt, 'app', '.team'));
+  from(path.join(wt, 'app', 'lib', 'cart'), dev, '- Status: blocked');
+  assert.equal(readStory(app).tickets[0].status, 'blocked', 'the worktree\'s own link to the board is found');
+  const loose = tmpTeam(); putStory(loose, story({ status: 'doing', tickets: [{ ...story().tickets[0], status: 'doing', built: false }] }));
+  fs.mkdirSync(path.join(loose, 'src'));
+  assert.equal(from(path.join(loose, 'src'), dev, '- Status: blocked'), null);
+  assert.equal(readStory(loose).tickets[0].status, 'doing', 'outside git: only at cwd');
+});
+
 test('subagent-stop: the stop after a block (stop_hook_active) still records the verdict', () => {
   const d = tmpTeam();
   putStory(d, story());
@@ -266,6 +320,54 @@ test('subagent-stop: the stop after a block (stop_hook_active) still records the
   const r = run('subagent-stop', { agent_type: cr, cwd: d, stop_hook_active: true, agent_transcript_path: tr('Story: CART', '### Handoff\n- Status: done\n- Verdict: PASS\n- Evidence: clean') });
   assert.equal(r, null, 'no block the second time');
   assert.deepEqual([readStory(d).verdicts?.['code-reviewer']?.v, readStory(d).tickets[0].status], [undefined, 'done'], 'the PASS closed the ticket (verdicts compacted)');
+});
+
+test('post-write and session-start tell a ticket that every gate passed but its builder never handed back as done', () => {
+  const d = tmpTeam(), cr = 'technical-team:team-code-reviewer', brief = 'Story: CART · Ticket: CART-T1\nProceed: ok';
+  putStory(d, story());
+  const other = putStory(d, story({ key: 'SHOP', tickets: [], issues: [] }));
+  const tr = path.join(d, 't.jsonl');
+  const stopAs = (agent_type, first, handoff) => {
+    fs.writeFileSync(tr, [{ type: 'user', message: { content: first } }, { type: 'assistant', message: { content: [{ type: 'text', text: `### Handoff\n${handoff}\n- Evidence: x` }] } }].map((e) => JSON.stringify(e)).join('\n'));
+    return run('subagent-stop', { agent_type, cwd: d, agent_transcript_path: tr });
+  };
+  const told = () => run('post-write', { cwd: d, tool_input: { file_path: other } })?.hookSpecificOutput?.additionalContext || '';
+  run('pre-agent', { cwd: d, tool_input: { subagent_type: dev, prompt: brief } });
+  stopAs(cr, 'Story: CART', '- Status: done\n- Verdict: PASS');
+  assert.doesNotMatch(told(), /CART-T1/, 'its builder still runs');
+  stopAs(dev, brief, '- Status: needs-input');
+  assert.doesNotMatch(told(), /CART-T1/, 'handed back after that PASS: nobody reviewed it');
+  stopAs(cr, 'Story: CART', '- Status: done\n- Verdict: PASS');
+  assert.match(told(), /ticket-not-built — CART-T1 still doing though every gate passed: [^\n]*needs-input/, 'the next board write of the session tells it');
+  assert.match(run('session-start', { cwd: d }).hookSpecificOutput.additionalContext, /CART-T1 still doing though every gate passed/);
+  assert.equal(readStory(d).tickets[0].status, 'doing', 'told, not closed');
+  stopAs(dev, brief, '- Status: done');
+  assert.doesNotMatch(told(), /CART-T1/, 'built: it waits for the review of that diff');
+  stopAs(dev, brief, '- Status: needs-input');
+  stopAs(cr, 'Story: CART', '- Status: done\n- Verdict: PASS');
+  assert.equal(readStory(d).tickets[0].status, 'done', 'a needs-input after its done changes nothing: the PASS closes it');
+});
+
+test('post-write: the PASS that closed one ticket does not speak for the next one, whose builder asks before any review', () => {
+  const d = tmpTeam(), cr = 'technical-team:team-code-reviewer', briefOf = (n) => `Story: CART · Ticket: CART-T${n}\nProceed: ok`;
+  const t1 = story().tickets[0];
+  putStory(d, story({ tickets: [t1, { ...t1, id: 'CART-T2', title: 'Show the discount' }] }));
+  const other = putStory(d, story({ key: 'SHOP', tickets: [], issues: [] }));
+  const tr = path.join(d, 't.jsonl');
+  const stopAs = (agent_type, first, handoff) => {
+    fs.writeFileSync(tr, [{ type: 'user', message: { content: first } }, { type: 'assistant', message: { content: [{ type: 'text', text: `### Handoff\n${handoff}\n- Evidence: x` }] } }].map((e) => JSON.stringify(e)).join('\n'));
+    return run('subagent-stop', { agent_type, cwd: d, agent_transcript_path: tr });
+  };
+  const told = () => run('post-write', { cwd: d, tool_input: { file_path: other } })?.hookSpecificOutput?.additionalContext || '';
+  run('pre-agent', { cwd: d, tool_input: { subagent_type: dev, prompt: briefOf(1) } });
+  stopAs(dev, briefOf(1), '- Status: done');
+  stopAs(cr, 'Story: CART', '- Status: done\n- Verdict: PASS');
+  run('pre-agent', { cwd: d, tool_input: { subagent_type: dev, prompt: briefOf(2) } });
+  stopAs(dev, briefOf(2), '- Status: needs-input');
+  assert.deepEqual(readStory(d).tickets.map((t) => t.status), ['done', 'doing']);
+  assert.doesNotMatch(told(), /ticket-not-built/, 'T2 was never reviewed');
+  stopAs(cr, 'Story: CART', '- Status: done\n- Verdict: PASS');
+  assert.match(told(), /ticket-not-built — CART-T2 still doing/, 'reviewed after it handed back: told');
 });
 
 test('pre-agent: a builder spawn for a dropped ticket is denied; the board stays closed', () => {
@@ -429,6 +531,8 @@ test('temp-patch marker: an added code line (tracked or untracked) refuses the h
   fs.writeFileSync(path.join(d, 'a.js'), 'const a = 1;\nconst b = 2;\n');
   fs.writeFileSync(path.join(d, 'new.js'), `x(); /* ${MARK} */\n`);
   assert.match(hand(d)?.hookSpecificOutput?.permissionDecisionReason, /new\.js:1/, 'untracked file');
+  fs.renameSync(path.join(d, 'new.js'), path.join(d, 'chào.js'));
+  assert.match(hand(d)?.hookSpecificOutput?.permissionDecisionReason || '', /chào\.js:1/, 'a name git would quote');
 });
 
 test('temp-patch marker: markdown, .team/, a removed marker and a missing Handoff keep their own outcome', () => {
@@ -462,6 +566,23 @@ test('temp-patch marker: a git-ignored file refuses the hand-back; ignored direc
   assert.match(denied.permissionDecisionReason, /api\.local\.js:2/);
   assert.doesNotMatch(denied.permissionDecisionReason, /node_modules|\.team|notes\.local/);
   assert.equal(stop(d)?.decision, 'block');
+});
+
+test('temp-patch marker: from a subfolder, new and git-ignored files elsewhere in the repo are found too', () => {
+  const d = tmpRepo(), sub = path.join(d, 'src', 'ui');
+  fs.mkdirSync(sub, { recursive: true });
+  fs.writeFileSync(path.join(d, '.gitignore'), '*.local.js\n');
+  gitIn(d, 'add', '-A'); gitIn(d, 'commit', '-qm', 'ignore');
+  assert.equal(hand(sub), null, 'clean tree');
+  const why = () => hand(sub)?.hookSpecificOutput?.permissionDecisionReason || '';
+  fs.writeFileSync(path.join(d, 'new.js'), `x(); // ${MARK}\n`);
+  assert.match(why(), /\(new\.js:1\)/, 'untracked, above the shell\'s folder');
+  fs.rmSync(path.join(d, 'new.js'));
+  fs.writeFileSync(path.join(d, 'api.local.js'), `x(); // ${MARK}\n`);
+  assert.match(why(), /\(api\.local\.js:1\)/, 'git-ignored');
+  fs.rmSync(path.join(d, 'api.local.js'));
+  fs.writeFileSync(path.join(sub, 'own.js'), `x(); // ${MARK}\n`);
+  assert.match(why(), /\(src\/ui\/own\.js:1\)/, 'its own folder, path from the repo root');
 });
 
 test('temp-patch marker: orchestrator, user session and non-repo cwd are not touched', () => {
@@ -543,6 +664,24 @@ test('pre-write: a specialist writes only after a message to it has the Proceed 
   assert.equal(write('.team/work/CART.md', { agent_id: 'zz' }), undefined, 'no transcript → no opinion');
   say(user('Story: CART\nGoal: the spec'), user([{ type: 'text', text: 'The user answered.\nProceed: ok' }]));
   assert.equal(write('.team/work/CART.md'), undefined, 'a later message brings the go');
+});
+
+test('pre-write: from a subfolder, the Proceed line is asked for the whole repo, and not past its root', () => {
+  const top = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-sub-')); made.push(top);
+  const own = path.join(top, 'agent.jsonl');
+  const say = (content) => fs.writeFileSync(own, JSON.stringify({ type: 'user', message: { content } }));
+  const write = (cwd, file) => decision(run('pre-write', { cwd, agent_type: dev, agent_transcript_path: own, tool_input: { file_path: file, content: 'x' } }));
+  const repo = path.join(top, 'repo'), deep = path.join(repo, 'src', 'ui'), tree = path.join(repo, 'wt'), treeDeep = path.join(tree, 'src');
+  for (const x of [deep, treeDeep, path.join(repo, '.git')]) fs.mkdirSync(x, { recursive: true });
+  fs.writeFileSync(path.join(tree, '.git'), 'gitdir: elsewhere\n'); // a worktree's .git is a file
+  say('Story: CART');
+  assert.equal(write(deep, path.join(repo, 'src', 'a.js')), 'deny', 'above the shell\'s folder');
+  assert.equal(write(deep, path.join(repo, 'README.md')), 'deny', 'at the repo root');
+  assert.equal(write(treeDeep, path.join(tree, 'a.js')), 'deny', 'a worktree');
+  assert.equal(write(deep, path.join(top, 'notes.txt')), undefined, 'outside the repo');
+  assert.equal(write(deep, path.join(top, 'repo-2', 'a.js')), undefined, 'a sibling whose name starts the same');
+  say('Story: CART\nProceed: ok');
+  assert.equal(write(deep, path.join(repo, 'src', 'a.js')), undefined, 'the go');
 });
 
 test('post-write: a document\'s problems are told; DESIGN.md sends the options page to archive/', () => {

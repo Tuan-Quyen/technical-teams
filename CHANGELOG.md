@@ -2,6 +2,24 @@
 
 Format: each release lists **Breaking**, **Deprecated**, **Removed**, **Migration** when they apply. Public names and paths are pinned in `tests/contract.json`.
 
+## 0.48.6 — 2026-12-28 (the guard works from any folder of the repo, and says why a ticket stays open)
+
+A day of real sessions left tickets open after their gates passed: a hand-back from a subfolder never reached the board, and a shell command that also called `team-state.mjs` could write the board past every check.
+
+### Changed
+
+- **A shell write to the board is refused also when the command calls `team-state.mjs`.** Only the CLI call itself is exempt: write with Write/Edit, then run `render` in its own command. `render > .team/TASKS.md` is refused too.
+- **`Proceed:` and the temp-patch check cover the whole git repo**, not only the folder the agent's shell stands in. In a monorepo, a specialist's write to another project's folder needs the user's go, and a patch left there holds back the hand-back.
+
+### Added
+
+- **`ticket-not-built`**: a ticket still `doing` after its review and every gate passed, because its builder handed back `needs-input` and never `done`, is told after the next board write, at session start and in `team-state.mjs drift`. When a ticket closes is unchanged.
+
+### Fixed
+
+- A spawn or hand-back from a subfolder reaches the project's `.team/`: the hook looks up to the git root (a worktree's own root), never past it.
+- A leftover temp patch in a file whose name has accents (`chào.js`) is found.
+
 ## 0.48.5 — 2026-12-27 (the plan check names an AC no ticket holds, or no test names)
 
 ### Added
