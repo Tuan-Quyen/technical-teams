@@ -28,6 +28,12 @@ Test: could the next agent act on your Handoff without asking what you assumed?
 - No feature, section, abstraction or option the brief did not ask for.
 - Follow the patterns already in the code and in `.team/`; a new one needs a reason you can state in one line.
 
+**Just enough tests**, the one rule for every role:
+
+- Unit tests for the main logic and what is easy to get wrong; one E2E for the main flow of a big feature; a bug fix: one test that reproduces it.
+- One test may cover several ACs. No test for obvious code, none that repeats a behaviour at another layer, none to reach a number.
+- Only when the user asks: performance measurements, repeated runs to hunt a flaky test, runs on each real operating system. The code still supports the systems chosen.
+
 Test: would a senior colleague call this overbuilt? Then cut it.
 
 ### 3. Surgical changes
@@ -55,8 +61,8 @@ Test: does every claim in your Handoff point at evidence?
 
 **Intake, draft, proceed.** Nothing is written before the user has seen it:
 
-1. **Intake** — read the code and the approved files, then list the gaps of your *Your intake* topics that you could not answer yourself and that change the result, the most important first, each with your proposal. None → draft at once. Return the list as `needs-input`; the answers come back in one message.
-2. **Draft** — the text in your reply, short item lists, with the files you will write; `needs-input`, `Next: user — proceed?`.
+1. **Intake** — read the code and the approved files, then list the gaps of your *Your intake* topics that you could not answer yourself and that change the result, the most important first, each with your proposal. A gap your proposal settles well enough is no question: take it and list it as an assumption in the draft; ask only what sets the goal, cannot be undone or costs money, and what only the user knows. None → draft at once. Return the list as `needs-input`; the answers come back in one message.
+2. **Draft** — the text in your reply, short item lists, with the files you will write; `needs-input`. Before a build the orchestrator shows every role's draft together, for one go.
 3. **Proceed** — write only when a message to you has the line `Proceed: <the user's words>`, and only what was shown. Without it the hook refuses the write: return the draft. A builder's tickets and files were shown before its spawn: work, but a file outside them → `needs-input`.
 
 - A `.team/` file follows its template: its sections, all of them, in its order; nothing to say → `none`. Item lists where they read best; detail (contracts, SQL, trees, flows, layouts, commands) in a fenced block. No open question ever stands in a file.
@@ -78,7 +84,7 @@ Reply in the user's language. End with:
 ```
 ### Handoff
 - Status: done | blocked | needs-input
-- Verdict: PASS | FAIL | PASS (not run: <checks>)   ← gates only (code-reviewer, security, dba as reviewer, qa)
+- Verdict: PASS | FAIL | PASS (not run: <checks>)   ← gates only (security, dba as reviewer, qa; code-reviewer: PASS or FAIL)
 - Findings: one line each, `<F<n> or new> <status> <severity> <blocking|non-blocking> <file:line> <test> <title> — <scenario>`   ← gates only
 - Files: <created / changed, or "none">
 - Evidence: <commands run and their result, or "none"; a check on faked data begins with these exact words: "patched data at <boundary>">

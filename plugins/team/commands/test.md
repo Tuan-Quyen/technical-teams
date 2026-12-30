@@ -1,5 +1,5 @@
 ---
-description: "QA writes the missing integration/E2E/acceptance tests for a story's acceptance criteria only, runs them, and flags missing unit coverage for the developer"
+description: "QA writes the tests a story's acceptance criteria still need (just enough, no more), runs them, and flags main logic with no unit test for the developer"
 argument-hint: "[scope or story key]"
 ---
 
@@ -28,14 +28,14 @@ Steps 3–4 do not run as a step; qa adds no issues (the story's own issues go `
 | # | Step | Agent | Gate / verify |
 |---|---|---|---|
 | 1 | Scope | – | scope and criteria named in the qa brief |
-| 2 | Test | `technical-team:team-qa`, `QA mode: test`: writes the missing integration, E2E and acceptance tests for the ACs in scope, runs them with the related suite | the tests to add and their files shown → the user's go; a verdict with the ACs covered |
+| 2 | Test | `technical-team:team-qa`, `QA mode: test`: writes the tests the ACs in scope still need (specialist-rules *Just enough tests*), runs them with the related suite | the tests to add and their files shown → the user's go; a verdict with the ACs covered |
 | 3 | Report | – | the verdict, the ACs covered and the findings (failing tests) |
 | 4 | Close | – | as run-kit §2 *Check-only* |
 
-- Missing unit/component coverage is a finding owned by developer, not a test qa writes → offer to brief `technical-team:team-developer` for them.
+- Main logic with no unit test is a finding owned by developer, not a test qa writes → offer to brief `technical-team:team-developer` for them.
 - Failures caused by production code are bugs: list them in the report and suggest `/technical-team:fix` for each that passes the bar; do not fix them here. The ones the user picks become issues (§2 *Check-only*).
 
 ## Done when
 
 - As a step: the verdict, findings and not-run checks are in the parent story.
-- The missing tests exist and ran; every failure is a finding or a line below the bar in the report.
+- The tests needed exist and ran; every failure is a finding or a line below the bar in the report.

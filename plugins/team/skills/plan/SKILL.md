@@ -69,16 +69,16 @@ Test: does every committed ticket serve the goal, and does each rank trace to a 
 ## Method
 
 ```
-## Spec (ba, the user's go)
+## Spec (ba, draft)
    │
    ▼
-architect: intake → read code → drivers → options → design + contracts → proposed tickets → user's go → ## Design
+architect: intake → read code → drivers → options → design + contracts → proposed tickets → ## Design (draft)
    │                                        └─ schema/data change → dba advises on ### Data
    ▼
-## Screens (designer, when there is a screen; its own intake and go)
+## Screens (designer, when there is a screen; a new look: the user picks from three samples)
    │
    ▼
-pm (3+ tickets or a sprint): the proposed tickets → groups by dependency and files → stories/<KEY>.json (code-checked on save)
+pm (3+ tickets or a sprint): the proposed tickets → groups by dependency and files → the user's one go for all the drafts → each owner writes → stories/<KEY>.json (code-checked on save)
    │
    ▼
 pm: sprint — priority (ba, qa) + goal → committed scope → user OK → backlog.json

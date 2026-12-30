@@ -222,7 +222,7 @@ test('subagent-stop: builder blocked / done, then the gate verdict closes the ti
   stopAs(dev, brief, '### Handoff\n- Status: done\n- Evidence: npm test 6/6');
   stopAs('technical-team:team-code-reviewer', 'Story: CART', '### Handoff\n- Status: done\n- Verdict: PASS (not run: e2e)\n- Evidence: x');
   assert.equal(readStory(d).tickets[0].status, 'doing', 'PASS (not run) is not a PASS');
-  assert.equal(readStory(d).verdicts['code-reviewer'].v, 'FAIL');
+  assert.deepEqual([readStory(d).verdicts['code-reviewer'].v, readStory(d).verdicts['code-reviewer'].checks], ['NOT-RUN', 'e2e'], 'it replaces the FAIL and keeps the check');
   stopAs('technical-team:team-code-reviewer', 'Story: CART\nReview the diff', '### Handoff\n- Status: done\n- Verdict: PASS\n- Evidence: clean');
   const s = readStory(d);
   assert.deepEqual([s.tickets[0].status, s.issues[0].status, s.status], ['done', 'fixed', 'done']);
@@ -456,28 +456,82 @@ test('post-write: a spec save tells the ACs in no ticket, once the story has tic
   assert.doesNotMatch(got, /no files/, 'only that rule');
 });
 
-test('subagent-stop: a builder or qa hand-back notes the ACs no test names', () => {
-  const d = tmpTeam();
-  const put = (f, x) => { fs.mkdirSync(path.dirname(path.join(d, f)), { recursive: true }); fs.writeFileSync(path.join(d, f), x); };
-  gitIn(d, 'init', '-q');
-  put('.team/work/CART.md', '### Acceptance criteria\n- AC1: a → b\n');
-  const s = story(); s.tickets[0].acs = ['AC1'];
-  putStory(d, s);
-  const brief = 'Story: CART · Ticket: CART-T1\nProceed: ok';
-  const stopAs = (agent_type, first) => {
-    put('t.jsonl', [{ type: 'user', message: { content: first } }, { type: 'assistant', message: { content: [{ type: 'text', text: '### Handoff\n- Status: done\n- Evidence: 1/1' }] } }].map((e) => JSON.stringify(e)).join('\n'));
-    run('subagent-stop', { agent_type, cwd: d, agent_transcript_path: path.join(d, 't.jsonl') });
-    return readStory(d).untested;
+test('FAIL, fix, PASS (not run), the user accepts: asked once at the end of the turn, listed after a merge, closed', () => {
+  const d = tmpTeam(), qa = 'technical-team:team-qa', brief = 'Story: CART · Ticket: CART-T1\nProceed: ok';
+  putStory(d, story({ gates: ['code-reviewer', 'qa'] }));
+  const stopAs = (agent_type, first, verdict) => {
+    const p = path.join(d, 't.jsonl');
+    fs.writeFileSync(p, [{ type: 'user', message: { content: first } }, { type: 'assistant', message: { content: [{ type: 'text', text: `### Handoff\n- Status: done\n${verdict ? `- Verdict: ${verdict}\n` : ''}- Evidence: x` }] } }].map((e) => JSON.stringify(e)).join('\n'));
+    run('subagent-stop', { agent_type, cwd: d, session_id: 's1', agent_transcript_path: p });
   };
-  run('pre-agent', { cwd: d, tool_input: { subagent_type: dev, prompt: brief } });
-  assert.deepEqual(stopAs(dev, brief), ['AC1']);
-  assert.equal(readStory(d).tickets[0].status, 'doing', 'a warning only');
-  put('test/cart.test.js', "test('CART-AC1: a', f);\n");
-  assert.equal(stopAs(dev, brief), undefined);
-  fs.rmSync(path.join(d, 'test'), { recursive: true });
-  assert.deepEqual(stopAs('technical-team:team-qa', 'Story: CART\nTest'), ['AC1']);
-  put('test/cart.test.js', 'CART-AC1\n');
-  assert.equal(stopAs('technical-team:team-qa', 'Story: CART\nTest'), undefined);
+  const build = () => { run('pre-agent', { cwd: d, tool_input: { subagent_type: dev, prompt: brief } }); stopAs(dev, brief); };
+  const stop = (o = {}) => run('stop', { cwd: d, session_id: 's1', ...o });
+  const merge = (command, o = {}) => run('post-shell', { cwd: d, tool_input: { command }, ...o })?.hookSpecificOutput.additionalContext;
+  build(); stopAs('technical-team:team-code-reviewer', 'Story: CART', 'PASS'); stopAs(qa, 'Story: CART', 'FAIL');
+  assert.equal(stop(), null, 'a FAIL has its fix round');
+  assert.match(merge('git merge feat/cart'), /CART built, not closed: qa FAIL at round 0/);
+  build(); stopAs('technical-team:team-code-reviewer', 'Story: CART', 'PASS'); stopAs(qa, 'Story: CART', '**PASS** (not run: save dialog (macOS))');
+  assert.equal(readStory(d).verdicts.qa.checks, 'save dialog (macOS)');
+  for (const [v, want] of [['PASS (not-run: e2e)', 'e2e'], ['PASS — not run: e2e', 'e2e'], ['PASS (e2e not run)', 'e2e'], ['PASS [not run: e2e]', 'e2e'], ['PASS (chưa chạy: e2e)', 'e2e']]) {
+    stopAs(qa, 'Story: CART', v);
+    assert.deepEqual([readStory(d).verdicts.qa.v, readStory(d).verdicts.qa.checks], ['NOT-RUN', want], v);
+  }
+  stopAs(qa, 'Story: CART', 'PASS (not run: save dialog)');
+  assert.equal(stop({ session_id: 's2' }), null, 'another chat');
+  assert.match(stop().reason, /CART built, not closed: qa did not run: save dialog/);
+  assert.equal(stop(), null, 'once');
+  assert.match(run('session-start', { cwd: d }).systemMessage, /qa did not run: save dialog/);
+  for (const c of ['git pull --ff-only', 'cd x && git -C . merge b', 'gh pr merge 6 --squash', 'gh -R o/r pr merge 3', 'node x/control.mjs merge B1']) assert.match(merge(c), /CART built/, c);
+  for (const c of ['git merge-base a b', 'git merge --abort', 'git status', 'npm test']) assert.equal(merge(c), undefined, c);
+  assert.equal(merge('git pull', { agent_type: dev }), undefined, 'not a specialist');
+  tsMod.acceptGate(path.join(d, '.team'), 'CART', 'qa');
+  assert.deepEqual([readStory(d).status, readStory(d).issues[0].status], ['done', 'fixed']);
+  assert.equal(merge('git pull'), undefined);
+});
+
+test('pre-agent: a new UI is not built before the user picked from working samples, or said to skip', () => {
+  const page = '<button>Draw</button>';
+  const setup = (files = ['src/renderer/Editor.tsx'], o = {}) => {
+    const d = tmpTeam(); gitIn(d, 'init', '-q');
+    const s = story(o); s.tickets[0].files = files; putStory(d, s);
+    const put = (f, x) => { fs.mkdirSync(path.dirname(path.join(d, f)), { recursive: true }); fs.writeFileSync(path.join(d, f), x); };
+    const spawnDev = () => run('pre-agent', { cwd: d, tool_input: { subagent_type: dev, prompt: 'Story: CART · Ticket: CART-T1\nProceed: ok' } })?.hookSpecificOutput;
+    return { d, put, spawnDev };
+  };
+  const denied = (x, m) => { const h = x.spawnDev(); assert.equal(h?.permissionDecision, 'deny', m); assert.match(h.permissionDecisionReason, /new UI nobody has seen/, m); };
+  const passes = (x, m) => { assert.notEqual(x.spawnDev()?.permissionDecision, 'deny', m); assert.equal(readStory(x.d).tickets[0].status, 'doing', m); };
+
+  const none = setup(); denied(none, 'no page');
+  none.put('.team/DESIGN.md', '# Design'); denied(none, 'DESIGN.md without a page: a theme picked from a list');
+  none.put('.team/archive/design-options.html', '<pre>wireframe</pre>'); denied(none, 'a page nothing on it works');
+
+  const picked = setup(); picked.put('.team/work/design-options.html', page); denied(picked, 'shown, not picked');
+  picked.put('.team/DESIGN.md', '# Design');
+  run('post-write', { cwd: picked.d, tool_input: { file_path: path.join(picked.d, '.team/DESIGN.md') } });
+  passes(picked, 'picked');
+
+  const skip = setup(), s = readStory(skip.d);
+  putStory(skip.d, { ...s, decisions: [{ date: '2026-12-30', by: 'user', text: 'no samples, just build', skip: 'design-options' }] });
+  passes(skip, 'the user skipped it');
+  assert.match(tsMod.validateStory({ ...s, decisions: [{ by: 'orchestrator', text: 'x', skip: 'design-options' }] }).join(), /decisions: skip/);
+
+  for (const f of ['src/main.ts', 'shop/views/orders.py', 'internal/components/db.go', 'db/views/totals.sql', 'templates/email.html']) passes(setup([f]), `${f}: no UI file`);
+  for (const f of ['src/components/', 'lib/main.dart', 'index.html', 'src/pages/home.js']) denied(setup([f]), f);
+  for (const [ticket, there] of [['index.html', 'index.html'], ['src/components/', 'src/components/A.tsx'], ['src/New.tsx', 'src/App.tsx']]) {
+    const old = setup([ticket]); old.put(there, ''); passes(old, `${there}: the repo has a UI already`);
+  }
+  const docs = setup(); docs.put('docs/index.html', ''); denied(docs, 'a docs page is not the product\'s UI');
+  const fresh = setup(undefined, { pipeline: 'new' }); fresh.put('src/App.tsx', ''); denied(fresh, 'new: a scaffold is not a UI somebody chose');
+  putStory(fresh.d, { ...story({ status: 'done', tickets: [{ ...story().tickets[0], id: 'OLD-T1', status: 'done', files: ['src/App.tsx'] }], issues: [] }), key: 'OLD' });
+  passes(fresh, 'new: an earlier UI ticket is done');
+});
+
+test('pre-write: the page of design options needs no go; DESIGN.md does', () => {
+  const d = tmpTeam(), t = path.join(d, 'a.jsonl');
+  fs.writeFileSync(t, JSON.stringify({ type: 'user', message: { content: 'Story: CART' } }));
+  const write = (f) => run('pre-write', { agent_type: 'technical-team:team-designer', cwd: d, agent_transcript_path: t, tool_input: { file_path: path.join(d, '.team', f), content: 'x' } })?.hookSpecificOutput?.permissionDecision;
+  assert.equal(write('work/design-options.html'), undefined);
+  assert.equal(write('DESIGN.md'), 'deny');
 });
 
 test('session-start: a commit moves nothing and leaves no file; an open issue it names is drift; an old workspace is told to migrate', () => {

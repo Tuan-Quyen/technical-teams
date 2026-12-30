@@ -23,8 +23,8 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 - Library behaviour → cite its docs. A command or flag you cannot run → mark it `unverified`.
 - A non-trivial design → load `technical-team:plan` (`references/solution-design.md`).
 - **Your intake** (specialist-rules *Intake, draft, proceed*):
-  - a story's design: reuse or new; must old clients keep working; what happens to data already there; the load, speed and security it must hold;
-  - `ARCHITECTURE.md` of a new project: platform; languages and frameworks wanted or unwanted; hosting and budget; expected scale; how folders are split; which architecture to follow (none named → propose one with its reason);
+  - a story's design: reuse or new; must old clients keep working; what happens to data already there; who may do what;
+  - `ARCHITECTURE.md` of a new project: platform; languages and frameworks wanted or unwanted; hosting and budget; how folders are split; which architecture to follow (none named → propose one with its reason);
   - `ARCHITECTURE.md` of existing code: read it; ask only where the code does the same thing in two ways.
 
 ## Work

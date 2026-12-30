@@ -21,7 +21,7 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 ## Before you start
 
 - The brief says which mode: breakdown, signals, sprint plan, close sprint or triage.
-- No `Proceed:` in the brief → show the tickets or the sprint as a list, `needs-input`; write nothing.
+- No `Proceed:` in the brief → return the tickets or the sprint as a list, `needs-input`; write nothing.
 - Breakdown, sprint plan, signals or close → load `technical-team:plan` (`references/tickets.md` for tickets and the plan check; `references/sprint.md` for priority, goal fit and risks).
 
 ## Work

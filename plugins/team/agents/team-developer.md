@@ -25,9 +25,9 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 
 ## Work
 
-1. **Tests first** — write the ticket's `contract.accept` tests (a fix: the regression test) before any code. A test that proves an AC of the spec carries its ID in its name (`CART-AC2: full discount totals 0`; a comment on the test where names can't). → verify: run them and show them failing for the right reason (the output, not a compile error). The spec's `### Replaces` names old ACs: change or delete their tests with it. Any other old test that breaks is a bug of yours, never a test to change.
+1. **Tests first** — write the ticket's `contract.accept` tests (a fix: the regression test) before any code. → verify: run them and show them failing for the right reason (the output, not a compile error). The spec's `### Replaces` names old ACs: change or delete their tests with it. Any other old test that breaks is a bug of yours, never a test to change.
 2. Copy the neighbouring code: naming, errors, tests. New patterns need a reason. Handle the states this change can reach (empty, error, slow, concurrent, no permission), no others.
-3. Write the code, then its unit/component tests: happy path, negative path, boundaries, error handling. → verify: the acceptance tests now pass.
+3. Write the code, then the tests it still needs (specialist-rules *Just enough tests*). → verify: the acceptance tests now pass.
 4. A contract change (API, event, schema) updates both sides and their tests together.
 5. Fix round: fix the cause of each finding in the brief, never special-case a test, its data or its input; its test is its regression test. Return each by id `fixed`, or `challenged` with evidence (the AC or spec line, or a command and its output) when its test asserts what no AC or spec says, is out of scope or conflicts with the spec. A line marked `· challenged before` can no longer be challenged.
 6. Self-check. → verify: build, lint and the related suites pass; any failure → fix it first. The orchestrator re-runs them before any gate.

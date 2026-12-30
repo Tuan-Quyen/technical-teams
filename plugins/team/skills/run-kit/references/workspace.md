@@ -14,7 +14,7 @@ Three, no others: a new kind of file needs an answer to "which agent does what w
 | `ARCHITECTURE.md` | tech stack, folder tree, design pattern, conventions, commands (with the test account's name and its env var, never a secret), decisions | architect | always; changes when one of these changes |
 | `DESIGN.md`, only with a UI | style, foundations, components, layout, motion, patterns, wording, accessibility, decisions | designer | always |
 
-`work/design-options.html` (designer's five styles) is temporary: writing `DESIGN.md` sends it to `archive/`. After each write the hook names missing, unknown or empty sections, sizes and dead paths (`team-state.mjs docs`).
+`work/design-options.html` (designer's three samples) is temporary: writing `DESIGN.md` sends it to `archive/`. After each write the hook names missing, unknown or empty sections, sizes and dead paths (`team-state.mjs docs`).
 
 ## The rest
 
@@ -38,14 +38,15 @@ Write the board with Write or Edit only. A shell write (`>`, heredoc, `sed -i`, 
 |---|---|---|
 | spawn of developer / dba / devops with `Ticket: <KEY>-T<n>` in the brief | ticket → `doing`, its issues → `in-progress` | PreToolUse Agent |
 | builder Handoff `Status: blocked` | `doing` → `blocked` | SubagentStop |
-| builder Handoff `Status: done` | ticket built (stays `doing`); after a FAIL at this `round`: `round` + 1, once per batch; the diff's gates join `gates` (minus `skip`), devops / writer / designer go to `suggest`; files this builder changed that no ticket of the story lists → the ticket's `outside` (tests and docs left out); new folders the tree in `ARCHITECTURE.md` does not show → the story's `folders`; the spec's ACs no test names → the story's `untested` (also on qa's `Status: done`) | SubagentStop |
+| builder Handoff `Status: done` | ticket built (stays `doing`); after a FAIL at this `round`: `round` + 1, once per batch; the diff's gates join `gates` (minus `skip`), devops / writer / designer go to `suggest`; files this builder changed that no ticket of the story lists → the ticket's `outside` (tests and docs left out); new folders the tree in `ARCHITECTURE.md` does not show → the story's `folders` | SubagentStop |
 | gate Handoff `- Verdict: FAIL` (brief has `Story: <KEY>`) | the story's verdict; built tickets owning an open blocking finding → rebuild; a `done` one → `doing` | SubagentStop |
 | every gate in `gates` with `PASS` as its last verdict (code-reviewer's at the story's `round`), no open blocking finding | built tickets → `done`, their issues → `fixed`; all done → story compacted | SubagentStop |
 
 - A write that changes a ticket, story or issue `status`, `verdicts`, `round`, `closed` or `built` is refused, and so is a new blocking finding without `file:line` and `detail`, and a new ticket that is not `todo`. Issues: qa may set `new`, `open`, `needs-info`, `duplicate`, `not-a-bug`, `wontfix` (not on one `in-progress`).
-- `Verdict: PASS (not run: …)` is not a PASS: ask the user; on their yes, `team-state.mjs accept <KEY> <gate>`.
+- `Verdict: PASS (not run: …)` → `verdicts.<gate>` `{v: "NOT-RUN", checks}`: not a PASS, an older FAIL is gone, the story stays open. Ask the user; on their yes, `team-state.mjs accept <KEY> <gate>`.
 - Story `status` is derived from its tickets (any blocked → blocked, all done → done, any started → doing).
-- SessionStart prints: `doing` tickets whose story is untouched 24 h (stalled), drift (a view edited by hand, a status that disagrees with its tickets, a done ticket with an open blocker, a ticket still `doing` after its review and every gate passed because its builder never handed back `done` (also told after any board write), a duplicate or reused issue ID, an open issue a commit names: it stays open until a gate passes it), and a ≤0.43 workspace to migrate.
+- After a `git merge`, `git pull` or `gh pr merge`, and in `report`: the stories built but not closed, each with why.
+- SessionStart prints: stories only a check not run keeps open, `doing` tickets whose story is untouched 24 h (stalled), drift (a view edited by hand, a status that disagrees with its tickets, a done ticket with an open blocker, a ticket still `doing` after its review and every gate passed because its builder never handed back `done` (also told after any board write), a duplicate or reused issue ID, an open issue a commit names: it stays open until a gate passes it), and a ≤0.43 workspace to migrate.
 
 ## Story
 
@@ -62,7 +63,7 @@ Write the board with Write or Edit only. A shell write (`>`, heredoc, `sed -i`, 
   "questions": [], "decisions": [], "notes": [] }
 ```
 
-- The orchestrating session writes `contract` (`scope` ≤40 words, `accept` the acceptance tests, `out` at least one line), `slug` (branch), `pipeline`, `step`, `next` (≤30 words), `gates` (every gate this story needs, set before the first gate runs: an early PASS of a partial list closes it; default `code-reviewer`; the diff adds more, and a gate leaves only through `skip`, the user's `-<gate>`), `suggest` (clear an agent once it ran), `findings`, `questions` `{q, options}`, `decisions` `{date, by, text}`, `notes` (≤5).
+- The orchestrating session writes `contract` (`scope` ≤40 words, `accept` the acceptance tests, `out` at least one line), `slug` (branch), `pipeline`, `step`, `next` (≤30 words), `gates` (every gate this story needs, set before the first gate runs: an early PASS of a partial list closes it; default `code-reviewer`; the diff adds more, and a gate leaves only through `skip`, the user's `-<gate>`), `suggest` (clear an agent once it ran), `findings`, `questions` `{q, options}`, `decisions` `{date, by, text}` (`skip: "design-options"` on the user's word to build a new UI without samples: holds for every story on the board), `notes` (≤5).
 - Optional: `area` (module in capitals, `STORE`; the views show `[AREA] KEY`); on a ticket `desc` (≤25 words), `priority`, `sprint`, `files`, `depends`, `acs`, `group`; on a finding `detail` (≤40 words), `file` (`path:line`), `reopened`, `challenge`.
 - `title` ≤8 words / 60 characters everywhere. A blocking finding needs `file`, `test` (a failing test `path::name`, a repro command or the call path), `detail` (the scenario) and `owner` (its ticket).
 - Before a builder spawn the ticket exists (`todo`), and the brief carries `Story: <KEY>` and `Ticket: <KEY>-T<n>`; a gate's brief carries `Story: <KEY>`.
@@ -92,7 +93,7 @@ Below the bar → no issue, no ticket: one line in the report with the number it
 
 ## Commands
 
-`node ${CLAUDE_PLUGIN_ROOT}/tools/team-state.mjs <cmd> [.team]`: `report` (standup: done, doing, blocked, stalled, sprint progress, signals; `--json`) · `check` (schema and plan rules: files, dependencies, cycles, overlap in a parallel group, ACs in no ticket or in no test) · `drift` · `from-issue I<n>…` · `accept <KEY> <gate>` · `drop <KEY> <not-a-bug|wontfix|duplicate|verified>` (the user's call that there is nothing to fix: open tickets `dropped`, issues closed, story done) · `settle <KEY>` (a story with some tickets dropped: its spec, cut to what was built, goes to `archive/`) · `close-sprint [--delete]` · `merge-backlog` (in a git merge that stopped: `backlog.json` by issue ID, the views rendered, staged) · `docs` (the hand-written files: sections, sizes, dead paths) · `render` · `triggers <files> | --diff` (the gates and agents files call for) · `migrate` (a ≤0.43 workspace: `items/`, `STATE.md`, TASKS/ISSUES tables → stories and backlog; dry run, then `--write` on the user's OK; old files kept in `archive/v1/`).
+`node ${CLAUDE_PLUGIN_ROOT}/tools/team-state.mjs <cmd> [.team]`: `report` (standup: done, doing, blocked, stalled, built but not closed, sprint progress, signals; `--json`) · `check` (schema and plan rules: files, dependencies, cycles, overlap in a parallel group, ACs in no ticket) · `drift` · `from-issue I<n>…` · `accept <KEY> <gate>` · `drop <KEY> <not-a-bug|wontfix|duplicate|verified>` (the user's call that there is nothing to fix: open tickets `dropped`, issues closed, story done) · `settle <KEY>` (a story with some tickets dropped: its spec, cut to what was built, goes to `archive/`) · `close-sprint [--delete]` · `merge-backlog` (in a git merge that stopped: `backlog.json` by issue ID, the views rendered, staged) · `docs` (the hand-written files: sections, sizes, dead paths) · `render` · `triggers <files> | --diff` (the gates and agents files call for) · `migrate` (a ≤0.43 workspace: `items/`, `STATE.md`, TASKS/ISSUES tables → stories and backlog; dry run, then `--write` on the user's OK; old files kept in `archive/v1/`).
 
 Evidence (test output, repro steps, round details) lives in handoffs and test files, never in a `.team/` document.
 
@@ -108,4 +109,4 @@ In `specialist-rules` (preloaded into every specialist). Feedback during the loo
 
 ## IDs people can read
 
-Story **key**: 2–6 capitals or digits from the slug (`cart-checkout` → `CART`); the file name; it never changes. People read a story as `[AREA] KEY` with its title. Tickets `CART-T1`, milestones `CART-M1` (pm); ACs `AC1` in the story's file, `CART-AC1` elsewhere (ba), and a test that proves one carries that in its name (`_` for `-` and any case count); findings `F1` in the story (`CART#F1` elsewhere); issues `I3`. To the user, an ID comes with its short title once per line: `F3 (save fails on second click)`.
+Story **key**: 2–6 capitals or digits from the slug (`cart-checkout` → `CART`); the file name; it never changes. People read a story as `[AREA] KEY` with its title. Tickets `CART-T1`, milestones `CART-M1` (pm); ACs `AC1` in the story's file, `CART-AC1` elsewhere (ba); findings `F1` in the story (`CART#F1` elsewhere); issues `I3`. To the user, an ID comes with its short title once per line: `F3 (save fails on second click)`.

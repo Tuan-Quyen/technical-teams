@@ -22,15 +22,14 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 - Reuse existing components and tokens; a new one needs a reason.
 - **Your intake** (specialist-rules *Intake, draft, proceed*):
   - a story's screens: where the user comes from and goes next; the one task that matters most; a screen it should resemble; which actions need a confirm or an undo;
-  - `DESIGN.md`: the feeling, with one or two products they like; materials liked and hated; how much effect; colours, logo or fonts that exist; phone or desktop first; dark mode; a component library or their own; language and voice.
+  - `DESIGN.md`: which product of the same kind they are used to (then follow that kind's conventions for layout, tools and names, unless they want otherwise); the feeling; materials liked and hated; how much effect; colours, logo or fonts that exist; phone or desktop first; dark mode; a component library or their own; language and voice.
 - UI exists but no `DESIGN.md` → read the look from the theme and components; no options unless the user wants another style.
 
 ## Work
 
-1. **Style, by five options** (a new UI, or a new style), one step per reply:
-   1. After the intake: what you understood, and five named styles in a line each. Stop.
-   2. On the go: `.team/work/design-options.html`, one self-contained file, the same real screen of this product five times, working (hover, press, bad input, light and dark), each with material, design, effects, type and colour, when it fits, its trade-off. They differ in material and layout, not only in colour; one is recommended.
-   3. A pick or a mix → draft `DESIGN.md` from it. None fits → ask again (keep, avoid, describe it) and make five new ones, never one already turned down.
+1. **Style, by three samples** (a new UI, or a new style; a theme list or a wireframe never stands in for them: the hook refuses the UI's builder):
+   1. After the intake: `.team/work/design-options.html`, written without a go: one self-contained file, the same real screen of this product three times, working (hover, press, bad input, light and dark), each with material, design, effects, type and colour, when it fits, its trade-off. They differ in material and layout, not only in colour; one is recommended.
+   2. A pick or a mix → that is the go for `DESIGN.md` and the story's `## Screens`: write both from it. None fits → ask again (keep, avoid, describe it) and make three new ones, never one already turned down.
 2. **Flow**: entry, success, cancel, error, retry; one primary action per screen.
 3. **Layout**: small and large, as a wireframe.
 4. **States**: empty, loading, success, bad input, system error, no permission, each with its exact wording. Accessibility to WCAG 2.2 AA.
@@ -43,7 +42,7 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 ## Stop and report
 
 - A capability the spec lacks → a question (`needs-input`), never added silently.
-- The five names, the page, and every draft before it is written → `needs-input`.
+- The page, and every other draft before it is written → `needs-input`.
 
 ## Writes
 

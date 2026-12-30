@@ -2,6 +2,30 @@
 
 Format: each release lists **Breaking**, **Deprecated**, **Removed**, **Migration** when they apply. Public names and paths are pinned in `tests/contract.json`.
 
+## 0.49.0 — 2026-12-30 (one go for the plan, just enough tests, and the look is seen first)
+
+A retro of a personal desktop app built with `new`: six approvals in 15 minutes before any code, 22,265 lines of tests for 24,280 lines of code, CI nobody asked for that used up the GitHub quota, a UI rejected at first sight, and stories left open with nobody told.
+
+### Breaking
+
+- **One go before the build.** ba, architect, designer and pm hand their drafts on; the user sees spec, stack, design and tickets together, once (`new`, `feature`). Asked apart: what cannot be undone, a change of the goal, the pick of the look. A gap with a good enough recommendation becomes an assumption. `fix` and every fix round still ask.
+- **A new UI's builder is refused** until the user picked from a page of working samples and `DESIGN.md` was written from it. To skip: a line in `decisions` with `skip: "design-options"`, for every story on the board. A repo that has a UI already is not affected.
+- **`untested` is gone**, with the rule that a test carries its AC's ID. `uncovered-ac` (an AC in no ticket) stays.
+
+### Changed
+
+- **Just enough tests** is the one level, in `specialist-rules`: main logic and what is easy to get wrong, one E2E for a big feature's main flow, one test per bug. Performance runs, flaky-test hunts and runs on each real system only when asked. Reviewer and qa ask for no more, and name tests that are superfluous.
+- **No CI unless the user asks**: `new` and `infra` (ship) only make the app run or package on this machine, and no `contract.accept` needs CI, a machine or an account the user does not have.
+- `PASS (not run: …)` is stored as `NOT-RUN` with its checks and replaces an older FAIL; the story stays open until the user accepts. code-reviewer returns only PASS or FAIL.
+- Designer shows three samples instead of five, asks which product of the same kind the user knows, and no longer stops for the names of the styles.
+- A first milestone that is only the technical frame is shown as "not a version to judge yet", with what is missing.
+
+### Added
+
+- A session whose story waits only for checks not run is sent back once to ask the user; session start names it too.
+- After `git merge`, `git pull` or `gh pr merge`, and in `team-state.mjs report`: the stories built but not closed, each with why.
+- ba asks for a sample of "good enough" when a result is judged by eye or taste, and writes an AC for the wait of a slow service; qa sees one real run of it (asked first when it costs money or quota).
+
 ## 0.48.6 — 2026-12-28 (the guard works from any folder of the repo, and says why a ticket stays open)
 
 A day of real sessions left tickets open after their gates passed: a hand-back from a subfolder never reached the board, and a shell command that also called `team-state.mjs` could write the board past every check.

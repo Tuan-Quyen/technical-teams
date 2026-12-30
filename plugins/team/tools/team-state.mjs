@@ -132,8 +132,8 @@ export function validateStory(s, file = '') {
   }
   req(s.verdicts == null || (typeof s.verdicts === 'object' && !Array.isArray(s.verdicts)), 'verdicts: {gate: {v, round}}');
   req(s.folders == null || (Array.isArray(s.folders) && s.folders.every(str)), 'folders: a list of paths');
-  req(s.untested == null || (Array.isArray(s.untested) && s.untested.every(str)), 'untested: a list of AC ids');
   for (const k of ['questions', 'decisions', 'notes', 'findings', 'tickets', 'issues']) req(s[k] == null || Array.isArray(s[k]), `${k}: an array`);
+  req(arr(s.decisions).every((d) => d?.skip == null || (d.skip === 'design-options' && d.by === 'user' && str(d.text) && d.text.trim())), 'decisions: skip is "design-options", by "user", with their words in text');
   req(arr(s.notes).length <= LIMITS.notes, `notes: ≤${LIMITS.notes}`);
   const fids = new Set();
   for (const [n, f] of arr(s.findings).entries()) {
@@ -350,48 +350,6 @@ export function applyTriggers(team, key, files, added) {
   return out;
 }
 
-// What looks like a test file: a test folder, or a test's file name.
-const TEST_DIR = /(^|\/)(tests?|__tests__|specs?|e2e|integration_test)\//i;
-const TEST_FILE = /\.(test|spec)\.[^/]+$|_(test|spec)\.[^/]+$|(^|\/)test_[^/]*\.py$|Tests?\.(java|kt|swift|cs)$/;
-const NEVER_TEST = /(^|\/)\.team\/|\.(md|txt)$/i;
-// ACs of the spec that no test names (`<KEY>-AC<n>`, `_` and any case count), once every live ticket holding one is built, done or
-// `ticket` (handed back now). A `contract.accept` entry without `::` that names it is a check by hand. No spec, no git → [].
-export function untestedAcs(root, s, spec, ticket = null) {
-  const live = arr(s.tickets).filter((t) => t.status !== 'dropped');
-  const due = [...new Set(acLines(spec).map((a) => a.id))].filter((id) => {
-    const holders = live.filter((t) => arr(t.acs).includes(id));
-    return holders.length && holders.every((t) => t.built || t.status === 'done' || t.id === ticket);
-  });
-  if (!due.length) return [];
-  const accept = arr(s.contract?.accept), paths = new Set(accept.filter((a) => a.includes('::')).map((a) => a.split('::')[0].replace(/^\.\//, '')));
-  const names = (id) => new RegExp(`(?<![A-Za-z0-9])${s.key}[-_]${id}(?![0-9])`, 'i');
-  let left = due.filter((id) => !accept.some((a) => !a.includes('::') && names(id).test(a)));
-  if (!left.length) return [];
-  let files = [];
-  try {
-    files = execFileSync('git', ['-c', 'core.quotePath=false', 'grep', '-IilE', '--untracked', '-e', `${s.key}[-_]AC[0-9]`], { cwd: root, encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }).split('\n').filter(Boolean);
-  } catch (x) { if (x.status !== 1) return []; } // 1 = no match
-  for (const f of files) {
-    if (!left.length) break;
-    if (NEVER_TEST.test(f) || !(TEST_DIR.test(f) || TEST_FILE.test(f) || paths.has(f))) continue;
-    let text = '';
-    try { text = readFileSync(join(root, f), 'utf8'); } catch { continue; }
-    left = left.filter((id) => !names(id).test(text));
-  }
-  return left;
-}
-const untestedText = (key, ids) => `${ids.join(', ')} in no test (a test carries its ID: ${key}-${ids[0]})`;
-// The story's `untested`, for the orchestrator to settle before the gates.
-export function noteUntested(team, key, ticket, root) {
-  const s = loadStory(team, key);
-  if (!s || storyStatus(s) === 'done') return [];
-  const found = untestedAcs(root, s, specText(team, key), ticket);
-  if (JSON.stringify(found) === JSON.stringify(arr(s.untested))) return [];
-  if (found.length) s.untested = found; else delete s.untested;
-  writeStory(team, s);
-  return found.length ? [`${key} ${untestedText(key, found)}`] : [];
-}
-
 const LOCKFILE = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|bun\.lockb|go\.sum)$/;
 // The files a builder changed that no ticket of its story lists → the ticket's `outside`, for the orchestrator to settle before the gates.
 // `touched(file)`: did this builder change it (the tree is shared with the user and with other agents)? Tests and docs are left out.
@@ -590,7 +548,7 @@ function compactStory(s, now) {
   if (storyStatus(s) !== 'done') return;
   const left = unfixed(s);
   if (left.length) s.findings = left; else delete s.findings;
-  for (const k of ['round', 'step', 'next', 'questions', 'verdicts', 'notes', 'desc', 'folders', 'untested']) delete s[k];
+  for (const k of ['round', 'step', 'next', 'questions', 'verdicts', 'notes', 'desc', 'folders']) delete s[k];
   s.closed = today(now);
 }
 
@@ -620,6 +578,27 @@ export function dropIssue(team, id, as, now = Date.now()) {
   compactStory(s, now); writeStory(team, s); renderTeam(team);
 }
 
+// A new UI is seen before it is built: a page of working samples, then the user's pick (DESIGN.md, whose write archives the page).
+const UI_FILE = either(/\.(tsx|jsx|vue|svelte|astro|css|scss|sass|less|a?xaml|storyboard|xib|qml|razor)$/i, /^(?!.*mail).*\.html?$/i, /(^|\/)main\.dart$/, SCREEN_FILE,
+  /(^|\/)(screens?|components?|widgets?|renderer|ui|styles?)(\/[^.]*$|$)/i, /(^|\/)(screens?|pages?|views?|components?|widgets?|renderer|ui)\/.*\.(m?js|ts|dart|swift|kt)$/i);
+const uiPath = (f) => { const x = String(f).replace(/\\/g, '/').replace(/^\.\//, '').replace(/:\d+(-\d+)?$/, ''); return !IGNORED.test(x) && UI_FILE.test(x) ? x.replace(/\/+$/, '') : null; };
+// null = go: no UI file in the ticket, the user skipped it, the page was picked from, or the project has a UI already: any UI file in the
+// repo, but in a `new` pipeline a UI ticket that is done (its first files may be a scaffold nobody chose).
+function uiBlock(team, s, t) {
+  if (t.status !== 'todo' || !arr(t.files).some(uiPath)) return null;
+  const stories = readBoard(team).stories.map((x) => x.data).filter(Boolean);
+  if (stories.some((x) => arr(x.decisions).some((d) => d?.skip === 'design-options' && d.by === 'user'))) return null;
+  if (stories.some((x) => arr(x.tickets).some((y) => y.status === 'done' && arr(y.files).some(uiPath)))) return null;
+  const old = join(team, 'archive'), stem = OPTIONS_PAGE.replace('.html', '');
+  const page = existsSync(old) && readdirSync(old).some((f) => f.startsWith(stem) && f.endsWith('.html') && /<(script|button|input|select|a)\b|:(hover|active|checked)/i.test(readFileSync(join(old, f), 'utf8')));
+  if (page && existsSync(join(team, 'DESIGN.md'))) return null;
+  if (s.pipeline !== 'new') try {
+    const files = execFileSync('git', ['-c', 'core.quotePath=false', 'ls-files', '--cached', '--others', '--exclude-standard'], { cwd: dirname(resolve(team)), encoding: 'utf8', timeout: 5000, maxBuffer: 32 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] }).split('\n');
+    if (files.some((f) => !/(^|\/)docs?\//i.test(f) && uiPath(f))) return null;
+  } catch { return null; } // no git: no opinion
+  return `${t.id} builds a new UI nobody has seen: designer makes .team/work/${OPTIONS_PAGE} (three working samples: things to press, not a wireframe), the user picks, DESIGN.md is written from the pick; then spawn the builder. The user says to skip it → a line in the story's \`decisions\`: {"date", "by": "user", "text": "<their words>", "skip": "design-options"}`;
+}
+
 // Before a builder's spawn: its story needs a contract (the acceptance tests the build must pass). null = go.
 export function spawnBlock(team, ticket) {
   const key = storyKeyOf(ticket);
@@ -638,7 +617,7 @@ export function spawnBlock(team, ticket) {
   if (!arr(s.contract?.out).length) return `.team/stories/${key}.json has no contract.out: name at least one thing near the request that will not be done before a builder's spawn`;
   const doc = join(team, 'work', `${key}.md`), again = existsSync(doc) && readFileSync(doc, 'utf8').match(/^Approved:.*\brecheck\b.*$/m);
   if (again) return `.team/work/${key}.md says "${again[0]}": the spec changed after that part was approved. Settle it with the user (fix the part, or keep it), put its date back, then spawn the builder`;
-  return null;
+  return uiBlock(team, s, t);
 }
 
 // The user moves a ticket by hand; its issues follow. Reopened work needs its gates again. Run only on the user's word.
@@ -678,8 +657,9 @@ export function onSpawn(team, { agent, ticket }) {
   return out;
 }
 
+const gatesOf = (s) => (arr(s.gates).length ? s.gates : ['code-reviewer']);
 // Every required gate's last verdict PASS and no open blocker → built tickets done, and the story with them.
-const gatesPassed = (s) => (arr(s.gates).length ? s.gates : ['code-reviewer']).every((g) => s.verdicts?.[g]?.v === 'PASS' && (g !== 'code-reviewer' || s.verdicts[g].round === (s.round || 0))) && !openBlocking(s).length;
+const gatesPassed = (s) => gatesOf(s).every((g) => s.verdicts?.[g]?.v === 'PASS' && (g !== 'code-reviewer' || s.verdicts[g].round === (s.round || 0))) && !openBlocking(s).length;
 function closePassed(s, now) {
   const out = [];
   if (gatesPassed(s)) {
@@ -700,9 +680,10 @@ export const closeCleared = (team, key, now = Date.now()) => withLock(team, () =
 // A specialist's Handoff: a builder's `Status: blocked` → blocked, `done` → built, and the first `done` after a FAIL at
 // this round is a new fix batch (round + 1; the batch's other builders add nothing); a gate's `Verdict:` → the story's
 // verdicts at its round; FAIL → done tickets with an open blocking finding (or the brief's ticket) back to doing;
+// `PASS (not run: …)` → NOT-RUN with its checks: it replaces a FAIL and closes nothing until the user accepts it;
 // every required gate's last verdict PASS (code-reviewer's at this round: it reviews each fix batch's diff) and no
 // open blocker → built tickets done.
-export function onHandoff(team, { agent, ticket, story, status, verdict }, now = Date.now()) {
+export function onHandoff(team, { agent, ticket, story, status, verdict, checks, session }, now = Date.now()) {
   const r = role(agent);
   const key = story || storyKeyOf(ticket);
   const s = key && loadStory(team, key);
@@ -723,6 +704,10 @@ export function onHandoff(team, { agent, ticket, story, status, verdict }, now =
     if (status === 'blocked' && t.status === 'doing') { t.status = 'blocked'; out.push(`${t.id} doing → blocked`); }
     if (status === 'done' && t.status === 'doing') t.built = true;
     if (status === 'needs-input' && t.built === false) delete t.built; // handed back, not built: the next review notes it
+  }
+  if (GATES.includes(r) && verdict === 'NOT-RUN') {
+    s.verdicts = { ...(s.verdicts || {}), [r]: { v: verdict, round: s.round || 0, checks: String(checks || '').slice(0, 200) || 'not named', ...(session ? { session } : {}) } };
+    out.push(`${s.key} ${r} PASS, not run: ${s.verdicts[r].checks}`);
   }
   if (GATES.includes(r) && (verdict === 'PASS' || verdict === 'FAIL')) {
     s.verdicts = { ...(s.verdicts || {}), [r]: { v: verdict, round: s.round || 0 } };
@@ -751,6 +736,43 @@ export function acceptGate(team, key, gate, now = Date.now()) {
   });
 }
 
+// Stories whose tickets were all started and that are still open, each with why. `ask` = only checks not run are left: the user's call.
+export function unclosed(board) {
+  const out = [];
+  for (const { data: s } of board.stories) {
+    const live = arr(s?.tickets).filter((t) => t.status !== 'dropped');
+    if (!live.length || storyStatus(s) === 'done' || live.some((t) => t.status === 'todo')) continue;
+    if (!Object.keys(s.verdicts || {}).length && live.some((t) => t.status === 'doing' && t.built === false)) continue; // its first build still runs
+    const why = [], notRun = [], round = s.round || 0;
+    for (const t of live) {
+      if (t.status === 'blocked') why.push(`${t.id} blocked`);
+      else if (t.status === 'doing' && (t.built == null || (t.built === false && gatesPassed(s)))) why.push(`${t.id}: no builder handed it back \`done\` since it was last sent to build`);
+    }
+    if (openBlocking(s).length) why.push(`open ${openBlocking(s).map((f) => f.id).join(' ')}`);
+    for (const g of gatesOf(s)) {
+      const v = s.verdicts?.[g];
+      if (!v) why.push(`${g} has not run`);
+      else if (v.v === 'FAIL') why.push(`${g} FAIL at round ${v.round}`);
+      else if (g === 'code-reviewer' && v.round !== round) why.push(`${g} has not seen round ${round}`);
+      else if (v.v === 'NOT-RUN') notRun.push({ gate: g, checks: v.checks, session: v.session, asked: !!v.asked });
+    }
+    out.push({ story: s.key, ask: !why.length && notRun.length > 0, notRun, why: [...why, ...notRun.map((n) => `${n.gate} did not run: ${n.checks}`)] });
+  }
+  return out;
+}
+export const unclosedText = (u) => `${u.story} built, not closed: ${u.why.join(' · ')}${u.ask ? ` → ask the user: accept (${u.notRun.map((n) => `\`team-state.mjs accept ${u.story} ${n.gate}\``).join(', ')}), run the rest, or keep it open` : ''}`;
+// At the end of a turn: the checks not run that this session has not been told to ask about yet; told once.
+export function askNotRun(team, session, opt) {
+  const due = () => unclosed(readBoard(team)).filter((u) => u.ask && u.notRun.some((n) => !n.asked && n.session === session));
+  if (!session || !due().length) return [];
+  return withLock(team, () => due().map((u) => {
+    const s = loadStory(team, u.story);
+    for (const n of u.notRun) s.verdicts[n.gate].asked = true;
+    writeStory(team, s);
+    return unclosedText(u);
+  }), opt);
+}
+
 // ---- reports ----
 export function stalled(board, now = Date.now()) {
   return board.stories.flatMap((x) => arr(x.data?.tickets).filter((t) => t.status === 'doing' && now - x.mtime > STALL_HOURS * 3600e3)
@@ -770,7 +792,7 @@ export function report(team, now = Date.now()) {
   if (st.length) signals.push(`stalled: ${st.map((x) => `${x.ticket} ${x.hours}h`).join(' ')}`);
   if (sp?.end && Date.parse(sp.end) + 86400000 <= now) signals.push(`sprint ${sp.id} ended ${sp.end}`);
   if (risks.length) signals.push(`open risks: ${risks.join(' ')}`);
-  return { sprint: sp, done: by('done'), doing: by('doing'), blocked: by('blocked'), todo: by('todo'), stalled: st, p1, risks, signals };
+  return { sprint: sp, done: by('done'), doing: by('doing'), blocked: by('blocked'), todo: by('todo'), stalled: st, p1, risks, signals, unclosed: unclosed(board).map(unclosedText) };
 }
 
 // Where the board disagrees with its views, its own rules or git, now. Read-only.
@@ -1199,10 +1221,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       const lines = [];
       for (const x of b.stories) {
         if (!x.data) { lines.push(`${x.file}: not valid JSON`); continue; }
-        if (storyStatus(x.data) !== 'done') {
-          const ids = untestedAcs(dirname(resolve(team())), x.data, specText(team(), x.data.key));
-          if (ids.length) lines.push(`${x.data.key} untested-ac: ${untestedText(x.data.key, ids)}`);
-        }
         lines.push(...validateStory(x.data, x.file).map((m) => `${x.file}: ${m}`), ...planProblems(x.data, specText(team(), x.data.key)).map((p) => `${x.file}: ${p.ticket} ${p.rule}: ${p.detail}`));
       }
       if (b.backlog) lines.push(...validateBacklog(b.backlog).map((m) => `backlog.json: ${m}`));
@@ -1214,6 +1232,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       if (json) console.log(JSON.stringify(r, null, 2));
       else {
         console.log(`${r.sprint ? `Sprint ${r.sprint.id}: ${r.sprint.done}/${r.sprint.total} tickets done` : 'No sprint open'} · done ${r.done.length} · doing ${r.doing.join(' ') || '–'} · blocked ${r.blocked.join(' ') || '–'} · todo ${r.todo.length}`);
+        for (const u of r.unclosed) console.log(u);
         console.log(r.signals.length ? `signals: ${r.signals.join(' · ')}` : 'signals: none');
       }
     } else if (cmd === 'drift') {

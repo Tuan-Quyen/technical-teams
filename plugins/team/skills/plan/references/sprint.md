@@ -11,7 +11,7 @@ Output: `backlog.json` `sprint` and risks, the tickets' `sprint` (run-kit `works
 | 1 | Goal | user (orchestrator asks) | goal or epic, length → one-line goal; default 1 week | goal stated |
 | 2 | Backlog | orchestrator | `team-state.mjs report` (open stories, `todo` tickets), open P1/P2 issues in `backlog.json` → candidate list | – |
 | 3 | Spec the new epic | ba (+ designer for UI) | a goal or epic with no spec → open its story with a contract, run ba (+ designer) of the flow (run-kit § The flow 2): the spec with its ACs, each story Must, Should or Could in the Handoff | ba's questions → the user |
-| 4 | Unknowns | architect (+ dba for schema) | new contract, data or stack → the flow's architect step: design and proposed tickets; an unknown too big to plan → a spike ticket and a risk | user OK on the design |
+| 4 | Unknowns | architect (+ dba for schema) | new contract, data or stack → the flow's architect step: design and proposed tickets; an unknown too big to plan → a spike ticket and a risk | shown with the spec and the tickets, one go (run-kit § The flow 2) |
 | 5 | Breakdown | pm (`tickets.md`) | proposed tickets → tickets with owner, files, depends, ACs | the plan check printed on save: clean |
 | 6 | Fit | pm | tickets + priority + goal → committed scope, not-fit list, critical path, risks | SKILL.md Principle 6 |
 | 7 | Commit | user | the plan shown → OK: committed backlog issues become stories (`from-issue`), pm writes the sprint; stories wait before their build (run-kit § The flow 3) | SKILL.md Principle 5 |
