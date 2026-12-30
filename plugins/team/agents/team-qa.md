@@ -29,9 +29,9 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 
 1. **Findings** (every mode that tests): each defect is a failing test or a one-line repro command, in the Handoff's `Findings:` lines (specialist-rules). Re-check each known finding and return it `fixed` or `failing`; never give a known defect a new id. A line ending `· challenge: <evidence>` → `conceded` or `maintained` with counter-evidence. Unclear expected behaviour → a finding with test `spec: <what conflicts>`; never invent it.
 2. **Smoke** (a fix): only the screen or function the brief names, from the reused state: the regression test, the contract's acceptance tests, the related suite. No exploratory, boundary hunting, UX heuristics or other screens; a fix inside a flow (sign-in, checkout) checks that screen only.
-3. **Feature** (a feature or a `new` milestone, once every ticket is built): one E2E run of each of its flows through the real interface, then each acceptance test, then the suite. Not other features.
+3. **Feature** (a feature or a `new` milestone, once every ticket is built): one E2E run of its main flow through the real interface, then the acceptance tests that run does not cover, then the suite. Not other features.
 4. **Retest**: only the listed findings plus the suite; rebuild only the state the fix touched; re-run a flow only when the fix touched it, and continue one that a listed finding had cut short from where it stopped. A new finding only for a regression the fix caused or in that remaining part.
-5. **Test** (`/technical-team:test`): the story's ACs only: write the missing integration, E2E and acceptance tests, each carrying its AC's ID (`CART-AC2`; run-kit `references/workspace.md` § IDs people can read), run them with the related suite. **Release**: the full suite plus a smoke of the main flows.
+5. **Test** (`/technical-team:test`): the story's ACs only: write the tests they still need (specialist-rules *Just enough tests*), run them with the related suite. **Release**: the full suite plus a smoke of the main flows.
    **Check** (an issue of type `check`; no story, no code, no test files): first see that what it `needs` is there, then only what its `accept` names, through the real interface. Return one line per part of `accept`: `passed`, `defect: <what>` or `not run: <why>`; a missing need → `needs-input` before you start, never a partial run.
 6. **Verdict**: `- Verdict: PASS`, `FAIL`, or `PASS (not run: <checks>)` when anything in scope could not run. Non-blocking findings: no issue; list them once in the story's last qa run; the user picks which become issues.
 7. **Issues** (import, triage): Write or Edit `.team/backlog.json` (an issue of an open story: that story's `issues`). A new issue takes `I<n>` from `nextIssue`, raised in the same write; it starts `new`, with `type`, `severity`, `area`, `source`, `seen`, `hurts`, no `priority` (pm's), and only when it passes the bar (run-kit `references/workspace.md` § Issues and the backlog); the rest → `Below the bar: <title> — <which of the four>` above the Handoff's Next. You set only `new`, `open`, `needs-info`, `duplicate`, `not-a-bug`, `wontfix`, never on an `in-progress` issue.
@@ -59,5 +59,6 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 
 - Change production code. Change a test unless the test itself is wrong — then say why.
 - Write unit/component tests that belong to developer: name missing unit coverage in `test` mode only.
+- Ask for tests past specialist-rules *Just enough tests*; one that only repeats another → a non-blocking finding.
 - Lower the exit criteria to reach a PASS.
 - In triage, mark an issue `not-a-bug` without a debugger's or a retest's evidence.

@@ -356,79 +356,38 @@ test('planProblems: an AC of the spec that is in no live ticket is one warning',
     (e) => /CART\.json: CART uncovered-ac: AC2, AC3 in no ticket/.test(e.stdout));
 });
 
-// A git project with a spec of AC1..AC3 and one built ticket holding them all.
-const acProject = (tickets = [tk({ status: 'doing', built: true, acs: ['AC1', 'AC2', 'AC3'] })]) => {
-  const team = tmpTeam(), root = path.dirname(team);
-  const put = (f, x) => { fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true }); fs.writeFileSync(path.join(root, f), x); };
-  execFileSync('git', ['init', '-q'], { cwd: root });
-  put('.team/work/CART.md', spec('- AC1: a → b\n- AC2: c → d\n- AC3: e → f'));
-  const s = story({ tickets });
-  ts.writeStory(team, s);
-  return { team, root, put, s, got: (o = s, ticket = null) => ts.untestedAcs(root, o, ts.specText(team, 'CART'), ticket) };
-};
-
-test('untestedAcs: a test file carries the ID; other files and other IDs do not count', () => {
-  const { team, root, put, got } = acProject();
-  assert.deepEqual(got(), ['AC1', 'AC2', 'AC3'], 'git grep finds nothing');
-  put('test/cart.test.js', "test('CART-AC1: a', f);\n");
-  assert.deepEqual(got(), ['AC2', 'AC3'], 'an untracked test file counts');
-  put('test/other.test.js', "test('CART-AC20 MYCART-AC2 XCART_AC3', f);\n");
-  put('src/cart.js', '// CART-AC2 CART-AC3\n');
-  put('.team/x.test.js', '// CART-AC2\n');
-  put('tests/notes.md', 'CART-AC2\n');
-  put('tests/notes.txt', 'CART-AC3\n');
-  assert.deepEqual(got(), ['AC2', 'AC3']);
-  put('lib/cart_test.dart', 'void test_cart_ac2_total() {}\n');
-  put('Tests/CartTests.swift', '// Cart-Ac3\n');
-  assert.deepEqual(got(), []);
-  for (const f of ['a/__tests__/x.js', 'spec/x.rb', 'e2e/x.js', 'integration_test/x.dart', 'x.spec.ts', 'x_spec.rb', 'py/test_x.py', 'src/CartTest.java']) {
-    const q = acProject();
-    q.put(f, 'CART-AC1 CART-AC2 CART-AC3\n');
-    assert.deepEqual(q.got(), [], f);
-  }
-  assert.deepEqual(ts.untestedAcs(root, story(), '', null), [], 'no spec');
-  assert.ok(team);
-});
-
-test('untestedAcs: only ACs whose live tickets are all built; contract.accept by hand or by path', () => {
-  const two = [tk({ acs: ['AC1', 'AC2'], built: true, status: 'doing' }), tk({ id: 'CART-T2', files: ['b'], acs: ['AC2', 'AC3'] })];
-  const { s, got, put } = acProject(two);
-  assert.deepEqual(got(), ['AC1'], 'AC2 waits for CART-T2');
-  assert.deepEqual(got(s, 'CART-T2'), ['AC1', 'AC2', 'AC3'], 'the ticket handed back counts as built');
-  assert.deepEqual(got({ ...s, tickets: [two[0], { ...two[1], status: 'dropped' }] }), ['AC1', 'AC2'], 'a dropped ticket holds nothing back and calls nothing');
-  assert.deepEqual(got({ ...s, tickets: [{ ...two[0], built: undefined, status: 'done' }, two[1]] }), ['AC1']);
-  const accept = (...a) => got({ ...s, contract: { scope: 'x', accept: a, out: [] } }, 'CART-T2');
-  assert.deepEqual(accept('CART-AC3: the email arrives'), ['AC1', 'AC2'], 'a check by hand');
-  assert.deepEqual(accept('src/cart.rs::CART-AC1'), ['AC1', 'AC2', 'AC3'], 'a :: entry does not count by itself');
-  put('src/cart.rs', 'fn cart_ac1_total() {}\n');
-  assert.deepEqual(accept('./src/cart.rs::total'), ['AC2', 'AC3'], 'the accept path is a test file');
-});
-
-test('untestedAcs: not a git repo → no opinion', () => {
+test('NOT-RUN: replaces a FAIL, closes nothing, is asked about once by its own session, and closes on accept', () => {
   const team = tmpTeam();
-  const s = story({ tickets: [tk({ built: true, acs: ['AC1'] })] });
-  assert.deepEqual(ts.untestedAcs(path.dirname(team), s, spec('- AC1: a → b'), null), []);
+  ts.writeStory(team, story({ gates: ['code-reviewer', 'qa'] }));
+  const build = () => { ts.onSpawn(team, { agent: DEV, ticket: 'CART-T1' }); ts.onHandoff(team, { agent: DEV, ticket: 'CART-T1', status: 'done' }); };
+  const gate = (agent, verdict, o = {}) => ts.onHandoff(team, { agent, story: 'CART', status: 'done', verdict, session: 's1', ...o });
+  const QA = 'technical-team:team-qa', open = () => ts.unclosed(ts.readBoard(team));
+  assert.deepEqual(open(), [], 'nothing started');
+  ts.onSpawn(team, { agent: DEV, ticket: 'CART-T1' });
+  assert.deepEqual(open(), [], 'its first build still runs');
+  build(); gate(REV, 'PASS'); gate(QA, 'FAIL');
+  assert.match(open()[0].why.join(), /qa FAIL at round 0/);
+  build();
+  gate(QA, 'NOT-RUN', { checks: 'save dialog' });
+  assert.deepEqual([load(team).verdicts.qa.v, load(team).verdicts.qa.checks, load(team).status], ['NOT-RUN', 'save dialog', 'doing']);
+  assert.deepEqual(ts.askNotRun(team, 's1'), [], 'the reviewer has not seen this round: not the user\'s turn yet');
+  assert.match(open()[0].why.join(), /code-reviewer has not seen round 1/);
+  gate(REV, 'PASS');
+  assert.equal(load(team).status, 'doing');
+  assert.deepEqual(ts.askNotRun(team, 's2'), [], 'another session is left alone');
+  assert.match(ts.askNotRun(team, 's1')[0], /CART built, not closed: qa did not run: save dialog → ask the user: accept \(`team-state\.mjs accept CART qa`\)/);
+  assert.deepEqual(ts.askNotRun(team, 's1'), [], 'once');
+  assert.match(ts.report(team).unclosed[0], /save dialog/, 'the report still names it');
+  assert.ok(ts.acceptGate(team, 'CART', 'qa').includes('CART done'));
+  assert.deepEqual([load(team).status, open()], ['done', []]);
 });
 
-test('noteUntested: the story\'s `untested`, cleared when a test names the AC, when it is done or dropped; check prints it live', () => {
-  const { team, root, put } = acProject();
-  assert.deepEqual(ts.noteUntested(team, 'CART', null, root), ['CART AC1, AC2, AC3 in no test (a test carries its ID: CART-AC1)']);
-  assert.deepEqual(load(team, 'CART').untested, ['AC1', 'AC2', 'AC3']);
-  assert.deepEqual(ts.noteUntested(team, 'CART', null, root), [], 'no change, no write');
-  put('test/a.test.js', 'CART-AC1 CART-AC3\n');
-  assert.deepEqual(ts.noteUntested(team, 'CART', null, root), ['CART AC2 in no test (a test carries its ID: CART-AC2)']);
-  const cli = fileURLToPath(new URL('../plugins/team/tools/team-state.mjs', import.meta.url));
-  assert.throws(() => execFileSync(process.execPath, [cli, 'check', team], { encoding: 'utf8', stdio: 'pipe' }),
-    (e) => /^CART untested-ac: AC2 in no test \(a test carries its ID: CART-AC2\)$/m.test(e.stdout));
-  put('test/b.test.js', 'CART-AC2\n');
-  assert.deepEqual(ts.noteUntested(team, 'CART', null, root), []);
-  assert.equal(load(team, 'CART').untested, undefined);
-  assert.match(ts.validateStory({ ...load(team, 'CART'), untested: 'AC1' }).join('\n'), /untested: a list/);
-  const q = acProject();
-  ts.noteUntested(q.team, 'CART', null, q.root);
-  ts.dropStory(q.team, 'CART', 'wontfix');
-  assert.equal(load(q.team, 'CART').untested, undefined);
-  assert.deepEqual(ts.noteUntested(q.team, 'CART', null, q.root), [], 'a done story is left alone');
+test('unclosed: a ticket fixed without a builder after a FAIL is named; a story with a todo ticket is just in progress', () => {
+  const team = tmpTeam(), why = (o) => { ts.writeStory(team, story(o)); return ts.unclosed(ts.readBoard(team)).flatMap((u) => u.why).join(' · '); };
+  const pass = { 'code-reviewer': { v: 'PASS', round: 0 } };
+  assert.match(why({ tickets: [tk({ status: 'doing', built: false })], verdicts: pass }), /^CART-T1: no builder handed it back/);
+  assert.match(why({ tickets: [tk({ status: 'blocked' })] }), /CART-T1 blocked · code-reviewer has not run/);
+  assert.equal(why({ tickets: [tk({ status: 'doing', built: true }), tk({ id: 'CART-T2' })] }), '');
 });
 
 test('triggers: each gate and agent fires on its paths and not on look-alikes, tests or docs', () => {

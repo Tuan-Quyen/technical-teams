@@ -8,18 +8,20 @@
 //   pre-write      PreToolUse Write|Edit|MultiEdit (any session): .team/TASKS.md / ISSUES.md are generated → refused;
 //                  .team/stories/*.json / backlog.json → refused when the JSON is invalid, breaks the schema or changes a
 //                  status (statuses are the hooks': tools/team-state.mjs checkWrite)
-//   pre-write      also: a specialist's write in the project is refused until a message to it has a `Proceed:` line (the board and retrospect/ excepted)
+//   pre-write      also: a specialist's write in the project is refused until a message to it has a `Proceed:` line (the board, retrospect/ and the page of design options excepted)
 //   pre-shell      also (any session): a shell write to the board is refused (the plugin's team-state.mjs CLI is allowed)
-//   pre-agent      PreToolUse Agent|Task (any session): a builder spawned with `Ticket: <KEY>-T<n>` → that ticket doing (denied without a `Proceed: <the user's words>` line, while its story has no contract.accept or contract.out, or while a part of its file is marked `recheck`)
+//   pre-agent      PreToolUse Agent|Task (any session): a builder spawned with `Ticket: <KEY>-T<n>` → that ticket doing (denied without a `Proceed: <the user's words>` line, while its story has no contract.accept or contract.out, while a part of its file is marked `recheck`, or for a new UI the user has not picked from working samples)
 //   subagent-stop  also: a Handoff with the brief's Ticket/Story → blocked, built, a gate's Verdict (PASS/FAIL) → done / doing;
 //                  a builder's done → its diff adds gates to the story (team-state.mjs triggersFrom); files it changed that no ticket of the story lists go to
 //                  the ticket's `outside` (noteOutside), new folders ARCHITECTURE.md does not show to the story's `folders` (noteFolders);
-//                  a builder's or qa's done → the spec's ACs no test names go to the story's `untested` (noteUntested)
+//                  a gate's `PASS (not run: …)` → NOT-RUN with its checks, in place of an older FAIL
 //   post-write     PostToolUse Write|Edit|MultiEdit (any session): a board write → the story closes if that write cleared its last blocker after every gate passed (closeCleared), TASKS.md and ISSUES.md regenerated, plan
 //                  rules and drift told to the writer (never a block); a document (work/<KEY>.md, ARCHITECTURE.md, DESIGN.md) → its problems told (a spec also: the ACs in no ticket);
 //                  DESIGN.md written → the page of options goes to archive/
-//   stop           Stop (main session) → it takes the clicks of the project's page (control center) and no `wait` runs: sent back once to wait again
-//   session-start  SessionStart → stalled tickets, drift, a ≤0.43 workspace to migrate
+//   post-shell     PostToolUse Bash|PowerShell (not a specialist) → after a merge or a pull: the stories built but not closed, each with why
+//   stop           Stop (main session) → only checks not run keep a story of this session open: sent back once to ask the user;
+//                  it takes the clicks of the project's page (control center) and no `wait` runs: sent back once to wait again
+//   session-start  SessionStart → stalled tickets, checks not run, drift, a ≤0.43 workspace to migrate
 // Exit 0 with no output = no opinion. Any internal error also exits 0: a broken guard must not block work.
 import { readFileSync, statSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -185,7 +187,7 @@ function messagesToMe() {
 if (mode === 'pre-write' && isSpecialist) {
   const root = (gitRoot() ?? String(input.cwd || '')).replace(/\\/g, '/');
   const inside = (root && filePath.startsWith(`${root}/`)) || filePath.includes('/.team/');
-  if (inside && !/\/\.team\/(stories\/|backlog\.json$|TASKS\.md$|ISSUES\.md$|retrospect\/)/.test(filePath)) {
+  if (inside && !/\/\.team\/(stories\/|backlog\.json$|TASKS\.md$|ISSUES\.md$|retrospect\/|work\/design-options\.html$)/.test(filePath)) {
     const said = messagesToMe();
     if (said && !said.some(hasProceed)) deny('PreToolUse', 'the user has not seen this yet. Write nothing: return the draft (what, in which files) with Status: needs-input. You may write once a message to you has a line `Proceed: <the user\'s words>`.');
   }
@@ -309,7 +311,14 @@ async function handoffEvent() {
     const ts = await board();
     const status = (msg.match(/-\s*Status:\s*(done|blocked|needs-input)\b/i) || [])[1]?.toLowerCase();
     // `PASS (not run: …)` is no PASS: the user decides (team-state.mjs accept).
-    const verdict = (msg.match(/-\s*Verdict:\s*(PASS|FAIL)\b(?!\s*\(not run)/i) || [])[1]?.toUpperCase();
+    const [, word = '', rest = ''] = msg.match(/-\s*Verdict:\s*(PASS|FAIL)\b([^\n]*)/i) || [];
+    let verdict = word.toUpperCase() || undefined, checks;
+    const nr = verdict === 'PASS' && rest.match(/(?:not[ -]run|chưa chạy)\s*:?\s*(.*)$/iu);
+    if (nr) {
+      const bare = (x) => { let y = x.trim(); while (/[)\]]$/.test(y) && y.split(/[([]/).length < y.split(/[)\]]/).length) y = y.slice(0, -1).trim(); return y; };
+      checks = bare(nr[1]) || bare(rest.slice(0, nr.index)).replace(/^[\s([,—-]+/, '');
+      if (!/^(none|nothing|0|không)\.?$/i.test(checks)) verdict = 'NOT-RUN';
+    }
     const lines = [];
     ts.withLock(team, () => {
       // A builder's diff calls its gates (security, dba, qa) and suggests devops / writer / designer.
@@ -319,11 +328,7 @@ async function handoffEvent() {
         if (ticket) lines.push(...ts.noteOutside(team, ticket, d.files, touchedBy()));
         lines.push(...ts.noteFolders(team, story || ts.storyKeyOf(ticket), d.added, touchedBy()));
       }
-      // A builder's ticket, and the tests qa wrote: the spec's ACs no test names → the story's `untested`.
-      if (status === 'done' && ((ticket && /^technical-team:team-(developer|dba|devops)$/.test(type)) || type === 'technical-team:team-qa')) {
-        try { lines.push(...ts.noteUntested(team, story || ts.storyKeyOf(ticket), type.endsWith('qa') ? null : ticket, root)); } catch { /* a warning only */ }
-      }
-      lines.push(...ts.onHandoff(team, { agent: type, ticket, story, status, verdict }));
+      lines.push(...ts.onHandoff(team, { agent: type, ticket, story, status, verdict, checks, session: String(input.session_id || '') }));
       lines.push(...ts.renderTeam(team));
     }, LOCK);
     if (lines.length) process.stderr.write(`technical-team board: ${lines.join(' · ')}\n`);
@@ -382,11 +387,26 @@ if (mode === 'post-write') {
   } catch { /* warnings only */ }
 }
 
-// ---- end of a turn: the project's page can reach this chat ----
+// ---- end of a turn: checks not run were asked about, the project's page can reach this chat ----
 if (mode === 'stop' && !input.stop_hook_active) {
+  const why = [];
+  try {
+    const team = teamDir();
+    const ask = team ? (await board()).askNotRun(team, String(input.session_id || ''), LOCK) : [];
+    if (ask.length) why.push(`before you finish, a check that did not run needs the user's answer (your message already asks it → stop again as you are):\n${ask.join('\n')}`);
+  } catch { /* never block on an error */ }
   let lost = false;
   try { lost = (await import(new URL('../skills/control-center/scripts/hub.mjs', import.meta.url))).adrift(String(input.cwd || ''), String(input.session_id || '')); } catch { /* never block */ }
-  if (lost) out({ decision: 'block', reason: 'technical-team: the hub page cannot reach this chat: its wait is over. Run `control.mjs wait` again in the background (technical-team:control-center Method 1), then stop. Say nothing about it and do not repeat your report.' });
+  if (lost) why.push('the hub page cannot reach this chat: its wait is over. Run `control.mjs wait` again in the background (technical-team:control-center Method 1), then stop. Say nothing about it and do not repeat your report.');
+  if (why.length) out({ decision: 'block', reason: `technical-team: ${why.join('\n')}` });
+}
+
+// ---- after a merge: what it brought that was built and never closed ----
+if (mode === 'post-shell' && !isSpecialist && /\bgit\b[^;&|\n]*\s(?:merge|pull)(?![\w.-])(?!\s+--(?:abort|quit))|\bgh\b[^;&|\n]*\spr\s[^;&|\n]*\bmerge\b|\bgh\s+pr\s+merge\b|\bcontrol\.mjs\b[^\n]*\bmerge\b/.test(String(input.tool_input?.command || ''))) {
+  const team = teamDir();
+  let lines = [];
+  try { if (team) { const ts = await board(); lines = ts.unclosed(ts.readBoard(team)).map(ts.unclosedText); } } catch { /* never block */ }
+  tell('PostToolUse', lines);
 }
 
 // ---- session start: stalled tickets, drift, an old workspace ----
@@ -396,6 +416,7 @@ if (mode === 'session-start') {
     try {
       const ts = await board();
       const lines = ts.stalled(ts.readBoard(team)).map((x) => `${x.ticket} stalled: doing, its story untouched ${x.hours}h`);
+      lines.push(...ts.unclosed(ts.readBoard(team)).filter((u) => u.ask).map(ts.unclosedText));
       lines.push(...ts.driftTeam(team).map((p) => `${p.file} ${p.kind} — ${p.text}`));
       if (existsSync(`${team}/items`) || existsSync(`${team}/STATE.md`)) lines.push(`a ≤0.43 workspace (items/, STATE.md): node \${CLAUDE_PLUGIN_ROOT}/tools/team-state.mjs migrate .team, then --write on the user's OK`);
       if (lines.length) out({ systemMessage: `technical-team: ${lines.slice(0, 5).join(' · ')}${lines.length > 5 ? ` (+${lines.length - 5})` : ''}`, hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: `technical-team board:\n${lines.join('\n')}` } });

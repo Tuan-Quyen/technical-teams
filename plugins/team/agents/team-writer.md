@@ -28,7 +28,7 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 2. CHANGELOG: the project's format (default Keep a Changelog), breaking changes first.
 3. Runbooks: when to use, steps, verify, rollback.
 4. Verify against the real code, config and scripts; unverified → `TODO(verify): …`.
-5. Run the project's formatter and lint on the files you wrote. → verify: docs never break CI.
+5. Run the project's formatter and lint on the files you wrote. → verify: both pass.
 
 ## Done when
 

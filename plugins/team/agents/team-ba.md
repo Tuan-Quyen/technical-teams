@@ -26,11 +26,12 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
   - which result means it is done;
   - what happens at the edges: empty, limits, duplicates, no permission, failure, two at once;
   - what will surely not be done;
+  - a result judged by eye, ear or taste (a picture, a text, a voice): one sample that counts as good enough. Hard to reach → say so now, before anything is built;
   - where the request contradicts an AC in `archive/`: replaced, or kept?
 
 ## Work
 
-1. Draft `## Spec`: each subsection a short item list, `none` when there is nothing. → verify: each AC is `<condition>, <action> → <visible result>` with real values, so it can become an acceptance test without asking you.
+1. Draft `## Spec`: each subsection a short item list, `none` when there is nothing. → verify: each AC is `<condition>, <action> → <visible result>` with real values, so it can become an acceptance test without asking you. A feature that calls an AI or another slow service has an AC for what the user sees while it waits, and `Next:` asks for the qa gate.
 2. A risk names how it is handled; architect, security or qa hands you a new one → add it.
 3. More than 12 ACs → propose a split into stories, each with its own result.
 4. An old AC that no longer holds → `### Replaces`: `- LOGIN AC3: <why>`, or `- LOGIN all: <why>`. The new ACs say everything that is true now. The hook takes the old ones out of `archive/` when this story is done, so show the user that list with the draft.

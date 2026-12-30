@@ -8,7 +8,7 @@ One owner per check, no duplicate tests.
 
 | Check | developer | code-reviewer | qa |
 |---|---|---|---|
-| unit/component tests (happy, negative, boundary, error paths) | writes + runs | reviews: meaningful, not weakened or skipped | names gaps in `test` mode only |
+| unit/component tests (specialist-rules *Just enough tests*) | writes + runs | reviews: meaningful, not weakened, skipped or superfluous | names gaps in `test` mode only |
 | build, lint, related suites, smoke | runs before handoff, evidence in Handoff; the orchestrator re-runs them itself before any gate | trusts the orchestrator's run of the current tree | checks the evidence (entry criteria) |
 | correctness, fit with the spec, the design and `ARCHITECTURE.md`, error handling, contracts, regression risk | self-check against the ACs | reviews the diff | — |
 | the contract's acceptance tests (`contract.accept`) | writes them first and shows them failing, then codes | checks they test the contract, not the code | runs them in its scope |
@@ -33,6 +33,6 @@ The orchestrator routes and writes findings and decisions into the story verbati
 | the spec of a story: ACs, out of scope, risks | ba writes, the user approves |
 | design, `ARCHITECTURE.md` and its decisions | architect writes, the user approves |
 | the look (`DESIGN.md`), screens | the user picks the style; designer writes, the user approves |
-| whether a step may write | the user, step by step (run-kit §2 *Proceed*) |
+| whether a step may write | the user: one go for the plan, then each fix round (run-kit §2 *Proceed*) |
 | defer / reject a finding, accept a not-run check (`team-state.mjs accept`), a round past the cap, which non-blocking findings become issues | the user |
 | pipeline, the story's `contract` and `gates` (the diff adds gates; the user's `-<gate>` → `skip`), who runs next | orchestrator |

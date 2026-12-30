@@ -37,6 +37,15 @@ Test: does every check you ran trace to the mode's scope?
 
 Test: did each check start from the reused state?
 
+### 4. See what the user will feel
+
+**A fake service proves the code, not the wait or the result.**
+
+- A feature that calls an AI or another slow service: before it is handed over, one real run with a typical request. Look at the screen while it waits (what shows, and after how long the first result comes) and at the result, against the sample in the spec.
+- That run costs money or quota → ask the user first; no answer → a check not run.
+
+Test: did someone see the real wait and the real result?
+
 ## Method
 
 ### Modes

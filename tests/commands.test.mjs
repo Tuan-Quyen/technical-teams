@@ -289,3 +289,13 @@ test('one flow, no tiers: run-kit holds the flow and its triggers; feature and f
   for (const c of ['feature', 'fix']) assert.match(frontmatter(`commands/${c}.md`), /argument-hint: ".*\+<gate>/, `${c}: +gate flag`);
   for (const f of DOCS) assert.doesNotMatch(read(f), /--small|--tier|(?<!-)\bT[012]\b(?!-)|pre-check|reports\/<slug>|arbiter/, `${f}: no tiers, pre-check, report files or arbiter`);
 });
+
+test('CI is never a default, and the test level is one rule in one place', () => {
+  const row = (f, k) => read(f).split('\n').find((l) => l.startsWith(k));
+  assert.doesNotMatch(read('commands/new.md'), /\bCI\b/);
+  assert.doesNotMatch(row('commands/infra.md', '| `ship` |'), /\bCI\b/);
+  assert.match(read('agents/team-devops.md'), /CI only when the user asked for it/);
+  assert.deepEqual(DOCS.filter((f) => /^\*\*Just enough tests\*\*/m.test(read(f))), ['skills/specialist-rules/SKILL.md']);
+  for (const a of ['developer', 'code-reviewer', 'qa']) assert.match(read(`agents/team-${a}.md`), /specialist-rules \*Just enough tests\*/, a);
+  assert.match(read('commands/new.md'), /one go for the plan, one pick for the look, nothing else before the build/);
+});

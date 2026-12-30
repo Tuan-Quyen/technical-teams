@@ -13,7 +13,7 @@ Load `technical-team:run-kit` and run this per its §2 *Running a pipeline* and 
 
 ## When to use
 
-- CI/CD, Docker, deploy, infrastructure. A change to user-facing runtime behaviour is a `feature`.
+- Docker, deploy, infrastructure; CI/CD only when the user asks for it, never proposed. A change to user-facing runtime behaviour is a `feature`.
 - Empty request → ask for the request, then stop.
 - **Story** — one devops ticket (`<KEY>-T1`). Step 1's brief carries `Story:` but no `Ticket:` (a proposal builds nothing); step 2's carries both.
 
@@ -21,7 +21,7 @@ Load `technical-team:run-kit` and run this per its §2 *Running a pipeline* and 
 
 | Mode | Parent step | Runs | Hands back |
 |---|---|---|---|
-| `ship` | `new` 5 | steps 1–5 in the parent's ship story (CI, run and deploy files from the stack in `ARCHITECTURE.md`); the proposal's OK is still the user's | checks and gates PASS in that story; the runbook path |
+| `ship` | `new` 5 | steps 1–5 in the parent's ship story (how to run or package it on this machine, from the stack in `ARCHITECTURE.md`; nothing else unless the user asked for it); the proposal's OK is still the user's | checks and gates PASS in that story; the runbook path |
 
 ## Steps
 

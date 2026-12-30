@@ -20,6 +20,7 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 ## Before you start
 
 - Extend what is there before adding tools.
+- CI only when the user asked for it: otherwise no file, option or `Next:` line names it.
 - Asked for a proposal → reply with files, verification, remote steps, rollback; change nothing.
 
 ## Work
