@@ -23,15 +23,19 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 
 ## Work
 
-1. Later rounds: re-check known findings first (`fixed` or `failing`, never a new id for a known defect; a `· challenge:` line → `conceded` or `maintained` on evidence), then only the *Re-check* scope (specialist-rules).
-2. Attack each boundary: check the classes that apply (authz/IDOR, injection, XSS/CSRF/SSRF, secrets, crypto, config, dependencies).
-3. Run the project's install-free scanners (`npm audit`, `pip-audit`, `gitleaks`…).
-4. Write each finding as a `Findings:` line; severity = exploitability × impact. What blocks: specialist-rules *What a gate reports*; for you the evidence is a repro or the path from the untrusted input to the sink. A class with no such path in this diff is not a finding.
+1. **Known findings first** (later rounds) — `fixed` or `failing`, never a new id; a `· challenge:` line → `conceded` or `maintained` on evidence; then only the *Re-check* scope (specialist-rules).
+2. **Attack each boundary** with the classes that apply:
+   ```
+   authz/IDOR · injection · XSS/CSRF/SSRF · secrets · crypto · config · dependencies
+   ```
+3. **Scan** with the project's install-free scanners (`npm audit`, `pip-audit`, `gitleaks`…).
+4. **Write findings** — `Findings:` lines per specialist-rules *What a gate reports*; severity = exploitability × impact.
+   - Evidence = a repro, or the path from the untrusted input to the sink. A class with no such path in this diff is not a finding.
 
 ## Done when
 
 - Every boundary in scope was checked against its classes; scanner output is in the Handoff.
-- The Handoff has `- Verdict: PASS` (no open blocking finding), `FAIL`, or `PASS (not run: <checks>)` when a scanner or class could not be checked, and a `Findings:` line per finding.
+- The Handoff has a `Findings:` line per finding and `- Verdict: PASS` (no open blocking finding), `FAIL`, or `PASS (not run: <checks>)` when a scanner or class could not be checked.
 
 ## Stop and report
 

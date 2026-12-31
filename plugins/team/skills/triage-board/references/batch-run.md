@@ -2,7 +2,7 @@
 
 > Used by: the session that ran triage (the root session) · Read when: a batch is to be run, checked, merged or retried
 
-`tb` = `node ${CLAUDE_PLUGIN_ROOT}/skills/triage-board/scripts/triage-board.mjs`, in the project folder.
+`tb` = `python3 ${CLAUDE_PLUGIN_ROOT}/skills/triage-board/scripts/triage_board.py`, in the project folder.
 
 ## A request from the page
 
@@ -10,42 +10,80 @@ The page sends (or the user pastes) `/technical-team:triage apply` and one line 
 
 | Line | Do |
 |---|---|
-| `move …`, `priority …`, `close …`, `run <B…>` | all of them in one call: `tb apply "<line>" "<line>"` (edits first, then the briefs of `run`) |
+| `move …`, `priority …`, `close …`, `run <B…>` | all in one call: `tb apply "<line>" "<line>"` (edits first, then the briefs of `run`) |
 | `merged <B>` | § Merge |
 | `progress <B>` | § Progress |
 
 ## Start
 
-1. `tb run <B…|all>` prints one brief per ready batch; a blocked one is `queued` (starts when it opens). A batch already running is not started twice. A `needs first` line → ask the user whether that is up before you start the batch. A warning about uncommitted files → tell the user: the batches will not see them.
-2. Per brief, a tool that starts a separate session (`start_session`: user-asked, fresh) → call it with the brief's `title`, `name`, `branch_name`, `source_branch`, `use_worktree`, `prompt` and `background` unchanged. A click that came from the hub counts as an automated event, so the app refuses a direct start: propose it instead (`own_initiative`, same fields) and tell the user to press Start on the card; the batch is not `running` until they did. A card may ignore `source_branch` and `branch_name`: record the real branch in step 3. `send_to` present → send the prompt to that session instead (gone → start a new one).
-3. `tb running <B> --session <id> [--branch <name>]` for each. Do not poll: the app tells you when a session ends its turn.
+1. `tb run <B…|all>` prints one brief per ready batch; a blocked one is `queued`, a running one is not started twice.
+   - A `needs first` line → ask the user whether that is up before you start the batch.
+   - A warning about uncommitted files → tell the user: the batches will not see them.
+2. Start a separate session per brief (`start_session`: user-asked, fresh), these fields unchanged:
+   ```
+   title · name · branch_name · source_branch · use_worktree · prompt · background
+   ```
+   - The click came from the hub (an automated event: a direct start is refused) → propose it (`own_initiative`, same fields), tell the user to press Start on the card; not `running` until they did.
+   - `send_to` present → send the prompt to that session instead (gone → start a new one).
+3. Record each, with its real branch (a card may ignore the branch fields); do not poll, the app tells you when a session ends its turn:
+   ```
+   tb running <B> --session <id> [--branch <name>]
+   ```
 
-No such tool (a plain terminal) → give the user one command per batch, `claude --worktree <branch_name>`, and its prompt to paste; record it with `--session terminal --branch worktree-<branch_name>`, the branch that flag makes: without it the page shows no progress. Never run batches one after another in this session unless the user asks.
+No such tool (a plain terminal) → give the user one command per batch and its prompt to paste, then record the branch that flag makes (without it the page shows no progress). Never run batches one after another here unless the user asks.
+
+```
+claude --worktree <branch_name>
+tb running <B> --session terminal --branch worktree-<branch_name>
+```
 
 ## Progress
 
-On `progress <B>` from the page, or when the user asks: `tb progress <B> --branch <its branch>` reads the commits and the stories in its worktree, so the page shows which issues passed, which one is worked on and which have not started; one line to the user.
+On `progress <B>` or when the user asks: run this, then one line to the user (which issues passed, are worked on, have not started).
+
+```
+tb progress <B> --branch <its branch>
+```
 
 ## Collect
 
-A session's turn ends several times while its agents work. The batch is over only when its last message has the line `BATCH <B> DONE` (a sentence may stand before it); no such line → leave it `running`, say nothing.
+A session's turn ends several times while its agents work; the batch is over only when its last message has the line `BATCH <B> DONE`.
 
-- It waits for the user (a proposal, a question) → say which session waits, never ask the question here too: the user answers there. The batch stays `running`.
-- `BATCH <B> DONE` → control-center Method 3: `ct report` with that message, unchanged. It reads one note per issue (the check and its result are what the page shows), the commits and the diff from git, and logs the result for the hub's charts; never `tb collect` by hand, which the log misses. A check (`I5 checked`) is closed as `verified`; a batch with only checks and no commit is over at once, nothing to merge. DONE says the session is through, not that every issue passed: `failed — not run: …` stays open and can be retried. Then report: passed, open with the reason, the branch. `0 commit(s)` or a passed issue with no story → say so.
-- Its `NEW …` lines → hold each against the bar (run-kit `workspace.md` § Issues and the backlog); show them all, offer to import only those that pass (`triage` with them as the list, `source: batch <B>`: they are not the user's request), the rest with the reason they do not.
+- **No such line** → leave it `running`, say nothing. It waits for the user → say which session waits; never ask its question here too.
+- **`BATCH <B> DONE`** → control-center Method 3: `ct report` with that message, unchanged; never `tb collect` by hand (the log misses it). Then report: passed, open with the reason, the branch.
+  - DONE = the session is through, not that every issue passed: `failed — not run: …` stays open and can be retried.
+  - `I5 checked` → closed as `verified`; only checks and no commit → over at once, nothing to merge.
+  - `0 commit(s)`, or a passed issue with no story → say so.
+- **`NEW …` lines** → hold each against the bar (run-kit `workspace.md` § Issues and the backlog); show them all, offer to import only those that pass (`triage` with them as the list, `source: batch <B>`), the rest with the reason.
 
 ## Merge
 
 Only on the user's word (`merged <B>` from the page is one).
 
-1. The batch's session has stopped and this checkout is clean outside `.team/` and on the base branch, else say what is in the way. Read the diff first. Several branches wait → try them together before the first merge: `git merge-tree --write-tree <branch A> <branch B>` names the text conflicts (the checks after each merge find the rest). `git merge --no-ff <branch>`; a conflict in `.team/backlog.json`, `TASKS.md` or `ISSUES.md` → `team-state.mjs merge-backlog .team` merges them by issue ID; any other → abort it and report the files. Run the project's checks; red → report before anything else.
-2. `tb merged <B>` (`--squashed` when the user squash-merged): takes the fixed issues off the backlog, moves what did not pass to a new batch (a story already begun is resumed there; offer to run it), and prints what is now ready.
-3. `queued by the user` → start it now (§ Start); otherwise offer it.
+1. **Ready?** — the batch's session has stopped, this checkout is on the base branch and clean outside `.team/`; else say what is in the way.
+2. **Look first** — read the diff; several branches wait → find text conflicts before the first merge:
+   ```
+   git merge-tree --write-tree <branch A> <branch B>
+   ```
+3. **Merge** — `git merge --no-ff <branch>`. A conflict:
+   ```
+   .team/backlog.json, TASKS.md, ISSUES.md   team_state.py merge-backlog .team
+   any other file                            abort the merge, report the files
+   ```
+4. **Checks** — run the project's; red → report before anything else.
+5. **Record** — `tb merged <B>` (`--squashed` when the user squash-merged): takes the fixed issues off the backlog, moves what did not pass to a new batch (offer to run it), prints what is now ready.
+6. **Next** — `queued by the user` → start it now (§ Start); otherwise offer it.
 
 ## Retry
 
-`tb run <B>` on a batch with open issues sends only those, to the same session. The same issue open twice → stop and ask the user. `tb reset <B>` (refused while it holds fixed issues that are not merged; `--discard`, only on the user's word, reopens them) when its session is gone and its branch is worthless.
+- `tb run <B>` on a batch with open issues sends only those, to the same session. The same issue open twice → stop and ask the user.
+- Its session is gone and its branch worthless → `tb reset <B>`; refused while it holds fixed issues that are not merged (`--discard`, only on the user's word, reopens them).
 
 ## In the batch's session
 
-`run` with `batch B<n>: I…` (its prompt says the rest): `pull` first gives the worktree the triaged backlog, or links the board when `.team/` is git-ignored. Issues that change the same file run as one story (`I<a> + I<b>` in the prompt; the script groups them), any other is its own story, so parallel branches never write the same `.team/` file; the views and `backlog.json` stay out of the commits because every branch would change them. More work on an issue whose story is already done (a defect found by trying it) → a new story, its `contract.scope` starting `Follows <KEY> (I<n>): …`, the issue ID in the commit subject; a closed story is never reopened.
+`run` with `batch B<n>: I…` (its prompt says the rest):
+
+- `pull` first gives the worktree the triaged backlog, or links the board when `.team/` is git-ignored.
+- Issues that change the same file run as one story (`I<a> + I<b>` in the prompt), any other is its own, so parallel branches never write the same `.team/` file.
+- The views and `backlog.json` stay out of the commits: every branch would change them.
+- More work on an issue whose story is done → a new story, its `contract.scope` starting `Follows <KEY> (I<n>): …`, the issue ID in the commit subject; a closed story is never reopened.

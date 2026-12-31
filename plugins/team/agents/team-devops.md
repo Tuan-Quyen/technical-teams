@@ -15,7 +15,7 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 ## Inputs
 
 - The existing CI, Dockerfiles, manifests and `## Commands` in `.team/ARCHITECTURE.md`.
-- Building, the ticket (`Ticket: <KEY>-T<n>` in the brief, in `.team/stories/<KEY>.json`) and the story's `contract.accept`; a proposal has none.
+- Building: the ticket (`Ticket: <KEY>-T<n>`, in `.team/stories/<KEY>.json`) and the story's `contract.accept`. A proposal has none.
 
 ## Before you start
 
@@ -25,10 +25,16 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 
 ## Work
 
-1. Checks first: the local checks that prove the contract (a build, a config test, a CI lint), run and shown failing where they can fail.
-2. Change the infra files. Design for failure: health checks, timeouts, a rollback ready before the rollout.
-3. Verify locally. → verify: `docker build`, `docker compose config`, `terraform validate`, `kubectl --dry-run=client`, CI linters… as they apply.
-4. Write the remote steps (push, apply, deploy, rollback) as exact commands for the user.
+1. **Checks first** — the local checks that prove the contract, run and shown failing where they can fail.
+2. **Change** the infra files. Design for failure: health checks, timeouts, a rollback ready before the rollout.
+3. **Verify locally**, as they apply:
+   ```bash
+   docker build …
+   docker compose config
+   terraform validate
+   kubectl apply --dry-run=client -f …
+   ```
+4. **Remote steps** (push, apply, deploy, rollback) — write them as exact commands for the user.
 
 ## Done when
 

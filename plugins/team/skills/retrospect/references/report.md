@@ -2,7 +2,10 @@
 
 > Used by: retrospector · Read when: writing the report, in the reply
 
-Paste-ready: ≤ 600 words without the Evidence list, ≤ 5 proposals, each frame heading ≤ 3 lines; in the user's language (headings too); no sections beyond these. A fact starts with "Data shows", a guess with "Inference". Refs as `[E<n>]`, resolved in full under Evidence. A proposal sits in the group of the file it changes; a hook, tool, template or miner change goes with the agent, skill or command that owns it.
+- Limits: ≤600 words without the Evidence list, ≤5 proposals, each frame heading ≤3 lines, no sections beyond these.
+- Language: the user's, headings too. A fact starts with "Data shows", a guess with "Inference".
+- Refs as `[E<n>]`, resolved in full under Evidence.
+- A proposal sits in the group of the file it changes; a hook, tool, template or miner change goes with the piece that owns it.
 
 The report starts with `# Retrospect — <plugin> <version> — <window>`, then:
 

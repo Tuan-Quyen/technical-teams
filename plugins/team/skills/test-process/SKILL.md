@@ -1,6 +1,6 @@
 ---
 name: test-process
-description: "The QA engineer's dev-test method: the scope of each testing qa mode (smoke, feature E2E, retest, test, release), reaching a test state fast and reusing it, faking hard-to-reach data. qa loads it before a live or E2E check; developer and debugger read its references for a repro."
+description: "The team's dev-test method: test the change from the nearest state, no wider. Load before a live or E2E check, or when a repro needs a test state or fake data."
 ---
 
 # test-process — test the change, from the nearest state, no wider
@@ -9,7 +9,7 @@ qa here is dev-test: it proves the change does what its ACs say. Deep testing (e
 
 ## When to load
 
-qa, before a live or E2E check. `team-qa` holds the rules; this skill holds the mode scopes and the state setup.
+qa, before a live or E2E check.
 
 ## Principles
 
@@ -41,7 +41,9 @@ Test: did each check start from the reused state?
 
 **A fake service proves the code, not the wait or the result.**
 
-- A feature that calls an AI or another slow service: before it is handed over, one real run with a typical request. Look at the screen while it waits (what shows, and after how long the first result comes) and at the result, against the sample in the spec.
+- A feature that calls an AI or another slow service → before it is handed over, one real run with a typical request. Look at:
+  - the wait: what shows, and after how long the first result comes;
+  - the result, against the sample in the spec.
 - That run costs money or quota → ask the user first; no answer → a check not run.
 
 Test: did someone see the real wait and the real result?
@@ -50,7 +52,7 @@ Test: did someone see the real wait and the real result?
 
 ### Modes
 
-The scope of each mode: `team-qa.md` § Work. No mode runs exploratory, boundary hunting or UX heuristics. qa runs only when it is one of the story's gates; a `check` has no story.
+The scope of each mode: `team-qa.md` § Work. qa runs only when it is one of the story's gates; a `check` has no story.
 
 ## Done when
 
@@ -63,4 +65,4 @@ Under `${CLAUDE_PLUGIN_ROOT}/skills/test-process/references/`:
 | File | Read when |
 |---|---|
 | `test-env.md` | before a live or E2E check: set up once per run and reuse it, the cheapest path to the start state |
-| `data-patching.md` | a live check or repro needs a state that is hard to reach (empty, error, edge data): fake the data at the network or fetch boundary, label it, roll it back |
+| `data-patching.md` | a state is hard to reach (empty, error, edge data): fake it at the network or fetch boundary, label it, roll it back |

@@ -1,5 +1,5 @@
 ---
-description: "Review: code-reviewer ∥ security (∥ dba when the diff calls for it) on a diff, merged into one verdict; no code changes"
+description: "Review a diff for quality and security and get one verdict; no code changes"
 argument-hint: "[branch | path | commit range] — default: current changes"
 ---
 
@@ -18,16 +18,20 @@ Load `technical-team:run-kit` and run this per its §2 *Running a pipeline*. Slu
 
 | Mode | Parent step | Runs | Hands back |
 |---|---|---|---|
-| `gate` | `feature` 5, `fix` 5, `infra` 3, `new` 4 | step 2 on the parent story's diff, for the reviewers in the story's `gates` (code-reviewer always); each brief carries `Story: <KEY>` and that reviewer's known findings; no step 3–4 | each reviewer's `Verdict:` line (the hook records it per gate) and findings in the parent story; FAIL → the parent's `fix` (findings) |
+| `gate` | `feature` 5, `fix` 5, `infra` 3, `new` 4 | step 2 on the parent story's diff, for the reviewers in its `gates` (code-reviewer always); each brief has `Story: <KEY>` and that reviewer's known findings | each reviewer's `Verdict:` line (recorded by the hook) and findings in the parent story; FAIL → the parent's `fix` (findings) |
 
 ## Steps
 
 | # | Step | Agent | Gate / verify |
 |---|---|---|---|
 | 1 | Scope | – (`git status`, `git diff --stat`) | the same scope goes into every brief |
-| 2 | Review, in parallel | `technical-team:team-code-reviewer` · `technical-team:team-security` · `technical-team:team-dba` when `node ${CLAUDE_PLUGIN_ROOT}/tools/team-state.mjs triggers --diff` names it | each reviewer's `- Verdict:` line |
-| 3 | Report | – | one verdict (PASS only if every reviewer passes), the de-duplicated findings by severity with `file:line`, and a fix order |
+| 2 | Review, in parallel | `technical-team:team-code-reviewer` ∥ `technical-team:team-security` (∥ `technical-team:team-dba` when the command below names it) | each reviewer's `- Verdict:` line |
+| 3 | Report | – | one verdict (PASS only if every reviewer passes), de-duplicated findings by severity with `file:line`, a fix order |
 | 4 | Close | – | as run-kit §2 *Check-only* |
+
+```
+python3 ${CLAUDE_PLUGIN_ROOT}/tools/team_state.py triggers --diff
+```
 
 ## Done when
 

@@ -11,7 +11,7 @@ Plugin Claude Code gồm một team kỹ thuật gọn nhẹ:
 - **3 template** trong `plugins/team/templates/core/`, cho ba file viết tay của project: `STORY.md`, `ARCHITECTURE.md`, `DESIGN.md`.
 - **Duyệt kế hoạch một lần trước khi code**: spec, stack, thiết kế và ticket nằm chung một lần duyệt; giao diện mới thì chọn thêm từ 3 mẫu bấm thử được. Không ghi gì khi bạn chưa xem (mục [Dừng chờ bạn duyệt](#dừng-chờ-bạn-duyệt)).
 - **`run-kit`**: tài liệu tra cứu khi chạy team — roster, các lệnh pipeline, cách viết brief, workspace `.team/`, handoff. Orchestrator nạp khi cần; không tự spawn ai.
-- **5 skill** nạp khi cần: `plan` (thiết kế + ticket + lập sprint: ai tham gia bước nào, xếp theo priority, vừa mục tiêu sprint), `test-process` (dev-test của qa: phạm vi từng mode, dựng và dùng lại trạng thái test), `retrospect` (playbook audit team: nguồn, ngưỡng tín hiệu, luật evidence, report, tự phản biện; kèm script `retro-miner.mjs` đọc transcript), `triage-board` (gom issue thành batch, dựng trang báo cáo bằng script `triage-board.mjs`, chạy mỗi batch một session), `control-center` (trang điều khiển và Main Session; mọi lệnh do script `control.mjs` chạy, kiểm chứng rồi ghi nhật ký; `hub.mjs` là server trên máy).
+- **5 skill** nạp khi cần: `plan` (thiết kế + ticket + lập sprint: ai tham gia bước nào, xếp theo priority, vừa mục tiêu sprint), `test-process` (dev-test của qa: phạm vi từng mode, dựng và dùng lại trạng thái test), `retrospect` (playbook audit team: nguồn, ngưỡng tín hiệu, luật evidence, report, tự phản biện; kèm script `retro_miner.py` đọc transcript), `triage-board` (gom issue thành batch, dựng trang báo cáo bằng script `triage_board.py`, chạy mỗi batch một session), `control-center` (trang điều khiển và Main Session; mọi lệnh do script `control.py` chạy, kiểm chứng rồi ghi nhật ký; `hub.py` là server trên máy).
 
 <img src=".github/assets/pipeline.png" alt="/technical-team:fix, sửa bug: intake chốt hợp đồng là regression test theo triệu chứng; debugger tìm nguyên nhân (bỏ qua khi nguyên nhân đã rõ; không có bug thì bạn đóng story); developer viết test fail trước rồi sửa; orchestrator tự chạy build, lint, test; code-reviewer song song với các gate mà diff gọi (security, dba, qa smoke); FAIL thì sửa một lô, tối đa 3 vòng; mọi gate PASS thì hook đóng story. Mọi bước dừng lại chờ bạn trước khi ghi.">
 
@@ -30,6 +30,8 @@ Repo `https://github.com/Tuan-Quyen/technical-teams` là một marketplace (`tec
 | Gỡ | `claude plugin uninstall technical-team@technical-team-marketplace` |
 
 Repo private: máy cài cần quyền đọc repo qua git (ví dụ `gh auth login`).
+
+Hook và script của plugin chạy bằng `python3` (≥ 3.9, không cần cài thư viện). Máy phải gọi được lệnh `python3`; trên Windows lệnh này có thể thiếu, khi đó hook không chạy.
 
 ## Hai cách chạy orchestrator
 
@@ -57,7 +59,7 @@ Orchestrator phải chạy ở session chính: subagent không spawn được su
 | `/technical-team:triage` | xếp hạng issue (nhận thêm file/list rời), gộp trùng, bạn chọn cái để fix. `/run` tự dùng khi bạn đưa nhiều bug/issue một lúc. Sau đó script gom issue thành batch chạy song song và dựng trang báo cáo; `run B1 B3` hoặc `run all` chạy mỗi batch trong một session + worktree riêng, `merged B1` mở khóa batch phụ thuộc (mục [Triage theo batch](#triage-theo-batch)) |
 | `/technical-team:control` | hub của project: xem toàn bộ công việc, chuyển trạng thái, chạy batch hoặc chạy fix từng issue, merge; `status` / `log` trả lời ngay trong chat |
 | `/technical-team:retrospect` | nhìn lại 7–30 ngày (mặc định 14) các phiên Claude Code dùng **phiên bản plugin hiện tại** (bản cũ bị bỏ qua): `team-retrospector` đọc transcript local, đối chiếu với file của plugin, so metric với lần retro trước (Δ theo version) rồi đề xuất thêm/bớt/sửa agent, skill, command, hook, tool kèm evidence; bạn chọn cái để áp dụng. Report ngắn (≤ 600 từ, paste được vào prompt) trả lời ngay trong chat, không tạo file: đề xuất new / update / delete chia theo Agents · Skills · Commands, mỗi đề xuất có Why · Improves which part · Workflow · Committed improvement (metric hiện tại → mục tiêu); chỉ đề xuất bạn chọn mới có draft (`drafts/`) và diff (`changes.md`); không sửa plugin |
-| `/technical-team:standup` | báo cáo do code sinh (`team-state.mjs report`): xong / đang làm / bị chặn / treo, tiến độ sprint (ticket xong / tổng); pm chỉ vào khi có tín hiệu. `close` = đóng sprint (pm review → lưu việc đã xong vào archive), `plan [<tuần>] [<mục tiêu/epic>]` = lập sprint theo skill `plan` (ba → architect → pm) và chỉ mở khi bạn OK |
+| `/technical-team:standup` | báo cáo do code sinh (`team_state.py report`): xong / đang làm / bị chặn / treo, tiến độ sprint (ticket xong / tổng); pm chỉ vào khi có tín hiệu. `close` = đóng sprint (pm review → lưu việc đã xong vào archive), `plan [<tuần>] [<mục tiêu/epic>]` = lập sprint theo skill `plan` (ba → architect → pm) và chỉ mở khi bạn OK |
 
 <img src=".github/assets/pipeline-feature.png" alt="/technical-team:feature, một luồng: intake hỏi tới khi hợp đồng rõ; ba, architect, designer, pm lần lượt, chỉ khi trigger gọi; developer viết test trước rồi code; orchestrator tự chạy check; code-reviewer song song với security, dba, qa khi diff chạm tới; FAIL thì sửa một lô, tối đa 3 vòng; hook đóng story; writer khi đổi usage hoặc API; rồi bàn giao. Duyệt kế hoạch một lần trước khi code.">
 
@@ -71,7 +73,7 @@ Orchestrator phải chạy ở session chính: subagent không spawn được su
 
 ### Triage theo batch
 
-`/technical-team:triage` xếp hạng xong thì **script** (`triage-board.mjs`, không phải agent) làm phần còn lại:
+`/technical-team:triage` xếp hạng xong thì **script** (`triage_board.py`, không phải agent) làm phần còn lại:
 
 | Bước | Ai làm | Kết quả |
 |---|---|---|
@@ -131,7 +133,7 @@ intake ⟲ tới khi hợp đồng rõ ──▶ [debugger? ba? architect? desig
 | Agent | Vào khi |
 |---|---|
 | code-reviewer | luôn |
-| security / dba / qa | diff chạm auth, input, secret, thanh toán, upload / schema, migration, model / màn hình, route, API, tích hợp (code `triggersFrom`, hook thêm gate theo diff thật) |
+| security / dba / qa | diff chạm auth, input, secret, thanh toán, upload / schema, migration, model / màn hình, route, API, tích hợp (code `triggers_from`, hook thêm gate theo diff thật) |
 | devops / writer | diff đổi CI, Docker, deploy / usage, API, vận hành (gợi ý trong `suggest`) |
 | designer | màn hình hoặc flow UI mới |
 | architect | contract hoặc module mới, đổi dữ liệu, đổi cấu trúc |
@@ -141,7 +143,7 @@ intake ⟲ tới khi hợp đồng rõ ──▶ [debugger? ba? architect? desig
 
 Ép tay: `+security`, `+qa`, `-qa` (không tắt được code-reviewer). Dự án đặt gate luôn chạy / không chạy / theo path trong `.team/team.json`.
 
-**Phạm vi QA (dev-test):** qa chỉ chạy khi là gate. Bug fix → smoke đúng màn/chức năng bug nêu; feature và mỗi milestone `new` → E2E một lần. Ngoài phạm vi: qa không test, không ghi issue; crash/mất dữ liệu thấy tình cờ → một dòng `Noticed:` để bạn quyết. Test bài bản (exploratory, UX, test plan) không thuộc plugin này.
+**Phạm vi QA (dev-test):** qa chỉ chạy khi là gate. Bug fix → smoke đúng màn/chức năng bug nêu; feature và mỗi milestone `new` → E2E một lần. Thay đổi nhỏ không ảnh hưởng chỗ khác (chữ hiển thị, vài giá trị giao diện), kể cả khi sửa sau qa FAIL → không chạy qa: code-reviewer xác nhận, qa ghi PASS kèm lý do trong story, không hỏi bạn; có lẫn logic thì qa chỉ smoke phần logic, còn nghi ngờ hoặc có `+qa` thì qa vẫn chạy. Ngoài phạm vi: qa không test, không ghi issue; crash/mất dữ liệu thấy tình cờ → một dòng `Noticed:` để bạn quyết. Test bài bản (exploratory, UX, test plan) không thuộc plugin này.
 
 **Vòng QA-Fix:** finding = `file:dòng`, kịch bản lỗi và bằng chứng (test fail, lệnh repro, hoặc đường gọi thật khi không chạy được), tiêu đề ≤8 từ, ID `F1`, `F2`… trong `.team/stories/<KEY>.json` (ngoài story: `CART#F3`); chặn PASS khi diff gây ra hoặc làm lộ lỗi vi phạm AC, sai kết quả, mất dữ liệu, bảo mật hoặc làm yếu test *và* có bằng chứng; lỗi có từ trước không chặn. "PASS, không có finding" là kết quả tốt. Mọi blocker của một vòng sửa một lô; một bộ đếm `round` cho mọi gate do hook đếm, tối đa 3 (từ vòng 2 chỉ xem finding cũ, diff của lần sửa và cùng nguyên nhân gốc ở chỗ khác; sau mỗi lô code-reviewer xem lại, gate khác chỉ chạy lại khi lần trước FAIL); finding mở lại hai lần thì dừng hỏi bạn; mỗi vòng báo số vòng; hết 3 vòng thì hỏi bạn tiếp / dừng / chấp nhận — không bao giờ tự PASS. Check không chạy được → `PASS (not run: …)`: hook lưu `NOT-RUN` kèm mục chưa chạy thay cho FAIL cũ, story chưa đóng, và nhắc session hỏi bạn một lần (chấp nhận / chạy nốt / giữ story mở). Finding không chặn không mở vòng sửa, không tự thành issue: liệt kê một lần lúc đóng, bạn chọn cái nào thành issue; finding bị bác, hoãn hoặc không chọn được giữ lại trong story để lần review sau không báo lại. **Phản biện:** developer có thể `challenged` một finding sai (kèm bằng chứng: dòng AC/spec, lệnh + output), mỗi finding một lần; bên tìm ra concede → `rejected`, giữ ý → finding vẫn mở; hai bên viện dẫn spec khác nhau → hỏi owner của spec hoặc bạn. Mọi role khác phản biện input sai bằng `needs-input` + dòng `Challenge:`. Không gate nào ghi file report: finding nằm trong story. **Chất lượng chia ba lớp:** developer viết test chấp nhận và unit test trước; orchestrator tự chạy lại check; code-reviewer review diff; qa kiểm chứng độc lập (integration/E2E, live preview) và ra verdict. Ghi quyết định kiến trúc: nói với orchestrator "ghi quyết định …", architect thêm một dòng vào `ARCHITECTURE.md`. Không lệnh nào tự commit, push hay deploy.
 
@@ -180,7 +182,7 @@ agent đọc code ──▶ hỏi chỗ còn thiếu, từng câu ──▶ đư
 | `team-dba` | migration không downtime, chỉ DB local/test; tư vấn phần dữ liệu của thiết kế | migration | 🟦 🗄️ |
 | `team-devops` | CI/CD, Docker, manifest, xác minh local | file infra | 🟩 🚢 |
 | `team-writer` | README, API docs, CHANGELOG, runbook | docs sản phẩm, `docs/**` của project | 🩵 ✍️ |
-| `team-retrospector` | retro + audit chính team: theo skill `retrospect`: transcript local (`retro-miner.mjs`), `.team/`, git, định nghĩa agent; đối chiếu từng tín hiệu với file của plugin, đề xuất sửa kèm evidence, ngay trong chat; không sửa plugin | `retrospect/<YYYY-MM-DD>/`: số liệu, draft của đề xuất bạn chọn | 🟪 🔭 |
+| `team-retrospector` | retro + audit chính team: theo skill `retrospect`: transcript local (`retro_miner.py`), `.team/`, git, định nghĩa agent; đối chiếu từng tín hiệu với file của plugin, đề xuất sửa kèm evidence, ngay trong chat; không sửa plugin | `retrospect/<YYYY-MM-DD>/`: số liệu, draft của đề xuất bạn chọn | 🟪 🔭 |
 
 Quy tắc chung + mẫu `### Handoff` của 13 agent chuyên môn nằm ở **một chỗ**: skill `specialist-rules`, mỗi agent preload qua `skills:` trong frontmatter. Bốn quy tắc được **hook** cưỡng chế (`hooks/hooks.json`, chỉ áp cho subagent `technical-team:team-*`, không chạm session của bạn hay orchestrator): specialist không được `git commit`/`git push`, báo cáo thiếu `### Handoff` (Status + Evidence) bị trả lại, và không được bàn giao khi cây làm việc còn dòng patch data tạm (marker `TEAM-TEMP-PATCH`, xem `test-process/references/data-patching.md`), và không ghi file khi bạn chưa duyệt (dòng `Proceed:`). Board do hook ghi: spawn developer kèm `Ticket:` → `doing`; Handoff `blocked` → `blocked`; dòng `- Verdict:` của gate → khi mọi gate PASS thì ticket `done`, issue `fixed`; diff của builder → thêm gate theo trigger. Ghi tay trạng thái, ghi `TASKS.md`/`ISSUES.md` hay ghi board bằng shell đều bị chặn. Cuối lượt, phiên đang nhận lệnh từ hub mà lệnh chờ đã tắt thì hook nhắc bật lại một lần; story chỉ còn vướng check chưa chạy thì hook nhắc hỏi bạn một lần. Lúc mở phiên, hook báo ticket treo quá 24 giờ và chỗ board lệch. Luật chung của mọi pipeline (luồng, trigger, task list, không commit/push) nằm **một chỗ**: run-kit §2.
 
@@ -257,42 +259,42 @@ templates/
 - **Đủ mục, đúng thứ tự**; không có gì để ghi thì ghi `none`; không có mục "câu hỏi còn mở", vì phải hỏi xong mới ghi. Phần chi tiết (contract, SQL, cây thư mục, flow, layout, lệnh) nằm trong khối code.
 - **Một sự thật ở một chỗ:** tiêu chí nghiệm thu chỉ nằm trong Spec, ticket nhắc số (`AC1`). Đổi giữa chừng: bạn xem AC thêm, sửa, bỏ rồi duyệt; phần Design hoặc Screens bị ảnh hưởng ghi `recheck`, và hook chặn code tiếp cho tới khi xem lại xong.
 - **Feature mới thay feature cũ:** spec mới ghi `### Replaces` (`- LOGIN AC3: …` hoặc `- LOGIN all: …`). Story mới xong thì hook xóa các AC đó khỏi spec cũ, hết AC thì xóa file; vì vậy `archive/` là những gì sản phẩm đang làm. Không commit `.team/` thì phần đã xóa không lấy lại được.
-- **Code dọn, không dựa vào trí nhớ của agent:** story xong thì hook chuyển file vào `archive/`; sau mỗi lần ghi hook báo mục thiếu, mục thừa, mục trống, quá dài, và đường dẫn không còn tồn tại; thư mục mới chưa có trong `ARCHITECTURE.md` được báo trước khi review; `retrospect` chỉ giữ số liệu lần gần nhất. Xem lại lúc nào cũng được: `team-state.mjs docs`.
+- **Code dọn, không dựa vào trí nhớ của agent:** story xong thì hook chuyển file vào `archive/`; sau mỗi lần ghi hook báo mục thiếu, mục thừa, mục trống, quá dài, và đường dẫn không còn tồn tại; thư mục mới chưa có trong `ARCHITECTURE.md` được báo trước khi review; `retrospect` chỉ giữ số liệu lần gần nhất. Xem lại lúc nào cũng được: `team_state.py docs`.
 - `standup close` gom ticket/issue đã đóng vào `archive/<sprint>.jsonl` rồi xóa khỏi board.
 
 **ID dễ đọc:** mỗi story có một *key* ngắn lấy từ slug (`cart-checkout` → `CART`), là tên file `stories/<KEY>.json`. Người đọc thấy story qua **nhãn** `[AREA] KEY` kèm tiêu đề trong `TASKS.md` và báo cáo; `area` mặc định là chữ đầu của slug, đặt riêng khi slug không bắt đầu bằng module. Key không bao giờ thêm số (`CART2`): trùng thì lấy thêm chữ của slug (`cart-charges` → `CARTCH`), hết cách thì hỏi bạn. ID gắn key: `CART-T1` ticket · `AC1` tiêu chí nghiệm thu trong file story (`CART-AC1` khi nhắc từ nơi khác) · `CART-M1` milestone; finding là `F1` trong story (`CART#F1` khi nhắc từ nơi khác); issue `I3` toàn dự án. Báo cáo gửi bạn luôn kèm tiêu đề ngắn bên cạnh ID, ví dụ `CART#F3 (lưu form lỗi lần 2)`.
 
-Workspace của bản ≤0.43 (`items/`, `STATE.md`): `node <plugin>/tools/team-state.mjs migrate .team` (chạy thử), rồi thêm `--write`; lúc mở phiên hook sẽ nhắc.
+Workspace của bản ≤0.43 (`items/`, `STATE.md`): `python3 <plugin>/tools/team_state.py migrate .team` (chạy thử), rồi thêm `--write`; lúc mở phiên hook sẽ nhắc.
 
 Nên commit `.team/` nếu muốn cả team dùng chung.
 
 ## Phát triển plugin
 
-Test và validate nằm ngoài plugin, ở `tests/` của repo (Node ≥ 21):
+Test và validate nằm ngoài plugin, ở `tests/` của repo (Python ≥ 3.9, không cần cài gì thêm):
 
 | Việc | Lệnh |
 |---|---|
-| Test (gồm cả validate nếu có `claude` CLI) | `npm test` |
-| Chỉ validate | `npm run validate` |
+| Test (gồm cả validate nếu có `claude` CLI) | `python3 -m unittest discover -s tests` |
+| Chỉ validate | `claude plugin validate plugins/team --strict && claude plugin validate .claude-plugin/marketplace.json --strict` |
 | Chạy thử bản đang sửa | `claude --plugin-dir plugins/team`, sửa xong gõ `/reload-plugins` |
 
 | Test | Kiểm |
 |---|---|
-| `tests/team-state.test.mjs` | schema story/backlog, luật ghi (`checkWrite`: trạng thái là của hook), sự kiện spawn/Handoff/verdict, view `TASKS.md`/`ISSUES.md`, `from-issue`, `close-sprint`, `report`, drift, kiểm ba file viết tay, cất file của story đã xong, `migrate` từ ≤0.43 |
-| `tests/hooks.test.mjs` | chặn commit/push của specialist, Handoff bắt buộc, không còn patch data tạm, chưa có dòng `Proceed:` thì không build và không ghi, chặn ghi tay view và trạng thái (Write/Edit và shell), spawn → `doing`, Handoff/verdict → `blocked`/`done`, check chưa chạy → hỏi một lần, UI mới phải có mẫu đã chọn, story chưa đóng sau khi merge |
-| `tests/retrospect.test.mjs` | `skills/retrospect/scripts/retro-miner.mjs` trên transcript giả: lọc phiên plugin/probe, cửa sổ ngày, usage, work inventory, correction, health (Status/Next, StructuredOutput), guard, evidence ref đúng dòng, `--show`, che secret |
-| `tests/triage-board.test.mjs` | `skills/triage-board/scripts/triage-board.mjs`: gom batch theo file/khu vực/phụ thuộc, vòng đời batch trên git thật (worktree, collect, merge), sửa từ trang, dữ liệu nhúng an toàn |
-| `tests/control.test.mjs` | `skills/control-center/scripts/control.mjs` trên git thật: giao batch và story, lệnh gửi trùng, duyệt, kết quả và phát hiện, merge có kiểm tra, chạy fix một issue, chuyển trạng thái, server trên máy và lệnh chờ của phiên chat |
-| `tests/structure.test.mjs` | khung section của từng loại file: agent, command, skill, reference (CLAUDE.md § Document format) |
-| `tests/contract.test.mjs` | tên lệnh, agent, đường dẫn `.team/` công khai (`tests/contract.json`) |
-| `tests/commands.test.mjs` | bộ lệnh/agent/skill, file được nhắc tới tồn tại, layout `.team/`, README, manifest, `claude plugin validate --strict` |
+| `tests/test_team_state.py` | schema story/backlog, luật ghi (`check_write`: trạng thái là của hook), sự kiện spawn/Handoff/verdict, view `TASKS.md`/`ISSUES.md`, `from-issue`, `close-sprint`, `report`, drift, kiểm ba file viết tay, cất file của story đã xong, `migrate` từ ≤0.43 |
+| `tests/test_hooks.py` | chặn commit/push của specialist, Handoff bắt buộc, không còn patch data tạm, chưa có dòng `Proceed:` thì không build và không ghi, chặn ghi tay view và trạng thái (Write/Edit và shell), spawn → `doing`, Handoff/verdict → `blocked`/`done`, check chưa chạy → hỏi một lần, UI mới phải có mẫu đã chọn, story chưa đóng sau khi merge |
+| `tests/test_retrospect.py` | `skills/retrospect/scripts/retro_miner.py` trên transcript giả: lọc phiên plugin/probe, cửa sổ ngày, usage, work inventory, correction, health (Status/Next, StructuredOutput), guard, evidence ref đúng dòng, `--show`, che secret |
+| `tests/test_triage_board.py` | `skills/triage-board/scripts/triage_board.py`: gom batch theo file/khu vực/phụ thuộc, vòng đời batch trên git thật (worktree, collect, merge), sửa từ trang, dữ liệu nhúng an toàn |
+| `tests/test_control.py` | `skills/control-center/scripts/control.py` trên git thật: giao batch và story, lệnh gửi trùng, duyệt, kết quả và phát hiện, merge có kiểm tra, chạy fix một issue, chuyển trạng thái, server trên máy và lệnh chờ của phiên chat |
+| `tests/test_structure.py` | khung section của từng loại file: agent, command, skill, reference (CLAUDE.md § Document format) |
+| `tests/test_contract.py` | tên lệnh, agent, đường dẫn `.team/` công khai (`tests/contract.json`) |
+| `tests/test_commands.py` | bộ lệnh/agent/skill, file được nhắc tới tồn tại, layout `.team/`, README, manifest, `claude plugin validate --strict` |
 
-Thêm, đổi tên hoặc xóa command/agent/skill/template → cập nhật bảng ở trên và danh sách trong `tests/commands.test.mjs`.
+Thêm, đổi tên hoặc xóa command/agent/skill/template → cập nhật bảng ở trên và danh sách trong `tests/test_commands.py`.
 
 ```
 technical-team/
 ├── .claude-plugin/marketplace.json
-├── package.json         npm test · npm run validate
+├── package.json         lối tắt: npm test · npm run validate
 ├── CHANGELOG.md
 ├── tests/               test + validate cho plugin
 ├── LICENSE
@@ -301,8 +303,8 @@ technical-team/
     ├── .claude-plugin/plugin.json
     ├── agents/          team-orchestrator + 13 agent
     ├── commands/        run + triage + standup + retrospect + control + 7 pipeline
-    ├── hooks/           guard.mjs: commit/push, Handoff, chặn ghi tay board, trạng thái theo sự kiện (spawn, Handoff, verdict)
-    ├── tools/           team-state.mjs (schema story/backlog, state machine, view, report, drift, close-sprint, migrate) — dùng chung (hook, orchestrator, tests)
+    ├── hooks/           guard.py: commit/push, Handoff, chặn ghi tay board, trạng thái theo sự kiện (spawn, Handoff, verdict)
+    ├── tools/           team_state.py (schema story/backlog, state machine, view, report, drift, close-sprint, migrate) — dùng chung (hook, orchestrator, tests)
     ├── templates/       core: STORY · ARCHITECTURE · DESIGN
     └── skills/          run-kit · specialist-rules · plan · test-process · retrospect · triage-board · control-center
 ```
