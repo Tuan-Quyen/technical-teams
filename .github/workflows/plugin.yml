@@ -27,10 +27,16 @@ concurrency:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # ubuntu-latest (26.04) has no Python 3.9 build.
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      # The oldest Python the plugin supports.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.9'
+      # Node only installs the claude CLI.
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -38,4 +44,4 @@ jobs:
       # install it so they run. Static manifest check, no API key set.
       - run: npm install -g @anthropic-ai/claude-code@2.1.328
       - run: claude --version
-      - run: npm test
+      - run: python3 -m unittest discover -s tests

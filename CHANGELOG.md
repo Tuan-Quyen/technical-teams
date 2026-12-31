@@ -2,6 +2,24 @@
 
 Format: each release lists **Breaking**, **Deprecated**, **Removed**, **Migration** when they apply. Public names and paths are pinned in `tests/contract.json`.
 
+## 0.49.1 — 2026-12-31 (no qa for a trivial change, and the scripts are Python)
+
+qa ran, and the user was asked, for changes of a label or a colour that nothing else depends on.
+
+### Breaking
+
+- **The hook and scripts need `python3` ≥ 3.9 on the PATH** (standard library only); Node is not used any more. The commands are `team_state.py`, `triage_board.py`, `control.py` and `retro_miner.py`, with the same arguments. Without `python3`, common on Windows, the hook does not run and refuses nothing.
+
+### Changed
+
+- **A trivial change passes without qa**, also a fix after a qa FAIL: only display text or a few visual values, and nothing else affected (diff and usage search). code-reviewer confirms it, or asks for qa. Never for logic, state, API, navigation, auth, payment, schema, dependencies, config or a value that drives behaviour. `+qa` always wins; no other gate is skipped.
+- Trivial and logic mixed → one short smoke of the logic parts; a feature's first qa run stays its E2E.
+- The prompts and every `description` are shorter; no rule changed by that.
+
+### Added
+
+- `team_state.py accept <KEY> qa --trivial "<reason>"`: qa PASS without a run, the reason in the story's `decisions`. Refused without a reason, for another gate, before code-reviewer's PASS at this round, and over a `PASS (not run: …)` or a FAIL of this round. The next build ends that PASS.
+
 ## 0.49.0 — 2026-12-30 (one go for the plan, just enough tests, and the look is seen first)
 
 A retro of a personal desktop app built with `new`: six approvals in 15 minutes before any code, 22,265 lines of tests for 24,280 lines of code, CI nobody asked for that used up the GitHub quota, a UI rejected at first sight, and stories left open with nobody told.

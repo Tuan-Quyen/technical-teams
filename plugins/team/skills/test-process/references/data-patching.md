@@ -12,14 +12,16 @@ State reachable with seeded test data → use the seed. Unit tests fake at their
 
 ## Mark and roll back (option 3)
 
-- Every patched line carries the comment `TEAM-TEMP-PATCH` (any comment syntax).
-- Roll back by removing exactly the marked lines or hunks. Find them with `git grep -n TEAM-TEMP-PATCH` and `git diff`.
-- Never `git checkout` / `git restore` a whole file: it wipes real changes.
-- Before the Handoff `git grep -n TEAM-TEMP-PATCH` prints nothing. The guard hook refuses a hand-back while marked lines remain.
+1. Every patched line carries the comment `TEAM-TEMP-PATCH` (any comment syntax).
+2. Roll back by removing exactly the marked lines or hunks; never `git checkout` / `git restore` a whole file: it wipes real changes.
+3. Before the Handoff this prints nothing (the hook refuses a hand-back while marked lines remain):
+   ```
+   git grep -n TEAM-TEMP-PATCH
+   ```
 
 ## Evidence
 
-- A check run on patched data is labelled `patched data at <boundary>` in Evidence.
+- A check on patched data is labelled `patched data at <boundary>` in Evidence.
 - Run at least one check of the same flow on the real path, or list it under assumptions / known limits.
 - A PASS resting only on patched data is not a PASS for the integration.
 

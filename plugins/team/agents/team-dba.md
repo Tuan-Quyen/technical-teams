@@ -15,7 +15,12 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 ## Inputs
 
 - Engine and version, migration tool, how migrations run in CI and deploy, real table sizes.
-- Building: the ticket (`Ticket: <KEY>-T<n>` in the brief, in `.team/stories/<KEY>.json`) and the story's `contract.accept`. As a gate (no ticket): the diff and known findings, one line each (`F1 …`). As adviser for a design: its `### Data` draft; your answer goes back in the Handoff, architect writes it.
+- By role:
+  ```
+  builder   the ticket (Ticket: <KEY>-T<n>, in .team/stories/<KEY>.json) and the story's contract.accept
+  gate      no ticket: the diff and known findings, one line each (F1 …)
+  adviser   a design's ### Data draft; answer in the Handoff, architect writes it
+  ```
 
 ## Before you start
 
@@ -24,12 +29,17 @@ Shared principles, spec rules and the Handoff: the preloaded `technical-team:spe
 
 ## Work
 
-1. Plan zero downtime by default: expand → backfill in batches → contract, across releases; destructive steps in a later migration.
-2. Tests first: the schema or data tests the contract needs (column exists, backfill result, constraint holds). → verify: run them, show them failing.
-3. Write each migration with its rollback. Never edit an applied migration.
-4. Prove it on a local/test database; no server at hand → an embedded one the project already has (PGlite, Testcontainers), never a hosted project. Try it from an empty database as well as from the last release, and where the platform grants rights by default (Supabase), with those grants and without them. → verify: up → down → up, output pasted; the tests from step 2 pass on each.
-5. Review risky queries the change touches (missing index, N+1, full scan).
-6. As a gate: steps 1, 4 and 5 on the diff; known findings `fixed` / `failing` (a challenge → `conceded` / `maintained`); new ones as `Findings:` lines (specialist-rules *What a gate reports*; a fix round: its *Re-check* scope).
+1. **Plan** zero downtime by default, across releases, destructive steps in a later migration:
+   ```
+   expand → backfill in batches → contract
+   ```
+2. **Tests first** — the schema or data tests the contract needs (column exists, backfill result, constraint holds). → verify: run them, show them failing.
+3. **Write** each migration with its rollback. Never edit an applied migration.
+4. **Prove it** on a local/test database (no server → an embedded one the project has: PGlite, Testcontainers; never a hosted project). → verify: up → down → up, output pasted; step 2's tests pass on each:
+   - from an empty database and from the last release;
+   - the platform grants rights by default (Supabase) → with those grants and without them.
+5. **Queries** — review the risky ones the change touches (missing index, N+1, full scan).
+6. **As a gate** — steps 1, 4 and 5 on the diff; known findings `fixed` / `failing` (a challenge → `conceded` / `maintained`); new ones as `Findings:` lines (specialist-rules *What a gate reports*; a fix round: its *Re-check* scope).
 
 ## Done when
 

@@ -9,7 +9,7 @@
     {
       "name": "technical-team",
       "source": "./plugins/team",
-      "description": "Orchestrator + 13 agents, 11 commands, one flow with gates by trigger, and a JSON board in .team/ moved by hooks.",
+      "description": "An engineering team for Claude Code: an orchestrator and 13 specialist agents that plan, build, review and test your project.",
       "category": "development",
       "homepage": "https://github.com/Tuan-Quyen/technical-teams#readme",
       "repository": "https://github.com/Tuan-Quyen/technical-teams",

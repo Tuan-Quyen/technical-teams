@@ -1,5 +1,5 @@
 {
-  "_doc": "Public contract of the technical-team plugin, frozen at 0.31.0 (redesign P1). Users and existing projects depend on these names and paths. To change one: set status to deprecated (with since/replacement) or removed (with since), and add a matching line under Deprecated/Removed in CHANGELOG.md. tests/contract.test.mjs enforces this.",
+  "_doc": "Public contract of the technical-team plugin, frozen at 0.31.0 (redesign P1). Users and existing projects depend on these names and paths. To change one: set status to deprecated (with since/replacement) or removed (with since), and add a matching line under Deprecated/Removed in CHANGELOG.md. tests/test_contract.py enforces this.",
   "frozenAt": "0.31.0",
   "plugin": {
     "name": "technical-team",

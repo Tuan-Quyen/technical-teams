@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>hub</title>
-<!-- The hub's page, served by scripts/hub.mjs. It shows what `GET data` says and sends clicks with `POST do`; nothing is loaded from elsewhere. -->
+<!-- The hub's page, served by scripts/hub.py. It shows what `GET data` says and sends clicks with `POST do`; nothing is loaded from elsewhere. -->
 <style>
 :root{color-scheme:light;--bg:#fafbfc;--sf:#fff;--s2:#f4f6f8;--ln:#e2e6eb;--tx:#15202b;--t2:#52606e;--nav:#fff;--nt:#45535f;--na:#e4eff6;--nx:#0b4a6b;--ac:#0d5c85;--on:#fff;--rdy:#7486a3;--ok:#2e9b6b;--run:#2f6fdb;--you:#e08a00;--bad:#c9352b;--todo:color-mix(in srgb,var(--t2) 32%,var(--sf));--okb:#e2f3ea;--runb:#e5eefc;--youb:#fdf0d9;--badb:#fbe7e5;--todob:color-mix(in srgb,var(--ln) 55%,var(--sf));--okt:#17613f;--runt:#1d4fa6;--yout:#804b00;--badt:#a32018;--sh:0 12px 40px rgb(16 32 46/.16)}
 [data-theme=dark]{color-scheme:dark;--bg:#11161a;--sf:#191f25;--s2:#212930;--ln:#303a43;--tx:#ecf2f6;--t2:#a7b5c0;--nav:#191f25;--nt:#b3c0ca;--na:#1f4155;--nx:#d8f0ff;--ac:#8fd0f2;--on:#0a2635;--rdy:#8496b3;--ok:#37a878;--run:#3f7fe0;--you:#cf8c18;--bad:#dc4a40;--todo:color-mix(in srgb,var(--t2) 42%,var(--sf));--okb:#1c3a2d;--runb:#1d304e;--youb:#3d2f14;--badb:#442320;--todob:color-mix(in srgb,var(--ln) 70%,var(--sf));--okt:#8ddcb8;--runt:#a6c6fa;--yout:#f3c476;--badt:#ffaaa2;--sh:0 12px 40px rgb(0 0 0/.5)}
@@ -88,7 +88,7 @@ if(kind==='ticket')sort=['pr',1];
 const keep=()=>{try{localStorage.setItem('tt-control',JSON.stringify({view,kind,mode,theme}))}catch{}};
 const sys=matchMedia('(prefers-color-scheme:dark)'),dark=()=>root.dataset.theme==='dark',paint=()=>{root.dataset.theme=theme||(sys.matches?'dark':'light')};paint();
 
-// ---- the link: the project's server on this computer (hub.mjs) answers every click ----
+// ---- the link: the project's server on this computer (hub.py) answers every click ----
 // One command; the server's answer, or null when it cannot be reached. `confirm` in the answer = ask the user, then send the same one again.
 async function post(c){try{const r=await fetch('do',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(c)});return await r.json()}catch{return null}}
 const uid=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join(''); // randomUUID is missing on plain http
